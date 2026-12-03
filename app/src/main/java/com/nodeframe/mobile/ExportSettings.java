@@ -1,0 +1,56 @@
+package com.nodeframe.mobile;
+
+import androidx.media3.common.MimeTypes;
+
+public final class ExportSettings {
+    public enum Codec {
+        H264("H.264", MimeTypes.VIDEO_H264),
+        H265("H.265", MimeTypes.VIDEO_H265);
+
+        public final String label;
+        final String mimeType;
+
+        Codec(String label, String mimeType) {
+            this.label = label;
+            this.mimeType = mimeType;
+        }
+    }
+
+    public static final long DEFAULT_STILL_DURATION_MS = 5_000L;
+    public static final int DEFAULT_STILL_FRAME_RATE = 30;
+    public static final ExportSettings DEFAULT = new ExportSettings(
+            0, 0, 0, Codec.H264, 0, true, DEFAULT_STILL_DURATION_MS);
+
+    public final int width;
+    public final int height;
+    public final int frameRate;
+    public final Codec codec;
+    public final int bitrateBitsPerSecond;
+    public final boolean includeAudio;
+    public final long stillDurationMs;
+
+    public ExportSettings(int width, int height, int frameRate, Codec codec,
+                          int bitrateBitsPerSecond, boolean includeAudio, long stillDurationMs) {
+        if ((width != 0 || height != 0)
+                && (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0)) {
+            throw new IllegalArgumentException("Ширина и высота должны быть положительными чётными числами");
+        }
+        if (frameRate < 0 || bitrateBitsPerSecond < 0 || codec == null) {
+            throw new IllegalArgumentException("Проверьте настройки FPS, битрейта и кодека");
+        }
+        if (stillDurationMs < 1 || stillDurationMs > Long.MAX_VALUE / 1_000L) {
+            throw new IllegalArgumentException("Укажите положительную длительность изображения");
+        }
+        this.width = width;
+        this.height = height;
+        this.frameRate = frameRate;
+        this.codec = codec;
+        this.bitrateBitsPerSecond = bitrateBitsPerSecond;
+        this.includeAudio = includeAudio;
+        this.stillDurationMs = stillDurationMs;
+    }
+
+    public boolean hasCustomSize() {
+        return width != 0;
+    }
+}

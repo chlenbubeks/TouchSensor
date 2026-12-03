@@ -1,0 +1,328 @@
+package com.nodeframe.mobile;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.DocumentsContract;
+import android.util.Log;
+
+import java.io.IOException;
+
+/** Owns an explicitly requested export independently of the editor activity. */
+public final class ExportService extends Service {
+    public enum State { IDLE, RUNNING, COMPLETED, CANCELLED, FAILED }
+
+    public static final class Snapshot {
+        public final long jobId;
+        public final int progress;
+        public final State state;
+        public final String message;
+
+        Snapshot(long jobId, int progress, State state, String message) {
+            this.jobId = jobId;
+            this.progress = progress;
+            this.state = state;
+            this.message = message;
+        }
+    }
+
+    private static final String TAG = "TouchSensorExportService";
+    private static final String CHANNEL_ID = "video_export";
+    private static final String ACTION_START = "com.nodeframe.mobile.START_EXPORT";
+    private static final String ACTION_CANCEL = "com.nodeframe.mobile.CANCEL_EXPORT";
+    private static final String JOB_ID = "export_job";
+    private static final int NOTIFICATION_ID = 1707;
+    private static final long WORK_TIMEOUT_MS = 6 * 60 * 60 * 1_000L;
+    private static volatile Snapshot status = new Snapshot(0, -1, State.IDLE, null);
+    private static long sequence;
+    private static Request pending;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable updateProgress = this::publishProgress;
+    private Request request;
+    private VideoExporter exporter;
+    private PowerManager.WakeLock wakeLock;
+    private boolean heldWriteGrant;
+    private boolean foreground;
+    private boolean cancelling;
+
+    /** Start from the visible editor after an ACTION_CREATE_DOCUMENT result. */
+    public static long start(Context context, GraphDocument document, String nodeId, Uri destination,
+                             ExportSettings options, ProjectSettings project) {
+        if (isRunning()) {
+            throw new IllegalStateException("Экспорт уже выполняется");
+        }
+        String target = nodeId != null ? nodeId : document.previewId();
+        GraphDocument.RenderPlan plan = document.resolve(target);
+        TopProgram program = plan.program != null ? plan.program : TopProgram.compile(document, target);
+        if (destination == null || options == null || project == null || !plan.available() || program == null) {
+            discardDocument(context, destination);
+            throw new IllegalArgumentException("Укажи ноду с результатом и файл для экспорта");
+        }
+        if (program.liveInput) {
+            discardDocument(context, destination);
+            throw new IllegalArgumentException("В графе используется камера или микрофон. Для них открой запись предпросмотра");
+        }
+        long id = ++sequence;
+        Request task = new Request(id, plan, program, document.resolveAudioRoute(), destination, options, project);
+        pending = task;
+        status = new Snapshot(id, -1, State.RUNNING, null);
+        Intent intent = new Intent(context, ExportService.class).setAction(ACTION_START)
+                .putExtra(JOB_ID, id).setData(destination).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                context.startForegroundService(intent);
+            } else {
+                context.startService(intent);
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not start the foreground service", error);
+            pending = null;
+            String message = "Android не разрешил запустить экспорт в фоне";
+            status = new Snapshot(id, -1, State.FAILED, message);
+            discardDocument(context, destination);
+            throw new IllegalStateException(message, error);
+        }
+        return id;
+    }
+
+    public static Snapshot snapshot() {
+        return status;
+    }
+
+    public static boolean isRunning() {
+        return status.state == State.RUNNING;
+    }
+
+    public static int getProgress() {
+        return status.progress;
+    }
+
+    public static void cancel(Context context) {
+        Snapshot job = status;
+        if (job.state == State.RUNNING) {
+            context.startService(cancelIntent(context, job.jobId));
+        }
+    }
+
+    private static Intent cancelIntent(Context context, long id) {
+        return new Intent(context, ExportService.class).setAction(ACTION_CANCEL).putExtra(JOB_ID, id);
+    }
+
+    @Override public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            if (request == null) stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        long id = intent.getLongExtra(JOB_ID, 0L);
+        if (ACTION_CANCEL.equals(intent.getAction())) {
+            if (request != null && request.id == id) cancelCurrent();
+            else if (request == null && pending == null) stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (request != null) return START_NOT_STICKY;
+        if (!ACTION_START.equals(intent.getAction()) || pending == null || pending.id != id) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+
+        request = pending;
+        pending = null;
+        try {
+            promote();
+            keepWriteGrant(request.destination);
+            acquireWakeLock();
+            exporter = new VideoExporter(this);
+            Request task = request;
+            exporter.startProject(task.plan, task.program, task.destination, task.options, task.project,
+                    task.audio, new VideoExporter.Listener() {
+                @Override public void onCompleted() {
+                    if (request == task) finish(State.COMPLETED, "Видео сохранено");
+                }
+
+                @Override public void onError(String message) {
+                    if (request == task) finish(State.FAILED, message);
+                }
+            });
+            publishProgress();
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Foreground export could not start", error);
+            if (exporter != null) exporter.cancel();
+            discardDocument(this, request.destination);
+            finish(State.FAILED, "Не удалось запустить экспорт в фоне");
+        }
+        return START_NOT_STICKY;
+    }
+
+    private void promote() {
+        Notification update = notification(-1, State.RUNNING, null);
+        if (Build.VERSION.SDK_INT >= 35) {
+            startForeground(NOTIFICATION_ID, update, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING);
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, update, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIFICATION_ID, update);
+        }
+        foreground = true;
+    }
+
+    private void acquireWakeLock() {
+        PowerManager power = getSystemService(PowerManager.class);
+        if (power != null) {
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TouchSensor:VideoExport");
+            wakeLock.setReferenceCounted(false);
+            wakeLock.acquire(WORK_TIMEOUT_MS);
+        }
+    }
+
+    private void keepWriteGrant(Uri uri) {
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            heldWriteGrant = true;
+        } catch (RuntimeException ignored) {
+            // The active service still holds the permission delivered with its start intent.
+        }
+    }
+
+    private void cancelCurrent() {
+        if (!cancelling) {
+            cancelling = true;
+            main.removeCallbacks(updateProgress);
+            if (exporter == null) finish(State.CANCELLED, "Экспорт отменён");
+            else exporter.cancel(() -> finish(State.CANCELLED, "Экспорт отменён"));
+        }
+    }
+
+    private void publishProgress() {
+        if (request == null || cancelling || exporter == null) return;
+        int progress = exporter.getProgress();
+        if (status.progress != progress) {
+            status = new Snapshot(request.id, progress, State.RUNNING, null);
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,
+                    notification(progress, State.RUNNING, null));
+        }
+        main.postDelayed(updateProgress, 500L);
+    }
+
+    private Notification notification(int progress, State state, String message) {
+        NotificationManager notifications = getSystemService(NotificationManager.class);
+        Notification.Builder builder;
+        if (Build.VERSION.SDK_INT >= 26) {
+            notifications.createNotificationChannel(new NotificationChannel(
+                    CHANNEL_ID, "Экспорт видео", NotificationManager.IMPORTANCE_LOW));
+            builder = new Notification.Builder(this, CHANNEL_ID);
+        } else {
+            builder = new Notification.Builder(this).setPriority(Notification.PRIORITY_LOW);
+        }
+        Intent editor = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent open = PendingIntent.getActivity(this, 0, editor,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        builder.setSmallIcon(android.R.drawable.stat_sys_upload).setContentIntent(open)
+                .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+        if (state == State.RUNNING) {
+            PendingIntent cancel = PendingIntent.getService(this, (int) request.id, cancelIntent(this, request.id),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            return builder.setContentTitle("TouchSensor · Экспорт видео")
+                    .setContentText(progress < 0 ? "Подготовка…" : progress + "%")
+                    .setProgress(100, Math.max(0, progress), progress < 0).setOngoing(true)
+                    .addAction(new Notification.Action.Builder(null, "Отменить", cancel).build()).build();
+        }
+        return builder.setContentTitle("TouchSensor · Экспорт видео")
+                .setContentText(message).setAutoCancel(true).build();
+    }
+
+    private void finish(State state, String message) {
+        Request task = request;
+        if (task == null) return;
+        status = new Snapshot(task.id, state == State.COMPLETED ? 100 : status.progress, state, message);
+        request = null;
+        exporter = null;
+        main.removeCallbacks(updateProgress);
+        releaseResources(task);
+        if (foreground) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            foreground = false;
+        }
+        if (state == State.COMPLETED || state == State.FAILED) {
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,
+                    notification(status.progress, state, message));
+        }
+        stopSelf();
+    }
+
+    private void releaseResources(Request task) {
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        wakeLock = null;
+        if (heldWriteGrant) {
+            heldWriteGrant = false;
+            try {
+                getContentResolver().releasePersistableUriPermission(task.destination,
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (RuntimeException ignored) { }
+        }
+    }
+
+    @Override public void onTimeout(int startId, int type) {
+        if (exporter != null) exporter.cancel();
+        finish(State.FAILED, "Android остановил слишком долгий фоновый экспорт");
+    }
+
+    @Override public void onDestroy() {
+        main.removeCallbacks(updateProgress);
+        if (request != null) {
+            if (exporter != null) exporter.cancel();
+            status = new Snapshot(request.id, status.progress, State.FAILED, "Экспорт прерван");
+            releaseResources(request);
+            request = null;
+        }
+        super.onDestroy();
+    }
+
+    private static void discardDocument(Context context, Uri uri) {
+        if (uri == null) return;
+        Context app = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (DocumentsContract.isDocumentUri(app, uri)) {
+                    DocumentsContract.deleteDocument(app.getContentResolver(), uri);
+                }
+            } catch (IOException | RuntimeException ignored) { }
+        }, "touchsensor-export-discard").start();
+    }
+
+    private static final class Request {
+        final long id;
+        final GraphDocument.RenderPlan plan;
+        final TopProgram program;
+        final GraphDocument.AudioRoute audio;
+        final Uri destination;
+        final ExportSettings options;
+        final ProjectSettings project;
+
+        Request(long id, GraphDocument.RenderPlan plan, TopProgram program, GraphDocument.AudioRoute audio,
+                Uri destination, ExportSettings options, ProjectSettings project) {
+            this.id = id;
+            this.plan = plan;
+            this.program = program;
+            this.audio = audio;
+            this.destination = destination;
+            this.options = options;
+            this.project = project;
+        }
+    }
+}

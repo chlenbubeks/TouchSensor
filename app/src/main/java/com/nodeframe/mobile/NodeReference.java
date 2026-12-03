@@ -1,0 +1,70 @@
+package com.nodeframe.mobile;
+
+/** The closest TouchDesigner operator for each TouchSensor node. */
+final class NodeReference {
+    private static final String GUIDE = "https://docs.derivative.ca/";
+
+    private NodeReference() { }
+
+    static String url(GraphDocument.Type type) {
+        return GUIDE + page(type);
+    }
+
+    private static String page(GraphDocument.Type type) {
+        return switch (type) {
+            case VIDEO, IMAGE -> "Movie_File_In_TOP";
+            case TRANSFORM -> "Transform_TOP";
+            case MIRROR -> "Mirror_TOP";
+            case OUTPUT -> "Out_TOP";
+            case BLOB_TRACK -> "Blob_Track_TOP";
+            case CHROMA_KEY -> "Chroma_Key_TOP";
+            case BLUR -> "Blur_TOP";
+            case LEVEL, INVERT -> "Level_TOP";
+            case HSV_ADJUST -> "HSV_Adjust_TOP";
+            case EDGE_DETECT -> "Edge_TOP";
+            case PIXELATE -> "Resolution_TOP";
+            case THRESHOLD -> "Threshold_TOP";
+            case NULL -> "Null_TOP";
+            case COMPOSITE -> "Composite_TOP";
+            case SWITCH -> "Switch_TOP";
+            case SELECT -> "Select_TOP";
+            case CACHE -> "Cache_TOP";
+            case FEEDBACK -> "Feedback_TOP";
+            case TIME_MACHINE -> "Time_Machine_TOP";
+            case DISPLACE -> "Displace_TOP";
+            case NOISE -> "Noise_TOP";
+            case RAMP -> "Ramp_TOP";
+            case CONSTANT -> "Constant_TOP";
+            case CIRCLE -> "Circle_TOP";
+            case RECTANGLE -> "Rectangle_TOP";
+            case TEXT -> "Text_TOP";
+            case CROP -> "Crop_TOP";
+            case FIT -> "Fit_TOP";
+            case FLIP -> "Flip_TOP";
+            case RESOLUTION -> "Resolution_TOP";
+            case TILE -> "Tile_TOP";
+            case CORNER_PIN -> "Corner_Pin_TOP";
+            case LENS_DISTORT -> "Lens_Distort_TOP";
+            case BLOOM -> "Bloom_TOP";
+            case LUMA_BLUR -> "Luma_Blur_TOP";
+            case MONOCHROME -> "Monochrome_TOP";
+            case RGB_KEY -> "RGB_Key_TOP";
+            case MATTE -> "Matte_TOP";
+            case LOOKUP -> "Lookup_TOP";
+            case OPTICAL_FLOW -> "Optical_Flow_TOP";
+            case SLOPE -> "Slope_TOP";
+            case GLSL, PLUGIN -> "GLSL_TOP";
+            case TEXTURE_3D -> "Texture_3D_TOP";
+            case DEVICE_IN -> "Video_Device_In_TOP";
+            case MATH_CONSTANT -> "Constant_CHOP";
+            case MATH_NULL, AUDIO_NULL -> "Null_CHOP";
+            case MATH_OP, MATH_RANGE -> "Math_CHOP";
+            case LFO, AUDIO_LFO -> "LFO_CHOP";
+            case AUDIO_IN -> "Audio_Device_In_CHOP";
+            case AUDIO_FILE -> "Audio_File_In_CHOP";
+            case AUDIO_ANALYZE -> "Analyze_CHOP";
+            case AUDIO_OUT -> "Audio_Device_Out_CHOP";
+            case AUDIO_COUNT -> "Count_CHOP";
+        };
+    }
+}

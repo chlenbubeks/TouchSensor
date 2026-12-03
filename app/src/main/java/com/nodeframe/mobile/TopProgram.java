@@ -1,0 +1,851 @@
+package com.nodeframe.mobile;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Build;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/** Immutable snapshot of the TOP graph reachable from an output. */
+final class TopProgram {
+    static final class Operation {
+        final String id;
+        final GraphDocument.Step step;
+        final String uri;
+        final String text;
+        final String feedbackTarget;
+        final List<Operation> inputs;
+        final float[] common;
+        final Map<Integer, String> bindingSource;
+        final Map<Integer, ChannelExpression> bindings;
+        final float[] bindingGains;
+        final float[] bindingOffsets;
+        final Map<String, Operation> channels;
+        private final int hash;
+
+        Operation(GraphDocument.Node node, List<Operation> inputs, Map<String, Operation> channels) {
+            id = node.id;
+            step = new GraphDocument.Step(node);
+            uri = node.uri;
+            text = node.text;
+            feedbackTarget = node.type == GraphDocument.Type.FEEDBACK ? node.referenceId : null;
+            this.inputs = Collections.unmodifiableList(inputs);
+            common = node.copyCommon();
+            bindingSource = Collections.unmodifiableMap(new LinkedHashMap<>(node.bindings()));
+            int bindingSlots = bindingSource.isEmpty() ? 0 : step.valueCount();
+            bindingGains = new float[bindingSlots];
+            bindingOffsets = new float[bindingSlots];
+            Map<Integer, ChannelExpression> parsed = new LinkedHashMap<>();
+            for (Map.Entry<Integer, String> expression : bindingSource.entrySet()) {
+                int index = expression.getKey();
+                parsed.put(index, ChannelExpression.parse(expression.getValue()));
+                bindingGains[index] = node.bindingGain(index);
+                bindingOffsets[index] = node.bindingOffset(index);
+            }
+            bindings = Collections.unmodifiableMap(parsed);
+            this.channels = Collections.unmodifiableMap(channels);
+            hash = Objects.hash(id, step, uri, text, feedbackTarget, inputs, bindingSource, channels,
+                    Arrays.hashCode(common), Arrays.hashCode(bindingGains), Arrays.hashCode(bindingOffsets));
+        }
+
+        private Operation(Operation source, GraphDocument.Step resolved) {
+            id = source.id;
+            step = resolved;
+            uri = source.uri;
+            text = source.text;
+            feedbackTarget = source.feedbackTarget;
+            inputs = source.inputs;
+            common = source.common;
+            bindingSource = source.bindingSource;
+            bindings = source.bindings;
+            bindingGains = source.bindingGains;
+            bindingOffsets = source.bindingOffsets;
+            channels = source.channels;
+            hash = source.hash;
+        }
+
+        @Override public boolean equals(Object object) {
+            if (this == object) return true;
+            if (!(object instanceof Operation)) return false;
+            Operation other = (Operation) object;
+            return hash == other.hash && id.equals(other.id) && step.equals(other.step) && Objects.equals(uri, other.uri)
+                    && Objects.equals(text, other.text) && Objects.equals(feedbackTarget, other.feedbackTarget)
+                    && Arrays.equals(common, other.common) && inputs.equals(other.inputs)
+                    && bindingSource.equals(other.bindingSource) && channels.equals(other.channels)
+                    && Arrays.equals(bindingGains, other.bindingGains)
+                    && Arrays.equals(bindingOffsets, other.bindingOffsets);
+        }
+
+        @Override public int hashCode() { return hash; }
+    }
+
+    final Operation root;
+    final String firstVideo;
+    final boolean animated;
+    final boolean liveInput;
+    private final Map<String, Operation> feedbackTargets;
+
+    private TopProgram(Operation root, String firstVideo, boolean animated, boolean liveInput,
+                       Map<String, Operation> feedbackTargets) {
+        this.root = root;
+        this.firstVideo = firstVideo;
+        this.animated = animated;
+        this.liveInput = liveInput;
+        this.feedbackTargets = Collections.unmodifiableMap(feedbackTargets);
+    }
+
+    static TopProgram compile(GraphDocument document, String rootId) {
+        Map<String, Operation> visited = new LinkedHashMap<>();
+        Operation root = compile(document, rootId, visited);
+        if (root == null) return null;
+        Map<String, Operation> feedbackTargets = new LinkedHashMap<>();
+        int previousSize;
+        do {
+            previousSize = visited.size();
+            for (Operation operation : new ArrayList<>(visited.values())) {
+                if (operation != null && operation.feedbackTarget != null
+                        && !feedbackTargets.containsKey(operation.id)) {
+                    feedbackTargets.put(operation.id, compile(document, operation.feedbackTarget, visited));
+                }
+            }
+        } while (visited.size() != previousSize);
+        boolean dynamic = false;
+        boolean liveInput = false;
+        String firstVideo = null;
+        for (Operation op : visited.values()) {
+            if (op == null) continue;
+            switch (op.step.type) {
+                case VIDEO:
+                    if (firstVideo == null) firstVideo = op.uri;
+                    int mode = Math.round(op.step.safeValue(0));
+                    dynamic |= !op.bindings.isEmpty() || mode == 0 || mode == 1
+                            && op.step.safeValue(1) >= .5f && op.step.safeValue(2) != 0 && op.step.safeValue(5) < .5f;
+                    break;
+                case NOISE:
+                    dynamic |= op.step.value(2) != 0 || op.bindings.containsKey(2);
+                    break;
+                case GLSL:
+                    dynamic |= (op.step.value(2) >= .5f || op.bindings.containsKey(2))
+                            && (op.step.value(1) != 0 || op.bindings.containsKey(1));
+                    break;
+                case PLUGIN:
+                    dynamic |= op.text != null && op.text.contains("uTime");
+                    break;
+                case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
+                    dynamic = true;
+                    break;
+                case DEVICE_IN: case AUDIO_IN:
+                    liveInput = true;
+                    dynamic = true;
+                    break;
+                case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT:
+                    dynamic = true;
+                    break;
+                default:
+                    break;
+            }
+        }
+        return new TopProgram(root, firstVideo, dynamic, liveInput, feedbackTargets);
+    }
+
+    private static Operation compile(GraphDocument graph, String id, Map<String, Operation> visited) {
+        if (id == null || visited.containsKey(id)) return visited.get(id);
+        GraphDocument.Node node = graph.find(id);
+        if (node == null || (node.type.isSource() && node.uri == null)
+                || (node.type == GraphDocument.Type.PLUGIN && node.plugin() == null)) return null;
+        visited.put(id, null);
+        int inputCount = node.inputCount();
+        List<Operation> inputs = new ArrayList<>(inputCount);
+        GraphDocument.Step selector = node.type == GraphDocument.Type.SWITCH
+                || node.type == GraphDocument.Type.COMPOSITE ? new GraphDocument.Step(node) : null;
+        for (int i = 0; i < inputCount; i++) {
+            if (selector != null && ((node.type == GraphDocument.Type.SWITCH
+                    && node.binding(0) == null && node.binding(1) == null && node.binding(2) == null
+                    && !usesSwitchInput(selector, i, inputCount))
+                    || (node.type == GraphDocument.Type.COMPOSITE && node.binding(6) == null && node.binding(7) == null
+                    && !usesCompositeInput(selector, i, inputCount)))) {
+                inputs.add(null);
+                continue;
+            }
+            inputs.add(compile(graph, node.input(i), visited));
+        }
+        if (node.type == GraphDocument.Type.SELECT) {
+            inputs.add(compile(graph, node.referenceId, visited));
+            if (inputs.get(0) == null) return null;
+        } else if (node.hasInput() && node.type.category() == GraphDocument.Category.TOP
+                && node.type != GraphDocument.Type.GLSL
+                && node.type != GraphDocument.Type.PLUGIN
+                && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
+                && inputs.stream().allMatch(Objects::isNull)) return null;
+        Map<String, Operation> channels = new LinkedHashMap<>();
+        for (String expression : node.bindings().values()) {
+            for (ChannelExpression.Reference reference : ChannelExpression.parse(expression).references()) {
+                GraphDocument.Node referenced = graph.findByName(reference.node);
+                if (referenced == null || referenced.type.category() == GraphDocument.Category.TOP) continue;
+                Operation signal = compile(graph, referenced.id, visited);
+                if (signal != null) channels.put(reference.node, signal);
+            }
+        }
+        Operation result = new Operation(node, inputs, channels);
+        visited.put(id, result);
+        return result;
+    }
+
+    @Override public boolean equals(Object value) {
+        if (!(value instanceof TopProgram)) return false;
+        TopProgram other = (TopProgram) value;
+        return root.equals(other.root) && feedbackTargets.equals(other.feedbackTargets);
+    }
+
+    @Override public int hashCode() { return 31 * root.hashCode() + feedbackTargets.hashCode(); }
+
+    static float switchIndex(GraphDocument.Step step, int count) {
+        if (count <= 1) return 0f;
+        float index = step.safeValue(0);
+        int extend = step.valueCount() > 2 ? Math.round(step.safeValue(2)) : 0;
+        if (extend == 0) return Math.max(0, Math.min(count - 1, index));
+        float period = extend == 1 ? count : (count - 1) * 2f;
+        float position = index % period;
+        if (position < 0f) position += period;
+        return extend == 2 && position > count - 1 ? period - position : position;
+    }
+
+    static int switchPort(GraphDocument.Step step, int port, int count) {
+        if (count <= 1) return 0;
+        return step.valueCount() > 2 && Math.round(step.safeValue(2)) == 1
+                ? Math.floorMod(port, count) : Math.max(0, Math.min(count - 1, port));
+    }
+
+    private static boolean usesSwitchInput(GraphDocument.Step step, int port, int count) {
+        float index = switchIndex(step, count);
+        if (step.safeValue(1) < .5f) return port == switchPort(step, Math.round(index), count);
+        return port == switchPort(step, (int) index, count)
+                || port == switchPort(step, (int) Math.ceil(index), count);
+    }
+
+    private static boolean usesCompositeInput(GraphDocument.Step step, int port, int count) {
+        return step.valueCount() <= 7 || step.safeValue(6) < .5f
+                || port == Math.max(0, Math.min(count - 1, Math.round(step.safeValue(7))));
+    }
+
+    interface VideoFrameProvider {
+        Bitmap frame(String uri, long timeMs, int width, int height);
+    }
+
+    /** A dedicated session for preview, thumbnails, or export. Call on its owning worker. */
+    static final class Session implements AutoCloseable {
+        private static final long HISTORY_BYTES = 48L * 1024 * 1024;
+        private static final long FEEDBACK_BYTES = 24L * 1024 * 1024;
+        private final Context context;
+        private final boolean fillSources;
+        private final VideoFrameProvider videoProvider;
+        private final LiveInputs devices;
+        private final ValueSignals signals;
+        private final Map<Operation, float[]> numeric = new HashMap<>();
+        private final Map<String, Clip> clips = new LinkedHashMap<>(8, .75f, true);
+        private final Map<String, MediaTop.MovieState> movieStates = new LinkedHashMap<>(8, .75f, true);
+        private final Map<String, Bitmap> videoFrames = new LinkedHashMap<>(8, .75f, true);
+        private final Map<String, Bitmap> stills = new LinkedHashMap<>(8, .75f, true);
+        private final Map<String, List<Bitmap>> histories = new LinkedHashMap<>(8, .75f, true);
+        private final Map<String, String> historyKeys = new LinkedHashMap<>(8, .75f, true);
+        private long historySize;
+        private final Map<String, Long> lastFrame = new HashMap<>();
+        private final Map<String, HistoryClock> historyClocks = new HashMap<>();
+        private final Map<Operation, Bitmap> frame = new HashMap<>();
+        private final Map<String, TemporalTexture> textures = new HashMap<>();
+        private final Map<String, FeedbackFrame> feedback = new LinkedHashMap<>(8, .75f, true);
+        private final Map<String, FeedbackCapture> pendingFeedback = new LinkedHashMap<>();
+        private final Map<String, Operation> frameFeedbackTargets = new HashMap<>();
+        private Map<String, Operation> feedbackTargets = Collections.emptyMap();
+        private final Map<String, TopEffects.BlobTracker> blobTrackers = new LinkedHashMap<>();
+        private int frameWidth;
+        private int frameHeight;
+        private long frameTime = Long.MIN_VALUE;
+        private final TopShader shader = new TopShader();
+
+        Session(Context context) { this(context, false, null); }
+
+        Session(Context context, boolean fillSources) { this(context, fillSources, null); }
+
+        Session(Context context, VideoFrameProvider provider) { this(context, false, provider); }
+
+        private Session(Context context, boolean fillSources, VideoFrameProvider provider) {
+            this.context = context.getApplicationContext();
+            this.fillSources = fillSources;
+            videoProvider = provider;
+            devices = LiveInputs.shared(this.context);
+            signals = new ValueSignals(this.context, devices);
+        }
+
+        Bitmap render(TopProgram program, int width, int height, long timeMs) throws IOException {
+            if (timeMs < frameTime) resetHistory();
+            if (frameTime != timeMs) advanceFeedback();
+            if (frameTime != timeMs || frameWidth != width || frameHeight != height || frame.size() > 128) {
+                frame.clear();
+                numeric.clear();
+                videoFrames.clear();
+                textures.clear();
+                frameFeedbackTargets.clear();
+                frameTime = timeMs;
+                frameWidth = width;
+                frameHeight = height;
+            }
+            feedbackTargets = program.feedbackTargets;
+            for (Map.Entry<String, Operation> entry : feedbackTargets.entrySet()) {
+                String id = entry.getKey();
+                if (frameFeedbackTargets.containsKey(id)
+                        && !Objects.equals(frameFeedbackTargets.get(id), entry.getValue())) {
+                    frame.clear();
+                    textures.clear();
+                }
+                frameFeedbackTargets.put(id, entry.getValue());
+            }
+            Bitmap image;
+            try {
+                image = evaluate(program.root, width, height, timeMs);
+                captureFeedback(width, height, timeMs);
+            } finally {
+                pendingFeedback.clear();
+                feedbackTargets = Collections.emptyMap();
+            }
+            if (image == null) return blank(width, height);
+            if (image.getWidth() == width && image.getHeight() == height) return image;
+            return canvasFit(image, width, height, fillSources ? 1 : 0, 1, 0, 0,
+                    program.root.common[4] >= .5f);
+        }
+
+        int duration(TopProgram program) {
+            if (program.firstVideo == null) return 0;
+            return clip(program.firstVideo).duration;
+        }
+
+        private Bitmap evaluate(Operation op, int width, int height, long ms)
+                throws IOException {
+            if (op == null) return null;
+            if (frame.containsKey(op)) return frame.get(op);
+            Bitmap result;
+            if (op.step.type.category() != GraphDocument.Category.TOP) {
+                result = ValueSignals.draw(evaluateSignal(op, ms),
+                        op.step.type.hasSpectrumChannels(), width, height);
+            } else if (op.common[0] >= .5f) {
+                if (op.feedbackTarget != null) feedback.remove(op.id);
+                result = op.inputs.isEmpty() ? null : evaluate(op.inputs.get(0), width, height, ms);
+            } else if (op.step.type == GraphDocument.Type.FEEDBACK && op.feedbackTarget != null) {
+                result = feedbackFrame(op, width, height, ms);
+            } else if (op.step.type == GraphDocument.Type.IMAGE) {
+                boolean alpha = resolveStep(op, ms).safeValue(0) >= .5f;
+                String key = width + ":" + height + ":" + alpha + ":" + op.uri;
+                result = stills.get(key);
+                if (result == null) {
+                    result = VideoPreview.decodeLocalImage(context, Uri.parse(op.uri), Math.max(32, Math.max(width, height)));
+                    if (result == null) throw new IOException("Не удалось открыть изображение");
+                    if (alpha) result = MediaTop.bottomHalfAlpha(result);
+                    stills.put(key, result);
+                    if (stills.size() > 10) stills.remove(stills.keySet().iterator().next());
+                }
+            } else if (op.step.type == GraphDocument.Type.VIDEO) {
+                result = movieFrame(op, resolveStep(op, ms), ms, width, height);
+            } else if (op.step.type == GraphDocument.Type.DEVICE_IN) {
+                result = deviceFrame(resolveStep(op, ms), width, height);
+            } else {
+                GraphDocument.Step resolved = resolveStep(op, ms);
+                Bitmap[] sources = new Bitmap[op.inputs.size()];
+                for (int i = 0; i < sources.length; i++) {
+                    if (op.step.type == GraphDocument.Type.SWITCH && !usesSwitchInput(resolved, i, sources.length)) continue;
+                    if (op.step.type == GraphDocument.Type.COMPOSITE && !usesCompositeInput(resolved, i, sources.length)) continue;
+                    sources[i] = evaluate(op.inputs.get(i), width, height, ms);
+                }
+                if (op.step.type == GraphDocument.Type.TEXTURE_3D) {
+                    result = texture3d(op, resolved, sources[0], ms);
+                } else {
+                    TemporalTexture volume = op.step.type == GraphDocument.Type.TIME_MACHINE
+                            ? textureOf(op.inputs.get(0)) : null;
+                    if (volume != null && resolved.valueCount() > 4) {
+                        result = TextureVolume.warpTime(volume.frames, sources[1], resolved.safeValue(3),
+                                resolved.safeValue(4), volume.blend, sources[0].getWidth(), sources[0].getHeight());
+                    } else {
+                        Operation current = resolved == op.step ? op : new Operation(op, resolved);
+                        result = TopRaster.apply(this, current, sources, width, height, ms);
+                    }
+                }
+            }
+            result = applyOutput(op.common, result, Math.max(width, height));
+            frame.put(op, result);
+            return result;
+        }
+
+        private Bitmap feedbackFrame(Operation operation, int width, int height, long timeMs)
+                throws IOException {
+            Operation target = feedbackTargets.get(operation.id);
+            if (target == null || resolveStep(operation, timeMs).safeValue(5) >= .5f) {
+                feedback.remove(operation.id);
+                return evaluate(operation.inputs.get(0), width, height, timeMs);
+            }
+            String key = target.id + ':' + width + 'x' + height;
+            FeedbackFrame state = feedback.get(operation.id);
+            if (state == null || !state.key.equals(key)) {
+                state = new FeedbackFrame(key);
+                feedback.put(operation.id, state);
+            }
+            if (state.capturedAt != timeMs || !target.equals(state.capturedTarget)) {
+                pendingFeedback.put(operation.id, new FeedbackCapture(state, target));
+            }
+            return state.previous != null ? state.previous.read()
+                    : evaluate(operation.inputs.get(0), width, height, timeMs);
+        }
+
+        private void advanceFeedback() {
+            for (FeedbackFrame state : feedback.values()) {
+                if (state.staged != null) {
+                    state.previous = state.staged;
+                    state.staged = null;
+                }
+            }
+        }
+
+        private void captureFeedback(int width, int height, long timeMs) throws IOException {
+            while (!pendingFeedback.isEmpty()) {
+                String first = pendingFeedback.keySet().iterator().next();
+                FeedbackCapture capture = pendingFeedback.remove(first);
+                capture.state.capturedAt = timeMs;
+                capture.state.capturedTarget = capture.target;
+                Bitmap image = evaluate(capture.target, width, height, timeMs);
+                if (image != null) {
+                    capture.state.staged = new FeedbackImage(image);
+                    trimFeedback();
+                }
+            }
+        }
+
+        private void trimFeedback() {
+            long bytes = 0;
+            for (FeedbackFrame state : feedback.values()) bytes += state.bytes();
+            while ((bytes > FEEDBACK_BYTES || feedback.size() > 128) && feedback.size() > 1) {
+                Map.Entry<String, FeedbackFrame> oldest = feedback.entrySet().iterator().next();
+                bytes -= oldest.getValue().bytes();
+                feedback.remove(oldest.getKey());
+            }
+        }
+
+        private TemporalTexture textureOf(Operation operation) {
+            while (operation != null) {
+                if (operation.step.type == GraphDocument.Type.TEXTURE_3D) return textures.get(operation.id);
+                GraphDocument.Type type = operation.step.type;
+                if (type != GraphDocument.Type.NULL && type != GraphDocument.Type.SELECT
+                        && type != GraphDocument.Type.OUTPUT) return null;
+                operation = operation.inputs.isEmpty() ? null : operation.inputs.get(0);
+            }
+            return null;
+        }
+
+        private Bitmap texture3d(Operation op, GraphDocument.Step step, Bitmap source, long ms) {
+            if (source == null) return null;
+            int width = source.getWidth();
+            int height = source.getHeight();
+            int depth = Math.round(step.safeValue(0));
+            int[] size = TextureVolume.sampleSize(width, height, depth);
+            String key = "texture3d:" + op.id + ":" + size[0] + "x" + size[1]
+                    + ":" + depth + ":" + op.inputs.get(0).hashCode();
+            boolean reset = step.valueCount() > 7 && step.safeValue(7) >= .5f;
+            if (reset) clearHistory(op.id);
+            List<Bitmap> frames = history(op.id, key, ms);
+            boolean active = step.valueCount() <= 5 || step.safeValue(5) >= .5f;
+            int stride = step.valueCount() > 6 ? Math.max(1, Math.round(step.safeValue(6))) : 1;
+            if (!reset && active && sampleHistory(key, ms, stride)) {
+                remember(key, frames, TextureVolume.capture(source, size[0], size[1]), depth);
+            }
+            List<Bitmap> selectedFrames = new ArrayList<>(frames.subList(Math.max(0, frames.size() - depth), frames.size()));
+            boolean blend = step.safeValue(2) >= .5f && (step.valueCount() <= 4 || step.safeValue(4) < .5f);
+            textures.put(op.id, new TemporalTexture(selectedFrames, blend));
+            return TextureVolume.project(selectedFrames, step.safeValue(1), blend,
+                    Math.round(step.safeValue(3)), width, height);
+        }
+
+        private GraphDocument.Step resolveStep(Operation op, long ms) {
+            if (op.bindings.isEmpty()) return op.step;
+            float[] values = new float[op.step.valueCount()];
+            for (int index = 0; index < values.length; index++) values[index] = op.step.value(index);
+            for (Map.Entry<Integer, ChannelExpression> binding : op.bindings.entrySet()) {
+                int index = binding.getKey();
+                float value = binding.getValue().evaluate((name, channel) -> {
+                    Operation source = op.channels.get(name);
+                    return source == null ? Float.NaN : ValueSignals.channel(evaluateSignal(source, ms), source.step.type, channel);
+                });
+                float mapped = (float) (value * (double) op.bindingGains[index] + op.bindingOffsets[index]);
+                if (Float.isFinite(mapped)) values[index] = mapped;
+            }
+            return op.step.withValues(values);
+        }
+
+        private float[] evaluateSignal(Operation op, long ms) {
+            if (op == null) return null;
+            float[] cached = numeric.get(op);
+            if (cached != null) return cached;
+            GraphDocument.Step step = resolveStep(op, ms);
+            float[] first = op.inputs.isEmpty() ? null : evaluateSignal(op.inputs.get(0), ms);
+            float[] second = op.inputs.size() < 2 ? null : evaluateSignal(op.inputs.get(1), ms);
+            float[] third = op.inputs.size() < 3 ? null : evaluateSignal(op.inputs.get(2), ms);
+            float[] result = op.common[0] >= .5f && first != null ? first
+                    : signals.evaluate(op.id, step, first, second, third, op.uri, ms);
+            numeric.put(op, result);
+            return result;
+        }
+
+        private Bitmap deviceFrame(GraphDocument.Step step, int width, int height) {
+            if (step.safeValue(4) < .5f) return blank(width, height);
+            int facing = Math.round(step.value(0));
+            Bitmap source = devices.cameraFrame(facing);
+            if (source == null) {
+                Bitmap placeholder = blank(width, height);
+                Canvas canvas = new Canvas(placeholder);
+                canvas.drawColor(0xff161920);
+                Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+                text.setColor(0xffe3e8ea);
+                text.setTextSize(Math.max(11, Math.min(width / 16f, height * .12f)));
+                text.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(devices.cameraStatus(facing), width / 2f, height / 2f, text);
+                return placeholder;
+            }
+            float rotate = step.value(3) % 360;
+            if (step.value(2) < .5f && rotate == 0) return source;
+            Matrix matrix = new Matrix();
+            if (step.value(2) >= .5f) matrix.postScale(-1, 1);
+            matrix.postRotate(rotate);
+            return Bitmap.createBitmap(source, 0, 0, source.getWidth(), source.getHeight(), matrix, true);
+        }
+
+        private Bitmap applyOutput(float[] common, Bitmap bitmap, int maxEdge) {
+            if (bitmap == null) return null;
+            if (common[1] > 0 || common[2] > 0) {
+                int width = common[1] > 0 ? Math.max(1, Math.round(common[1])) : bitmap.getWidth();
+                int height = common[2] > 0 ? Math.max(1, Math.round(common[2])) : bitmap.getHeight();
+                float limit = Math.min(1, maxEdge / (float) Math.max(width, height));
+                int fit = Math.max(0, Math.min(2, Math.round(common[3])));
+                bitmap = canvasFit(bitmap, Math.max(1, Math.round(width * limit)), Math.max(1, Math.round(height * limit)),
+                        fit, 1, 0, 0, common[4] >= .5f);
+            }
+            if (common[5] != 1) {
+                Bitmap opacity = blank(bitmap.getWidth(), bitmap.getHeight());
+                Paint paint = new Paint();
+                paint.setAlpha(Math.round(Math.max(0, Math.min(1, common[5])) * 255));
+                new Canvas(opacity).drawBitmap(bitmap, 0, 0, paint);
+                return opacity;
+            }
+            return bitmap;
+        }
+
+        private Clip clip(String uri) {
+            Clip clip = clips.get(uri);
+            if (clip == null) {
+                clip = new Clip(context, Uri.parse(uri));
+                clips.put(uri, clip);
+                if (clips.size() > 6) clips.remove(clips.keySet().iterator().next()).close();
+            }
+            return clip;
+        }
+
+        private Bitmap movieFrame(Operation operation, GraphDocument.Step step, long timeMs, int width, int height)
+                throws IOException {
+            Clip clip = clip(operation.uri);
+            String stateKey = operation.id + "\u0000" + operation.uri;
+            MediaTop.MovieState state = movieStates.computeIfAbsent(stateKey, unused -> new MediaTop.MovieState());
+            if (movieStates.size() > 128) movieStates.remove(movieStates.keySet().iterator().next());
+            double time = state.position(step, timeMs, clip.duration, clip.frameRate);
+            if (time < 0) return blank(width, height);
+
+            Bitmap bitmap = null;
+            if (step.safeValue(12) >= .5f) {
+                double sample = time * clip.frameRate / 1_000;
+                long first = (long) Math.floor(sample);
+                double weight = sample - first;
+                if (weight > .015 && weight < .985) {
+                    long start = clip.clamp(state.clampToTrim(Math.round(first * 1_000d / clip.frameRate)));
+                    long end = clip.clamp(state.clampToTrim(Math.round((first + 1) * 1_000d / clip.frameRate)));
+                    Bitmap previous = readVideoFrame(operation.uri, start, width, height);
+                    Bitmap next = start == end ? previous : readVideoFrame(operation.uri, end, width, height);
+                    bitmap = MediaTop.blend(previous, next, weight);
+                }
+            }
+            if (bitmap == null) {
+                bitmap = readVideoFrame(operation.uri, clip.clamp(state.clampToTrim(Math.round(time))), width, height);
+            }
+            if (bitmap == null) throw new IOException("Не удалось прочитать кадр видео");
+            return step.safeValue(13) >= .5f ? MediaTop.bottomHalfAlpha(bitmap) : bitmap;
+        }
+
+        private Bitmap readVideoFrame(String uri, long ms, int width, int height) {
+            String key = width + ":" + height + ":" + ms + ":" + uri;
+            Bitmap bitmap = videoFrames.get(key);
+            if (bitmap != null) return bitmap;
+            if (videoProvider != null) bitmap = videoProvider.frame(uri, ms, width, height);
+            if (bitmap == null) bitmap = clip(uri).read(ms, width, height);
+            if (bitmap != null) {
+                videoFrames.put(key, bitmap);
+                if (videoFrames.size() > 8) videoFrames.remove(videoFrames.keySet().iterator().next());
+            }
+            return bitmap;
+        }
+
+        long historyTime(String key) {
+            return lastFrame.getOrDefault(key, Long.MIN_VALUE);
+        }
+
+        List<Bitmap> history(String owner, String key, long timeMs) {
+            String oldKey = historyKeys.put(owner, key);
+            if (oldKey != null && !oldKey.equals(key)) forgetHistory(oldKey);
+            if (historyKeys.size() > 128) {
+                String oldest = historyKeys.keySet().iterator().next();
+                forgetHistory(historyKeys.remove(oldest));
+            }
+            Long old = lastFrame.put(key, timeMs);
+            List<Bitmap> frames = histories.computeIfAbsent(key, ignored -> new ArrayList<>());
+            if (old != null && timeMs < old) {
+                for (Bitmap bitmap : frames) historySize -= bitmap.getAllocationByteCount();
+                frames.clear();
+            }
+            return frames;
+        }
+
+        boolean sampleHistory(String key, long timeMs, int step) {
+            HistoryClock clock = historyClocks.get(key);
+            if (clock == null || timeMs < clock.time) {
+                historyClocks.put(key, new HistoryClock(timeMs));
+                return true;
+            }
+            if (clock.time == timeMs) return false;
+            clock.count++;
+            clock.time = timeMs;
+            return clock.count % Math.max(1, step) == 0;
+        }
+
+        void clearHistory(String owner) {
+            String old = historyKeys.remove(owner);
+            if (old != null) forgetHistory(old);
+        }
+
+        void remember(String key, List<Bitmap> frames, Bitmap bitmap, int count) {
+            frames.add(bitmap);
+            historySize += bitmap.getAllocationByteCount();
+            while (frames.size() > count) historySize -= frames.remove(0).getAllocationByteCount();
+            while (historySize > HISTORY_BYTES && !histories.isEmpty()) {
+                String first = histories.keySet().iterator().next();
+                List<Bitmap> old = histories.get(first);
+                if (old.isEmpty()) {
+                    histories.remove(first);
+                    lastFrame.remove(first);
+                    historyClocks.remove(first);
+                } else {
+                    historySize -= old.remove(0).getAllocationByteCount();
+                }
+            }
+            while (histories.size() > 128) {
+                forgetHistory(histories.keySet().iterator().next());
+            }
+        }
+
+        private void forgetHistory(String key) {
+            List<Bitmap> obsolete = histories.remove(key);
+            if (obsolete != null) {
+                for (Bitmap frame : obsolete) historySize -= frame.getAllocationByteCount();
+            }
+            lastFrame.remove(key);
+            historyClocks.remove(key);
+        }
+
+        void resetHistory() {
+            histories.clear();
+            historyKeys.clear();
+            lastFrame.clear();
+            historyClocks.clear();
+            frame.clear();
+            numeric.clear();
+            videoFrames.clear();
+            textures.clear();
+            feedback.clear();
+            pendingFeedback.clear();
+            frameFeedbackTargets.clear();
+            blobTrackers.clear();
+            movieStates.clear();
+            signals.reset();
+            historySize = 0;
+            frameTime = Long.MIN_VALUE;
+        }
+
+        TopEffects.BlobTracker blobTracker(String key) {
+            if (blobTrackers.size() >= 128 && !blobTrackers.containsKey(key)) {
+                blobTrackers.remove(blobTrackers.keySet().iterator().next());
+            }
+            return blobTrackers.computeIfAbsent(key, ignored -> new TopEffects.BlobTracker());
+        }
+
+        Bitmap shade(Bitmap[] sources, String code, int width, int height, float value, float time) {
+            return shader.render(sources, code, width, height, value, time);
+        }
+
+        Bitmap shadePlugin(Bitmap[] sources, String code, GraphDocument.Step step, int width,
+                           int height, float time) {
+            return shader.renderPlugin(sources, code, width, height, time, step);
+        }
+
+        @Override public void close() {
+            for (Clip clip : clips.values()) clip.close();
+            clips.clear();
+            stills.clear();
+            resetHistory();
+            signals.close();
+            shader.close();
+        }
+
+        private static final class HistoryClock {
+            private long time;
+            private long count;
+
+            HistoryClock(long time) { this.time = time; }
+        }
+
+        private static final class FeedbackFrame {
+            private final String key;
+            private long capturedAt = Long.MIN_VALUE;
+            private Operation capturedTarget;
+            private FeedbackImage previous;
+            private FeedbackImage staged;
+
+            FeedbackFrame(String key) { this.key = key; }
+
+            long bytes() {
+                return (previous == null ? 0L : previous.bitmap.getAllocationByteCount())
+                        + (staged == null || previous != null && staged.bitmap == previous.bitmap
+                        ? 0L : staged.bitmap.getAllocationByteCount());
+            }
+        }
+
+        private static final class FeedbackImage {
+            private final Bitmap bitmap;
+            private final int width;
+            private final int height;
+
+            FeedbackImage(Bitmap image) {
+                width = image.getWidth();
+                height = image.getHeight();
+                double scale = Math.min(1d, Math.sqrt(FEEDBACK_BYTES / 8d / ((double) width * height)));
+                bitmap = scale >= 1d ? image : Bitmap.createScaledBitmap(image,
+                        Math.max(1, (int) (width * scale)), Math.max(1, (int) (height * scale)), true);
+            }
+
+            Bitmap read() {
+                return Bitmap.createScaledBitmap(bitmap, width, height, true);
+            }
+        }
+
+        private static final class FeedbackCapture {
+            private final FeedbackFrame state;
+            private final Operation target;
+
+            FeedbackCapture(FeedbackFrame state, Operation target) {
+                this.state = state;
+                this.target = target;
+            }
+        }
+
+        private static final class TemporalTexture {
+            private final List<Bitmap> frames;
+            private final boolean blend;
+
+            TemporalTexture(List<Bitmap> frames, boolean blend) {
+                this.frames = frames;
+                this.blend = blend;
+            }
+        }
+    }
+
+    private static final class Clip implements AutoCloseable {
+        final MediaMetadataRetriever reader = new MediaMetadataRetriever();
+        final int duration;
+        final float frameRate;
+
+        Clip(Context context, Uri uri) {
+            try {
+                reader.setDataSource(context, uri);
+                String value = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                duration = value == null ? 0 : (int) Math.max(0, Math.min(Integer.MAX_VALUE, Long.parseLong(value)));
+                double measuredRate = metadataNumber(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE);
+                if (measuredRate <= 0 && Build.VERSION.SDK_INT >= 28 && duration > 0) {
+                    measuredRate = metadataNumber(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT) * 1_000 / duration;
+                }
+                frameRate = measuredRate > 0 ? (float) Math.min(1_000, measuredRate) : 30f;
+            } catch (RuntimeException ex) {
+                close();
+                throw ex;
+            }
+        }
+
+        private double metadataNumber(int key) {
+            try {
+                String value = reader.extractMetadata(key);
+                double number = value == null ? 0 : Double.parseDouble(value);
+                return Double.isFinite(number) ? number : 0;
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+
+        long clamp(long milliseconds) {
+            return duration > 0 ? Math.min(duration - 1L, Math.max(0, milliseconds)) : Math.max(0, milliseconds);
+        }
+
+        Bitmap read(long time, int width, int height) {
+            int edge = Math.max(width, height);
+            long us = 1000L * (duration > 0 ? Math.floorMod(time, duration) : Math.max(0, time));
+            if (Build.VERSION.SDK_INT >= 27) {
+                return reader.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, edge, edge);
+            }
+            return VideoPreview.limitBitmap(reader.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST), edge);
+        }
+
+        @Override public void close() {
+            try { reader.release(); } catch (Exception ignored) { }
+        }
+    }
+
+    static Bitmap blank(int width, int height) {
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+    }
+
+    static Bitmap canvasFit(Bitmap source, int width, int height, int mode, float scale, float dx, float dy,
+                            boolean filter) {
+        Bitmap result = blank(width, height);
+        if (source == null) return result;
+        Paint paint = new Paint(filter ? Paint.FILTER_BITMAP_FLAG : 0);
+        if (mode == 2) {
+            float w = width * scale;
+            float h = height * scale;
+            RectF dst = new RectF((width - w) / 2 + dx, (height - h) / 2 + dy,
+                    (width + w) / 2 + dx, (height + h) / 2 + dy);
+            new Canvas(result).drawBitmap(source, null, dst, paint);
+        } else {
+            float fx = width / (float) source.getWidth();
+            float fy = height / (float) source.getHeight();
+            float common = scale * (mode == 3 ? 1 : mode == 1 ? Math.max(fx, fy) : Math.min(fx, fy));
+            Matrix matrix = new Matrix();
+            matrix.setScale(common, common);
+            matrix.postTranslate((width - source.getWidth() * common) / 2 + dx,
+                    (height - source.getHeight() * common) / 2 + dy);
+            new Canvas(result).drawBitmap(source, matrix, paint);
+        }
+        return result;
+    }
+}

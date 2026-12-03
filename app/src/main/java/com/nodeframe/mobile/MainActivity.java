@@ -1,0 +1,2853 @@
+package com.nodeframe.mobile;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.Manifest;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.database.Cursor;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.provider.OpenableColumns;
+import android.text.InputType;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.text.method.DigitsKeyListener;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ContextThemeWrapper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
+import android.widget.AutoCompleteTextView;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Spinner;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.BiConsumer;
+
+public final class MainActivity extends Activity implements GraphEditor.Listener {
+    private static final int PICK_MEDIA = 20;
+    private static final int CREATE_EXPORT = 21;
+    private static final int CAMERA_REQUEST = 22;
+    private static final int MICROPHONE_REQUEST = 23;
+    private static final int CREATE_RECORDING = 24;
+    private static final int IMPORT_PROJECT = 25;
+    private static final int SHARE_PROJECT = 26;
+    private static final int IMPORT_PLUGIN = 27;
+    private static final int IMPORT_PLUGIN_TREE = 28;
+    private static final int SHARE_PLUGIN = 29;
+    private static final int NOTIFICATIONS_REQUEST = 30;
+    private static final String LIGHT = "light_theme";
+    private static final String GRID = "show_grid";
+    private static final String SHOW_OUTPUT_ON_START = "show_output_on_start";
+    private static final int MENU = 0;
+    private static final int OUTPUT = 1;
+    private static final int ADD = 2;
+    private static final long LIVE_RENDER_DELAY_MS = 110;
+    private static final String[] PARAMETER_LABELS = {"Масштаб", "Поворот, °", "X", "Y",
+            "Масштаб X", "Масштаб Y", "Опорная точка X", "Опорная точка Y"};
+    private static final float[] TRANSFORM_MIN = {0, -180, -1, -1, -3, -3, 0, 0};
+    private static final float[] TRANSFORM_MAX = {3, 180, 1, 1, 3, 3, 1, 1};
+    private static final float[] TRANSFORM_STEP = {.01f, 1, .01f, .01f, .01f, .01f, .01f, .01f};
+    private static final int[] BLOB_SETTINGS_ORDER = {10, 0, 1, 11, 4, 12, 3, 13, 14, 9, 2, 8, 5, 6, 7, 15};
+    private static final float[] UI_SCALES = {.75f, .9f, 1f, 1.15f, 1.3f, 1.5f};
+    private static final int[] PREVIEW_RATES = {0, 5, 10, 15, 24, 30, 48, 60, 90, 120};
+    private static final int[] OUTPUT_WIDTHS = {0, 320, 480, 720, 960, 1280};
+    private static final int[] CARD_WIDTHS = {0, 96, 160, 240, 320, 480};
+    private static final int DEFAULT_RECORDING_RATE = 60;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable liveRefresh = this::applyLiveChanges;
+    private final Runnable exportProgressTick = this::showExportProgress;
+    private final Runnable recordingTick = this::updateRecordingPanel;
+    private final Runnable timelineTick = this::updateTimeline;
+    private GraphDocument document;
+    private SharedPreferences preferences;
+    private ProjectStore projectStore;
+    private ProjectSettings projectSettings;
+    private PluginStore pluginStore;
+    private String openProjectId;
+    private int homeTab;
+    private FrameLayout home;
+    private LinearLayout timeline;
+    private SeekBar timelineSeek;
+    private TextView timelinePosition;
+    private TextView timelinePlay;
+    private boolean scrubbing;
+    private boolean playAfterScrub;
+    private String pendingJsonFile;
+    private long observedExportId;
+    private Map<String, GraphHistory> histories = new HashMap<>();
+    private GraphHistory history;
+    private String liveHistoryKey;
+    private GraphEditor editor;
+    private NodePreviews nodePreviews;
+    private VideoPreview preview;
+    private LiveRecording recorder;
+    private LinearLayout recordingPanel;
+    private TextView recordingClock;
+    private TextView recordingAction;
+    private TextView recordingOptions;
+    private TextView recordingClose;
+    private boolean awaitingRecordingFile;
+    private boolean finishingRecording;
+    private LiveInputs liveInputs;
+    private String cameraNodeId;
+    private String microphoneNodeId;
+    private final String[] inspectorIds = new String[2];
+    private final ScrollView[] inspectors = new ScrollView[2];
+    private int nextInspector;
+    private TextView undoButton;
+    private TextView redoButton;
+    private FrameLayout workspace;
+    private LinearLayout outputPanel;
+    private AutoCompleteTextView outputName;
+    private TextView outputApply;
+    private TextView outputResize;
+    private EdgeButton menuButton;
+    private EdgeButton outputButton;
+    private EdgeButton addButton;
+    private FrameLayout menuOverlay;
+    private Dialog settingsDialog;
+    private Dialog exportDialog;
+    private TextView exportProgress;
+    private String pendingMediaId;
+    private String pendingExportId;
+    private boolean light;
+    private boolean showGrid;
+    private boolean outputVisible;
+    private boolean switchingProject;
+    private boolean liveRefreshPending;
+    private boolean showThumbnails;
+    private float uiScale = 1;
+    private int renderMode;
+    private int previewRate;
+    private int previewWidth;
+    private int cardRate;
+    private int cardWidth;
+    private String[] knownOutputNames;
+
+    @Override
+    @SuppressWarnings("unchecked")
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        preferences = getSharedPreferences("projects", MODE_PRIVATE);
+        projectStore = new ProjectStore(this);
+        pluginStore = new PluginStore(this);
+        ProjectStore.Project project = projectStore.current();
+        openProjectId = project.id;
+        projectSettings = project.settings;
+        document = project.document();
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof Map) histories = (Map<String, GraphHistory>) retained;
+        history = histories.computeIfAbsent(openProjectId, id -> new GraphHistory(document));
+        liveInputs = LiveInputs.shared(this);
+        light = preferences.getBoolean(LIGHT, false);
+        showGrid = preferences.getBoolean(GRID, true);
+        showThumbnails = preferences.getBoolean("show_thumbnails", true);
+        uiScale = preferences.getFloat("ui_scale", 1);
+        renderMode = preferences.getInt("render_mode", 0);
+        previewRate = preferences.getInt("output_fps_limit", renderMode == 3
+                ? preferences.getInt("preview_fps", DEFAULT_RECORDING_RATE) : 0);
+        previewWidth = preferences.getInt("output_render_width", 0);
+        cardRate = preferences.getInt("card_fps_limit", 30);
+        cardWidth = preferences.getInt("card_render_width", 0);
+        outputVisible = state == null ? preferences.getBoolean(SHOW_OUTPUT_ON_START, false)
+                : state.getBoolean("output_visible");
+        if (state != null) {
+            pendingMediaId = state.getString("pending_media");
+            pendingExportId = state.getString("pending_export");
+            awaitingRecordingFile = state.getBoolean("awaiting_recording_file");
+            cameraNodeId = state.getString("active_camera_node");
+            microphoneNodeId = state.getString("active_microphone_node");
+            homeTab = state.getInt("home_tab");
+            pendingJsonFile = state.getString("pending_json");
+        }
+
+        buildWorkspace();
+        applyProjectTimeline(true);
+        if (state != null) {
+            preview.seekToFrame(state.getLong("timeline_frame"));
+            preview.setTimelinePlaying(state.getBoolean("timeline_playing", true));
+        }
+        editor.selectNode(project.selectedNodeId);
+        refreshGraph();
+        applyAppearance();
+        showOutput(outputVisible, false);
+        if (state != null) {
+            restoreInspectorIds(state.getStringArray("inspected_nodes"));
+            if (state.getBoolean("show_recording_panel")) openRecordingPanel();
+        }
+        if (state == null || state.getBoolean("home_open")) showHome();
+    }
+
+    private void buildWorkspace() {
+        workspace = new FrameLayout(this);
+        workspace.setFocusableInTouchMode(true);
+        workspace.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.displayCutout());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            } else if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                android.view.DisplayCutout safe = insets.getDisplayCutout();
+                view.setPadding(safe.getSafeInsetLeft(), safe.getSafeInsetTop(),
+                        safe.getSafeInsetRight(), safe.getSafeInsetBottom());
+            }
+            return insets;
+        });
+
+        editor = new GraphEditor(this, document, this);
+        editor.setInterfaceScale(uiScale);
+        workspace.addView(editor, new FrameLayout.LayoutParams(-1, -1));
+        nodePreviews = new NodePreviews(this, editor::invalidate);
+        nodePreviews.setFrameRate(cardRate);
+        nodePreviews.setRenderWidth(cardWidth);
+        if (showThumbnails) editor.setPreviewProvider(nodePreviews);
+
+        outputPanel = column();
+        outputPanel.setPadding(dp(9), dp(9), dp(9), dp(5));
+        outputPanel.setElevation(dp(8));
+        outputPanel.setClipToOutline(true);
+        outputPanel.setClickable(true);
+
+        LinearLayout outputFields = row();
+        outputFields.setGravity(Gravity.CENTER_VERTICAL);
+        outputName = new AutoCompleteTextView(this);
+        outputName.setSingleLine(true);
+        outputName.setThreshold(1);
+        outputName.setHint("Имя ноды");
+        outputName.setContentDescription("Имя ноды для вывода");
+        outputName.setTextSize(14 * uiScale);
+        outputName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        outputName.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        outputName.setSelectAllOnFocus(true);
+        outputName.setOnEditorActionListener((field, action, event) -> {
+            if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
+                selectOutputFromName();
+                return true;
+            }
+            return false;
+        });
+        outputName.setOnItemClickListener((parent, view, position, id) -> selectOutputFromName());
+        outputFields.addView(outputName, new LinearLayout.LayoutParams(0, dp(40), 1));
+        outputApply = label("Показать", 13, true);
+        outputApply.setGravity(Gravity.CENTER);
+        outputApply.setPadding(dp(11), 0, dp(11), 0);
+        outputApply.setFocusable(true);
+        outputApply.setOnClickListener(view -> selectOutputFromName());
+        LinearLayout.LayoutParams applySize = new LinearLayout.LayoutParams(-2, dp(40));
+        applySize.leftMargin = dp(6);
+        outputFields.addView(outputApply, applySize);
+        outputPanel.addView(outputFields, new LinearLayout.LayoutParams(-1, -2));
+        preview = new VideoPreview(this);
+        preview.setRenderMode(renderMode);
+        preview.setFrameRate(previewRate);
+        preview.setRenderWidth(previewWidth);
+        nodePreviews.setTimelineClock(() -> preview.currentTimelineFrame() * 1_000L / projectSettings.frameRate,
+                preview::isTimelinePlaying);
+        LinearLayout.LayoutParams previewSize = new LinearLayout.LayoutParams(-1, 0, 1);
+        previewSize.topMargin = dp(7);
+        outputPanel.addView(preview, previewSize);
+        outputResize = label("↙", 18, true);
+        outputResize.setGravity(Gravity.CENTER);
+        outputResize.setContentDescription("Размер окна вывода. Потяни за угол");
+        outputResize.setOnTouchListener(new View.OnTouchListener() {
+            private float x;
+            private float y;
+            private int width;
+            private int height;
+
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        x = event.getRawX(); y = event.getRawY();
+                        width = outputPanel.getWidth(); height = outputPanel.getHeight();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        resizeOutput(width + Math.round(x - event.getRawX()),
+                                height + Math.round(event.getRawY() - y));
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        view.performClick();
+                        preferences.edit().putFloat("output_width", outputPanel.getWidth() / (float) outputMaxWidth())
+                                .putFloat("output_height", outputPanel.getHeight() / (float) outputMaxHeight()).apply();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+        outputPanel.addView(outputResize, new LinearLayout.LayoutParams(dp(44), dp(34)));
+        FrameLayout.LayoutParams panelSize = new FrameLayout.LayoutParams(dp(250), dp(180),
+                Gravity.TOP | Gravity.RIGHT);
+        panelSize.topMargin = dp(61);
+        panelSize.rightMargin = dp(12);
+        workspace.addView(outputPanel, panelSize);
+        workspace.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                resizeOutput(Math.round(outputMaxWidth() * preferences.getFloat("output_width", .52f)),
+                        Math.round(outputMaxHeight() * preferences.getFloat("output_height", .99f)));
+            }
+        });
+
+        menuButton = corner(MENU, "Меню", Gravity.TOP | Gravity.LEFT, this::showMenu);
+        outputButton = corner(OUTPUT, "Открыть вывод", Gravity.TOP | Gravity.RIGHT,
+                () -> showOutput(!outputVisible, true));
+        addButton = corner(ADD, "Добавить ноду", Gravity.BOTTOM | Gravity.RIGHT, this::showNodeMenu);
+        addHistoryButtons();
+        buildTimeline();
+
+        recorder = new LiveRecording(this);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
+        setContentView(workspace);
+        workspace.requestApplyInsets();
+        hideSystemBars();
+    }
+
+    private void addHistoryButtons() {
+        LinearLayout buttons = row();
+        buttons.setElevation(dp(12));
+        undoButton = button("↶", false, false, () -> restoreHistory(false));
+        redoButton = button("↷", false, false, () -> restoreHistory(true));
+        undoButton.setContentDescription("Отменить действие (Undo)");
+        redoButton.setContentDescription("Повторить действие (Redo)");
+        undoButton.setTextSize(22 * uiScale);
+        redoButton.setTextSize(22 * uiScale);
+        buttons.addView(undoButton, new LinearLayout.LayoutParams(dp(45), dp(45)));
+        LinearLayout.LayoutParams redo = new LinearLayout.LayoutParams(dp(45), dp(45));
+        redo.leftMargin = dp(5);
+        buttons.addView(redoButton, redo);
+        FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.LEFT);
+        size.setMargins(dp(12), 0, 0, dp(12));
+        workspace.addView(buttons, size);
+        updateHistoryButtons();
+    }
+
+    private void updateHistoryButtons() {
+        undoButton.setEnabled(history.canUndo());
+        redoButton.setEnabled(history.canRedo());
+        undoButton.setAlpha(history.canUndo() ? 1 : .43f);
+        redoButton.setAlpha(history.canRedo() ? 1 : .43f);
+    }
+
+    private int outputMaxWidth() {
+        return Math.max(1, workspace.getWidth() - workspace.getPaddingLeft() - workspace.getPaddingRight() - dp(24));
+    }
+
+    private int outputMaxHeight() {
+        return Math.max(1, workspace.getHeight() - workspace.getPaddingTop() - workspace.getPaddingBottom() - dp(73));
+    }
+
+    private void resizeOutput(int width, int height) {
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) outputPanel.getLayoutParams();
+        int newWidth = Math.min(outputMaxWidth(), Math.max(dp(200), width));
+        int newHeight = Math.min(outputMaxHeight(), Math.max(dp(155), height));
+        if (params.width != newWidth || params.height != newHeight) {
+            params.width = newWidth;
+            params.height = newHeight;
+            outputPanel.setLayoutParams(params);
+        }
+    }
+
+    private EdgeButton corner(int kind, String description, int gravity, Runnable action) {
+        EdgeButton button = new EdgeButton(kind);
+        button.setContentDescription(description);
+        button.setFocusable(true);
+        button.setOnClickListener(view -> action.run());
+        button.setElevation(dp(9));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(45), dp(45), gravity);
+        params.setMargins(dp(12), dp(12), dp(12), dp(12));
+        workspace.addView(button, params);
+        return button;
+    }
+
+    private void applyAppearance() {
+        workspace.setBackgroundColor(light ? 0xFFF4F5F6 : 0xFF242529);
+        editor.setAppearance(light, showGrid);
+        preview.setAppearance(light);
+        outputPanel.setBackground(card());
+        styleButton(undoButton, false, false);
+        styleButton(redoButton, false, false);
+        styleField(outputName);
+        outputResize.setTextColor(mutedColor());
+        outputName.setDropDownBackgroundDrawable(card());
+        styleButton(outputApply, true, false);
+        if (recordingPanel != null) {
+            recordingPanel.setBackground(card());
+            recordingClock.setTextColor(textColor());
+            styleButton(recordingOptions, false, false);
+            styleButton(recordingClose, false, false);
+            styleButton(recordingAction, !recorder.isRunning() && !awaitingRecordingFile && !finishingRecording,
+                    recorder.isRunning() && !finishingRecording);
+            updateRecordingPanel();
+        }
+        if (timeline != null) {
+            timeline.setBackground(card());
+            timelinePosition.setTextColor(textColor());
+            styleButton(timelinePlay, false, false);
+            timelineSeek.setProgressTintList(ColorStateList.valueOf(accentColor()));
+            timelineSeek.setThumbTintList(ColorStateList.valueOf(accentColor()));
+        }
+        if (home != null) renderHome();
+        for (EdgeButton button : Arrays.asList(menuButton, outputButton, addButton)) {
+            int fill = light ? 0xF7F8F9FC : 0xF72E3035;
+            button.setBackground(ripple(fill, borderColor(), 11));
+            button.invalidate();
+        }
+    }
+
+    private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) {
+            hideSystemBars();
+        }
+    }
+
+    private void showOutput(boolean visible, boolean animate) {
+        if (!visible && recorder.isRunning() && !finishingRecording) {
+            toast("Окно вывода используется для записи");
+            return;
+        }
+        outputVisible = visible;
+        outputPanel.animate().cancel();
+        if (!visible) {
+            if (outputName.hasFocus()) {
+                hideKeyboard(outputName);
+                workspace.requestFocus();
+            }
+            outputPanel.setVisibility(View.GONE);
+        } else {
+            syncOutputName();
+            outputPanel.setVisibility(View.VISIBLE);
+            if (animate) {
+                outputPanel.setTranslationX(dp(12));
+                outputPanel.setAlpha(0f);
+                outputPanel.animate().translationX(0).alpha(1).setDuration(135).start();
+            } else {
+                outputPanel.setTranslationX(0);
+                outputPanel.setAlpha(1f);
+            }
+        }
+        preview.setActive(visible);
+        outputButton.setContentDescription(visible ? "Закрыть вывод" : "Открыть вывод");
+        outputButton.invalidate();
+    }
+
+    private void syncOutputName() {
+        String name = document.previewName();
+        outputName.setText(name == null ? "" : name, false);
+        outputName.setError(null);
+    }
+
+    private void selectOutputFromName() {
+        String requested = outputName.getText().toString();
+        if (!document.setPreviewByName(requested)) {
+            outputName.setError("Нода с таким именем не найдена");
+            return;
+        }
+        outputName.dismissDropDown();
+        hideKeyboard(outputName);
+        workspace.requestFocus();
+        syncOutputName();
+        onGraphChanged();
+    }
+
+    private void hideKeyboard(View field) {
+        InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+        if (keyboard != null) {
+            keyboard.hideSoftInputFromWindow(field.getWindowToken(), 0);
+        }
+    }
+
+    private void showMenu() {
+        LinearLayout menu = popupContent();
+        menuItem(menu, "Стартовое меню", this::showHome);
+        menuItem(menu, "Настройки проекта", this::showProjectSettings);
+        menuItem(menu, "Экспорт видео", this::beginExport);
+        menuItem(menu, "Запись вывода", this::openRecordingPanel);
+        menuItem(menu, "Тема", this::showThemeMenu);
+        menuItem(menu, "Предпросмотр", this::showPreviewSettings);
+        menuItem(menu, "Настройки", this::showPreferences);
+        menuItem(menu, "Показать весь граф", editor::fitGraph);
+        showPopup(menu, false);
+    }
+
+    private void showHome() {
+        if (recorder.isRunning()) {
+            toast("Сначала завершите запись вывода");
+            return;
+        }
+        flushLiveChanges();
+        dismissSettings();
+        closePopup();
+        closeInspector(0);
+        closeInspector(1);
+        if (home == null) {
+            preview.setTimelinePlaying(false);
+            preview.setActive(false);
+            stopLiveDevices();
+            nodePreviews.setDocument(new GraphDocument());
+            home = new FrameLayout(this);
+            home.setClickable(true);
+            home.setElevation(dp(20));
+            workspace.addView(home, new FrameLayout.LayoutParams(-1, -1));
+        }
+        renderHome();
+    }
+
+    private void renderHome() {
+        home.removeAllViews();
+        home.setBackgroundColor(light ? 0xFFF4F5F6 : 0xFF242529);
+        LinearLayout content = column();
+        content.setPadding(dp(22), dp(12), dp(22), dp(12));
+        LinearLayout header = row();
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label("TouchSensor", 23, true);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(40), 1));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(button("В редактор", false, false, this::enterEditor),
+                new LinearLayout.LayoutParams(-2, dp(38)));
+        addRow(content, header, 0, -2);
+        LinearLayout tabs = row();
+        String[] names = {"Проекты", "Плагины", "Настройки"};
+        for (int index = 0; index < names.length; index++) {
+            int tab = index;
+            addWeighted(tabs, button(names[index], tab == homeTab, false, () -> {
+                homeTab = tab;
+                renderHome();
+            }), dp(38), index == 0 ? 0 : 6);
+        }
+        addRow(content, tabs, 8, -2);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout page = column();
+        scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (homeTab == 0) fillHomeProjects(page);
+        else if (homeTab == 1) fillHomePlugins(page);
+        else {
+            addRow(page, button("Настройки приложения", false, false, this::showPreferences), 10, dp(42));
+            addRow(page, button("Предпросмотр", false, false, this::showPreviewSettings), 6, dp(42));
+            addRow(page, button(light ? "Включить тёмную тему" : "Включить светлую тему",
+                    false, false, () -> setLight(!light)), 6, dp(42));
+        }
+        home.addView(content, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void fillHomeProjects(LinearLayout content) {
+        LinearLayout actions = row();
+        addWeighted(actions, button("+ Новый проект", true, false, this::showCreateProject), dp(40), 0);
+        addWeighted(actions, button("Открыть JSON…", false, false,
+                () -> openDocument(IMPORT_PROJECT, "application/json", false)), dp(40), 6);
+        addRow(content, actions, 10, -2);
+        for (ProjectStore.Project project : projectStore.projects()) {
+            boolean active = project.id.equals(openProjectId);
+            LinearLayout item = row();
+            TextView open = button(active ? "✓  " + project.name : project.name, false, false, () -> {
+                if (projectStore.select(project.id)) enterEditor();
+            });
+            open.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            open.setSingleLine(true);
+            open.setEllipsize(TextUtils.TruncateAt.END);
+            item.addView(open, new LinearLayout.LayoutParams(0, dp(42), 1));
+            TextView extra = button("⋯", false, false, () -> showProjectActions(project));
+            extra.setContentDescription("Действия проекта · " + project.name);
+            LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(dp(45), dp(42));
+            action.leftMargin = dp(6);
+            item.addView(extra, action);
+            addRow(content, item, 6, -2);
+        }
+    }
+
+    private void showProjectActions(ProjectStore.Project project) {
+        LinearLayout content = dialogContent(project.name);
+        addRow(content, button("Открыть", true, false, () -> {
+            if (projectStore.select(project.id)) enterEditor();
+        }), 8, dp(42));
+        addRow(content, button("Дублировать", false, false, () -> {
+            projectStore.duplicate(project.id);
+            dismissSettings();
+            renderHome();
+        }), 6, dp(42));
+        addRow(content, button("Сохранить JSON…", false, false, () ->
+                chooseJsonDestination(SHARE_PROJECT, project.name, projectStore.exportProject(project.id))), 6, dp(42));
+        addRow(content, button("Удалить…", false, true, () -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Удалить «" + project.name + "»?")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Удалить", (dialog, which) -> {
+                    projectStore.delete(project.id);
+                    histories.remove(project.id);
+                    dismissSettings();
+                    renderHome();
+                }).show()), 6, dp(42));
+        dismissSettings();
+        settingsDialog = showDialog(content);
+    }
+
+    private void showCreateProject() {
+        showProjectForm("Новый проект", ProjectSettings.DEFAULT, true, (name, settings) -> {
+            projectStore.create(name, settings);
+            enterEditor();
+        });
+    }
+
+    private void showProjectSettings() {
+        showProjectForm("Настройки проекта", projectSettings, false, (name, settings) -> {
+            projectStore.saveSettings(openProjectId, settings);
+            projectSettings = settings;
+            applyProjectTimeline(false);
+        });
+    }
+
+    private void showProjectForm(String title, ProjectSettings initial, boolean create,
+                                 BiConsumer<String, ProjectSettings> save) {
+        dismissSettings();
+        LinearLayout content = dialogContent(title);
+        EditText name = input("Название проекта", "", false);
+        if (create) addField(content, "Название проекта", name);
+        EditText width = exportNumber("Ширина", initial.width, "");
+        EditText height = exportNumber("Высота", initial.height, "");
+        addFieldPair(content, "Ширина, px", width, "Высота, px", height);
+        EditText fps = exportNumber("Целевой FPS", initial.frameRate, "");
+        addField(content, "Целевой FPS", fps);
+        EditText duration = input("Длительность", initial.durationText(), true);
+        TextView converted = label("", 12, false);
+        ProjectSettings.DurationUnit[] unit = {initial.durationUnit};
+        ProjectSettings[] draft = {initial};
+        Runnable update = () -> {
+            try {
+                ProjectSettings value = readProjectSettings(width, height, fps, unit[0], duration, draft[0]);
+                draft[0] = value;
+                ProjectSettings.DurationUnit other = unit[0] == ProjectSettings.DurationUnit.FRAMES
+                        ? ProjectSettings.DurationUnit.SECONDS : ProjectSettings.DurationUnit.FRAMES;
+                converted.setText(value.withDurationUnit(other).durationText()
+                        + (other == ProjectSettings.DurationUnit.FRAMES ? " кадр." : " с"));
+            } catch (IllegalArgumentException invalid) {
+                converted.setText("");
+            }
+        };
+        addChoiceProperty(content, "Единицы длительности", new String[]{"Кадры", "Секунды"},
+                initial.durationUnit == ProjectSettings.DurationUnit.FRAMES ? 0 : 1, choice -> {
+            ProjectSettings.DurationUnit requested = choice == 0
+                    ? ProjectSettings.DurationUnit.FRAMES : ProjectSettings.DurationUnit.SECONDS;
+            if (requested == unit[0]) return;
+            try {
+                ProjectSettings value = readProjectSettings(width, height, fps, unit[0], duration, draft[0]);
+                unit[0] = requested;
+                draft[0] = value.withDurationUnit(requested);
+                duration.setText(draft[0].durationText());
+            } catch (IllegalArgumentException invalid) {
+                unit[0] = requested;
+                update.run();
+            }
+        });
+        addField(content, "Длительность", duration);
+        addRow(content, converted, 4, -2);
+        for (EditText field : Arrays.asList(width, height, fps, duration)) watchText(field, text -> update.run());
+        update.run();
+        addRow(content, button(create ? "Создать" : "Сохранить", true, false, () -> {
+            try {
+                ProjectSettings value = readProjectSettings(width, height, fps, unit[0], duration, draft[0]);
+                hideKeyboard(duration);
+                dismissSettings();
+                save.accept(name.getText().toString(), value);
+            } catch (IllegalArgumentException invalid) {
+                toast(invalid.getMessage() == null ? "Проверьте настройки проекта" : invalid.getMessage());
+            }
+        }), 9, dp(42));
+        settingsDialog = showDialog(content);
+    }
+
+    private ProjectSettings readProjectSettings(EditText width, EditText height, EditText fps,
+                                                ProjectSettings.DurationUnit unit, EditText duration,
+                                                ProjectSettings previous) {
+        int w = optionalInteger(width);
+        int h = optionalInteger(height);
+        int rate = optionalInteger(fps);
+        String length = normalizedNumber(duration.getText().toString());
+        if (previous.frameRate == rate && previous.durationUnit == unit && previous.durationText().equals(length)) {
+            return previous.withResolution(w, h);
+        }
+        return new ProjectSettings(w, h, rate, unit, length);
+    }
+
+    private void enterEditor() {
+        dismissSettings();
+        if (home != null) {
+            workspace.removeView(home);
+            home = null;
+        }
+        openCurrentProject();
+        showOutput(outputVisible, false);
+        preview.setTimelinePlaying(true);
+        nodePreviews.updateTimelinePosition();
+        updateTimeline();
+    }
+
+    private void buildTimeline() {
+        timeline = row();
+        timeline.setGravity(Gravity.CENTER_VERTICAL);
+        timeline.setPadding(dp(5), dp(3), dp(6), dp(3));
+        timeline.setElevation(dp(10));
+        timelinePlay = button("▶", false, false, () -> {
+            preview.setTimelinePlaying(!preview.isTimelinePlaying());
+            nodePreviews.updateTimelinePosition();
+            updateTimeline();
+        });
+        timeline.addView(timelinePlay, new LinearLayout.LayoutParams(dp(42), dp(32)));
+        timelineSeek = new SeekBar(this);
+        timelineSeek.setContentDescription("Позиция таймлайна в кадрах");
+        timeline.addView(timelineSeek, new LinearLayout.LayoutParams(dp(114), dp(35)));
+        timelineSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar bar) {
+                scrubbing = true;
+                playAfterScrub = preview.isTimelinePlaying();
+                preview.setTimelinePlaying(false);
+            }
+
+            @Override public void onProgressChanged(SeekBar bar, int frame, boolean fromUser) {
+                if (fromUser) {
+                    preview.seekToFrame(frame);
+                    nodePreviews.updateTimelinePosition();
+                    updateTimeline();
+                }
+            }
+
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                scrubbing = false;
+                preview.setTimelinePlaying(playAfterScrub);
+                nodePreviews.updateTimelinePosition();
+                updateTimeline();
+            }
+        });
+        timelinePosition = label("", 11, true);
+        timelinePosition.setGravity(Gravity.CENTER);
+        timelinePosition.setMinWidth(dp(61));
+        timelinePosition.setFocusable(true);
+        timelinePosition.setContentDescription("Перейти к кадру таймлайна");
+        timelinePosition.setOnClickListener(view -> showTimelinePosition());
+        timeline.addView(timelinePosition, new LinearLayout.LayoutParams(-2, dp(32)));
+        FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        size.bottomMargin = dp(12);
+        workspace.addView(timeline, size);
+    }
+
+    private void showTimelinePosition() {
+        dismissSettings();
+        LinearLayout content = dialogContent("Перейти к кадру");
+        EditText frame = input("Номер кадра", Long.toString(preview.currentTimelineFrame() + 1), true);
+        addField(content, "Номер кадра", frame);
+        addRow(content, button("Перейти", true, false, () -> {
+            try {
+                long target = Long.parseLong(frame.getText().toString().trim());
+                if (target < 1 || target > projectSettings.durationFrames()) {
+                    frame.setError("Кадр вне таймлайна");
+                    return;
+                }
+                hideKeyboard(frame);
+                dismissSettings();
+                preview.seekToFrame(target - 1);
+                nodePreviews.updateTimelinePosition();
+                updateTimeline();
+            } catch (NumberFormatException error) {
+                frame.setError("Введите целый номер кадра");
+            }
+        }), 7, dp(42));
+        settingsDialog = showDialog(content);
+    }
+
+    private void applyProjectTimeline(boolean reset) {
+        preview.setTimeline(projectSettings.frameRate, projectSettings.durationFrames());
+        preview.setProjectCanvas(projectSettings.width, projectSettings.height);
+        timelineSeek.setMax((int) projectSettings.durationFrames() - 1);
+        if (reset) preview.seekToFrame(0);
+        nodePreviews.updateTimelinePosition();
+        updateTimeline();
+    }
+
+    private void updateTimeline() {
+        handler.removeCallbacks(timelineTick);
+        if (timeline == null || home != null) return;
+        long frame = preview.currentTimelineFrame();
+        if (!scrubbing && frame != timelineSeek.getProgress()) timelineSeek.setProgress((int) frame);
+        String position = (frame + 1) + " / " + projectSettings.durationFrames();
+        if (!position.contentEquals(timelinePosition.getText())) timelinePosition.setText(position);
+        boolean playing = preview.isTimelinePlaying();
+        String action = playing ? "Ⅱ" : "▶";
+        if (!action.contentEquals(timelinePlay.getText())) {
+            timelinePlay.setText(action);
+            timelinePlay.setContentDescription(playing ? "Пауза таймлайна" : "Запустить таймлайн");
+            nodePreviews.updateTimelinePosition();
+        }
+        timeline.setVisibility(recordingPanel == null ? View.VISIBLE : View.GONE);
+        handler.postDelayed(timelineTick, 100);
+    }
+
+    private void fillHomePlugins(LinearLayout content) {
+        LinearLayout actions = row();
+        addWeighted(actions, button("+ Из шаблона", true, false, this::showPluginTemplateForm), dp(40), 0);
+        addWeighted(actions, button("Импорт JSON…", false, false,
+                () -> openDocument(IMPORT_PLUGIN, "application/json", false)), dp(40), 6);
+        addWeighted(actions, button("Импорт папки…", false, false,
+                () -> openDocument(IMPORT_PLUGIN_TREE, null, true)), dp(40), 6);
+        addRow(content, actions, 10, -2);
+        for (NodePlugin plugin : pluginStore.plugins()) {
+            addRow(content, button(plugin.name() + "  ·  " + plugin.inputCount() + " вход.",
+                    false, false, () -> showPluginForm(plugin)), 6, dp(42));
+        }
+    }
+
+    private void showPluginTemplateForm() {
+        dismissSettings();
+        LinearLayout content = dialogContent("Плагин из шаблона");
+        EditText name = input("Название плагина", "", false);
+        addField(content, "Название", name);
+        int[] template = {0};
+        addChoiceProperty(content, "Шаблон", new String[]{"Генератор", "Цветокоррекция", "Микшер"},
+                template[0], selected -> template[0] = selected);
+        addRow(content, button("Создать", true, false, () -> {
+            try {
+                NodePlugin plugin = NodePlugin.template(name.getText().toString().trim(), template[0]);
+                pluginStore.save(plugin);
+                hideKeyboard(name);
+                renderHome();
+                showPluginForm(plugin);
+            } catch (IOException | IllegalArgumentException invalid) {
+                toast("Не удалось создать плагин. Проверьте название.");
+            }
+        }), 8, dp(42));
+        settingsDialog = showDialog(content);
+    }
+
+    private void showPluginForm(NodePlugin plugin) {
+        dismissSettings();
+        LinearLayout content = dialogContent(plugin.name());
+        EditText shader = new EditText(this);
+        shader.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        shader.setTypeface(Typeface.MONOSPACE);
+        shader.setTextSize(12 * uiScale);
+        shader.setText(plugin.fragment());
+        shader.setGravity(Gravity.TOP);
+        styleField(shader);
+        addRow(content, label("GLSL · uTime, uResolution, uTexture0…uTexture3", 11, false), 7, -2);
+        addRow(content, shader, 4, dp(145));
+        addRow(content, button("Сохранить GLSL", true, false, () -> {
+            try {
+                pluginStore.save(plugin.withFragment(shader.getText().toString()));
+                hideKeyboard(shader);
+                dismissSettings();
+                renderHome();
+            } catch (IOException | IllegalArgumentException error) {
+                toast("Не удалось сохранить плагин");
+            }
+        }), 8, dp(42));
+        addRow(content, button("Сохранить JSON…", false, false, () -> {
+            try {
+                chooseJsonDestination(SHARE_PLUGIN, plugin.name(),
+                        plugin.withFragment(shader.getText().toString()).toJsonString());
+            } catch (IllegalArgumentException error) {
+                toast("Проверьте GLSL-код");
+            }
+        }), 5, dp(42));
+        settingsDialog = showDialog(content);
+    }
+
+    private void openCurrentProject() {
+        ProjectStore.Project project = projectStore.current();
+        closeInspector(0);
+        closeInspector(1);
+        stopLiveDevices();
+        switchingProject = true;
+        openProjectId = project.id;
+        projectSettings = project.settings;
+        document = project.document();
+        history = histories.computeIfAbsent(openProjectId, id -> new GraphHistory(document));
+        editor.setDocument(document);
+        editor.selectNode(project.selectedNodeId);
+        switchingProject = false;
+        if (outputName.hasFocus()) {
+            hideKeyboard(outputName);
+            workspace.requestFocus();
+        }
+        preview.setRenderPlan(null);
+        applyProjectTimeline(true);
+        updateHistoryButtons();
+        refreshGraph();
+    }
+
+    private void showThemeMenu() {
+        LinearLayout menu = popupContent();
+        menuItem(menu, light ? "Тёмная" : "✓  Тёмная", () -> setLight(false));
+        menuItem(menu, light ? "✓  Светлая" : "Светлая", () -> setLight(true));
+        showPopup(menu, false);
+    }
+
+    private void setLight(boolean enabled) {
+        light = enabled;
+        preferences.edit().putBoolean(LIGHT, enabled).apply();
+        applyAppearance();
+        restoreInspectorIds(inspectorIds.clone());
+    }
+
+    private void showPreferences() {
+        dismissSettings();
+        LinearLayout content = dialogContent("Настройки");
+        String[] scales = {"75%", "90%", "100%", "115%", "130%", "150%"};
+        int selected = 2;
+        for (int index = 0; index < UI_SCALES.length; index++) {
+            if (UI_SCALES[index] == uiScale) selected = index;
+        }
+        addChoiceProperty(content, "Масштаб интерфейса", scales, selected, choice -> {
+            float newScale = UI_SCALES[choice];
+            if (newScale != uiScale && !recorder.isRunning()) {
+                flushLiveChanges();
+                preferences.edit().putFloat("ui_scale", newScale).apply();
+                recreate();
+            }
+        });
+        addRow(content, button("Настройки предпросмотра", false, false, this::showPreviewSettings), 8, dp(43));
+        setting(content, "Показывать сетку", showGrid, (button, checked) -> {
+            showGrid = checked;
+            preferences.edit().putBoolean(GRID, checked).apply();
+            editor.setAppearance(light, checked);
+        });
+        setting(content, "Открывать вывод при запуске",
+                preferences.getBoolean(SHOW_OUTPUT_ON_START, false), (button, checked) ->
+                        preferences.edit().putBoolean(SHOW_OUTPUT_ON_START, checked).apply());
+        settingsDialog = showDialog(content);
+    }
+
+    private void showPreviewSettings() {
+        dismissSettings();
+        LinearLayout content = dialogContent("Предпросмотр");
+        addRow(content, label("Окно вывода", 13, true), 12, -2);
+        addChoiceProperty(content, "Режим рендера",
+                new String[]{"Авто", "Плавность", "Детали", "Покадрово"}, renderMode, choice -> {
+                    if (renderMode == choice) return;
+                    renderMode = choice;
+                    preferences.edit().putInt("render_mode", choice).apply();
+                    preview.setRenderMode(choice);
+                });
+        addPreviewChoice(content, "Ограничитель FPS вывода", PREVIEW_RATES, previewRate,
+                "Без ограничения", " FPS", rate -> {
+            if (rate != previewRate) {
+                previewRate = rate;
+                preferences.edit().putInt("output_fps_limit", rate).apply();
+                preview.setFrameRate(rate);
+            }
+        });
+        addPreviewChoice(content, "Ширина рендера вывода", OUTPUT_WIDTHS, previewWidth,
+                "Авто", " px", width -> {
+            if (width == previewWidth) return;
+            previewWidth = width;
+            preferences.edit().putInt("output_render_width", width).apply();
+            preview.setRenderWidth(width);
+        });
+        addRow(content, label("Карточки нод", 13, true), 13, -2);
+        setting(content, "Превью на карточках нод", showThumbnails, (button, checked) -> {
+            showThumbnails = checked;
+            preferences.edit().putBoolean("show_thumbnails", checked).apply();
+            editor.setPreviewProvider(checked ? nodePreviews : null);
+            nodePreviews.setDocument(checked ? document : new GraphDocument());
+        });
+        addPreviewChoice(content, "Ограничитель FPS карточек", PREVIEW_RATES, cardRate,
+                "Без ограничения", " FPS", rate -> {
+            if (rate == cardRate) return;
+            cardRate = rate;
+            preferences.edit().putInt("card_fps_limit", rate).apply();
+            nodePreviews.setFrameRate(rate);
+        });
+        addPreviewChoice(content, "Ширина рендера карточек", CARD_WIDTHS, cardWidth,
+                "Авто", " px", width -> {
+            if (width == cardWidth) return;
+            cardWidth = width;
+            preferences.edit().putInt("card_render_width", width).apply();
+            nodePreviews.setRenderWidth(width);
+        });
+        settingsDialog = showDialog(content);
+    }
+
+    private void addPreviewChoice(LinearLayout content, String title, int[] values, int current,
+                                  String automatic, String units, Consumer<Integer> update) {
+        String[] labels = new String[values.length];
+        int selected = 0;
+        for (int i = 0; i < values.length; i++) {
+            labels[i] = values[i] == 0 ? automatic : values[i] + units;
+            if (values[i] == current) selected = i;
+        }
+        addChoiceProperty(content, title, labels, selected, position -> update.accept(values[position]));
+    }
+
+    private CheckBox setting(LinearLayout parent, String title, boolean checked,
+                             CompoundButton.OnCheckedChangeListener listener) {
+        CheckBox control = new CheckBox(this);
+        control.setText(title);
+        control.setTextSize(14 * uiScale);
+        control.setTextColor(textColor());
+        control.setChecked(checked);
+        control.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{accentColor(), mutedColor()}));
+        control.setOnCheckedChangeListener(listener);
+        addRow(parent, control, 4, dp(46));
+        return control;
+    }
+
+    private LinearLayout popupContent() {
+        LinearLayout content = column();
+        content.setPadding(dp(5), dp(5), dp(5), dp(5));
+        return content;
+    }
+
+    private void menuItem(LinearLayout parent, String title, Runnable action) {
+        parent.addView(menuOption(title, action), new LinearLayout.LayoutParams(-1, dp(42)));
+    }
+
+    private TextView menuOption(String title, Runnable action) {
+        TextView option = button(title, false, false, () -> {
+            closePopup();
+            action.run();
+        });
+        option.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        option.setBackground(ripple(Color.TRANSPARENT, 0, 8));
+        return option;
+    }
+
+    private void showPopup(LinearLayout content, boolean fromBottom) {
+        showPopup(content, fromBottom, 216);
+    }
+
+    private void showPopup(LinearLayout content, boolean fromBottom, int width) {
+        closePopup();
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setElevation(dp(12));
+        overlay.setOnClickListener(view -> closePopup());
+        overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        content.setClickable(true);
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int limit = Math.max(dp(70), workspace.getHeight() - dp(73));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.setBackground(card());
+        scroll.setClipToOutline(true);
+        scroll.setElevation(dp(6));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        int gravity = fromBottom ? Gravity.BOTTOM | Gravity.RIGHT : Gravity.TOP | Gravity.LEFT;
+        FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(dp(width), -2, gravity);
+        size.setMargins(dp(12), fromBottom ? 0 : dp(61), dp(12), fromBottom ? dp(61) : 0);
+        overlay.addView(scroll, size);
+        workspace.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        menuOverlay = overlay;
+    }
+
+    private void closePopup() {
+        if (menuOverlay != null) {
+            workspace.removeView(menuOverlay);
+            menuOverlay = null;
+        }
+    }
+
+    private void showNodeMenu() {
+        dismissSettings();
+        LinearLayout content = dialogContent("Ноды", this::dismissSettings);
+        GraphDocument.Category[] categories = {GraphDocument.Category.TOP, GraphDocument.Category.MATH,
+                GraphDocument.Category.AUDIO};
+        int[] selection = {0};
+        LinearLayout tabs = row();
+        TextView[] categoryButtons = new TextView[categories.length];
+        addRow(content, tabs, 5, dp(38));
+        EditText search = input("Поиск нод", "", false);
+        search.setHint("Название ноды");
+        addRow(content, search, 5, dp(42));
+        ScrollView results = new ScrollView(this);
+        LinearLayout list = column();
+        results.addView(list, new ScrollView.LayoutParams(-1, -2));
+        int viewportDp = getResources().getConfiguration().screenHeightDp;
+        addRow(content, results, 4, dp(Math.max(75, Math.min(245, (int) (viewportDp * .80f / uiScale) - 153))));
+        Consumer<String> filter = query -> {
+            list.removeAllViews();
+            String normalized = nodeSearchKey(query).replace("blocktrack", "blobtrack");
+            for (GraphDocument.Type type : GraphDocument.Type.values()) {
+                if (type == GraphDocument.Type.PLUGIN) continue;
+                if (type.category() != categories[selection[0]]) continue;
+                if (!nodeSearchKey(type.displayName()).contains(normalized)
+                        && !nodeSearchKey(type.title()).contains(normalized)) continue;
+                TextView choice = button(type.displayName(), false, false, () -> {
+                    hideKeyboard(search);
+                    dismissSettings();
+                    addNode(type);
+                });
+                choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+                choice.setBackground(ripple(Color.TRANSPARENT, 0, 8));
+                addRow(list, choice, 1, dp(40));
+            }
+            if (categories[selection[0]] == GraphDocument.Category.TOP) {
+                for (NodePlugin plugin : pluginStore.plugins()) {
+                    if (!nodeSearchKey(plugin.name()).contains(normalized) && !normalized.equals("plugin")) continue;
+                    TextView choice = button(plugin.name(), false, false, () -> {
+                        hideKeyboard(search);
+                        dismissSettings();
+                        addNode(GraphDocument.Type.PLUGIN, plugin);
+                    });
+                    choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                    choice.setBackground(ripple(Color.TRANSPARENT, 0, 8));
+                    addRow(list, choice, 1, dp(40));
+                }
+            }
+            if (list.getChildCount() == 0) {
+                addRow(list, label("Ничего не найдено", 14, false), 12, -2);
+            }
+            results.scrollTo(0, 0);
+        };
+        for (int index = 0; index < categories.length; index++) {
+            int tab = index;
+            TextView choice = button(categories[index].name(), index == 0, false, () -> {
+                selection[0] = tab;
+                for (int i = 0; i < categoryButtons.length; i++) {
+                    styleButton(categoryButtons[i], i == tab, false);
+                }
+                filter.accept(search.getText().toString());
+            });
+            categoryButtons[index] = choice;
+            addWeighted(tabs, choice, -1, index == 0 ? 0 : 5);
+        }
+        watchText(search, filter);
+        filter.accept("");
+        settingsDialog = showDialog(content);
+    }
+
+    private static String nodeSearchKey(String source) {
+        return source.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    private void addNode(GraphDocument.Type type) {
+        addNode(type, null);
+    }
+
+    private void addNode(GraphDocument.Type type, NodePlugin plugin) {
+        flushLiveChanges();
+        GraphDocument.Node anchor = type.isEffect() ? document.find(editor.getSelectedNodeId()) : null;
+        float x = editor.centerWorldX() - GraphEditor.NODE_WIDTH / 2f;
+        float y = editor.centerWorldY() - GraphEditor.NODE_HEIGHT / 2f;
+        if (anchor != null) {
+            x = anchor.x + GraphEditor.NODE_WIDTH + 46;
+            y = anchor.y;
+        }
+        boolean occupied = true;
+        while (occupied) {
+            occupied = false;
+            for (GraphDocument.Node other : document.nodes()) {
+                if (Math.abs(other.x - x) < GraphEditor.NODE_WIDTH + 36
+                        && Math.abs(other.y - y) < GraphEditor.NODE_HEIGHT + 22) {
+                    y += GraphEditor.NODE_HEIGHT + 30;
+                    occupied = true;
+                    break;
+                }
+            }
+        }
+        GraphDocument.Node node = plugin == null ? document.add(type, x, y) : document.addPlugin(plugin, x, y);
+        editor.selectNode(node.id);
+        if (!node.hasInput() && type != GraphDocument.Type.SELECT && !document.resolvePreview().available()) {
+            document.setPreview(node.id);
+        }
+        onGraphChanged();
+        editor.fitGraph();
+        if (type.isMediaFile()) {
+            pickMedia(node);
+        } else if (type == GraphDocument.Type.DEVICE_IN || type == GraphDocument.Type.AUDIO_IN) {
+            startLiveDevice(node);
+        }
+    }
+
+    @Override
+    public void onSelectionChanged(String id) {
+        if (!switchingProject) {
+            projectStore.save(openProjectId, document, id);
+        }
+    }
+
+    @Override
+    public void onNodeTapped(String id) {
+        flushLiveChanges();
+        GraphDocument.Node node = document.find(id);
+        if (node != null) {
+            editNode(node);
+        }
+    }
+
+    @Override
+    public void onGraphChanged() {
+        handler.removeCallbacks(liveRefresh);
+        liveRefreshPending = false;
+        liveHistoryKey = null;
+        recordGraph(null);
+    }
+
+    private void applyLiveChanges() {
+        handler.removeCallbacks(liveRefresh);
+        liveRefreshPending = false;
+        String mergeKey = liveHistoryKey;
+        liveHistoryKey = null;
+        recordGraph(mergeKey);
+    }
+
+    private void recordGraph(String mergeKey) {
+        history.record(document.toJson(), mergeKey);
+        updateHistoryButtons();
+        projectStore.save(openProjectId, document, editor.getSelectedNodeId());
+        reconcileLiveDevices();
+        refreshGraph();
+    }
+
+    private void restoreHistory(boolean redo) {
+        flushLiveChanges();
+        history.finishEdit();
+        String revision = redo ? history.redo() : history.undo();
+        if (revision == null) return;
+        String selected = editor.getSelectedNodeId();
+        String[] opened = inspectorIds.clone();
+        switchingProject = true;
+        document = GraphDocument.fromJson(revision);
+        editor.setDocument(document);
+        editor.selectNode(selected);
+        switchingProject = false;
+        restoreInspectorIds(opened);
+        updateHistoryButtons();
+        projectStore.save(openProjectId, document, editor.getSelectedNodeId());
+        reconcileLiveDevices();
+        refreshGraph();
+    }
+
+    private void scheduleLiveChange(String key) {
+        liveHistoryKey = key;
+        if (!liveRefreshPending) {
+            liveRefreshPending = true;
+            handler.postDelayed(liveRefresh, LIVE_RENDER_DELAY_MS);
+        }
+    }
+
+    private void flushLiveChanges() {
+        if (liveRefreshPending) {
+            applyLiveChanges();
+        }
+    }
+
+    @Override
+    public void onConnectionRejected(String reason) {
+        toast(reason);
+    }
+
+    private void refreshGraph() {
+        editor.refresh();
+        if (showThumbnails) nodePreviews.setDocument(document);
+        preview.setRenderPlan(document.resolvePreview());
+        GraphDocument.AudioRoute audio = document.resolveAudioRoute();
+        preview.setAudioOutput(audio == null ? null : Uri.parse(audio.uri),
+                audio == null ? 1f : audio.gain, audio != null && audio.muted,
+                audio == null ? 1f : audio.speed);
+        String[] names = new String[document.nodes().size()];
+        for (int index = 0; index < names.length; index++) {
+            names[index] = document.nodes().get(index).name();
+        }
+        if (!Arrays.equals(names, knownOutputNames)) {
+            knownOutputNames = names;
+            outputName.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_dropdown_item_1line, names) {
+                @Override
+                public View getView(int position, View convertView, ViewGroup parent) {
+                    TextView item = (TextView) super.getView(position, convertView, parent);
+                    item.setTextColor(textColor());
+                    return item;
+                }
+            });
+        }
+        if (!outputName.hasFocus()) {
+            syncOutputName();
+        }
+    }
+
+    private void editNode(GraphDocument.Node node) {
+        for (int index = 0; index < inspectorIds.length; index++) {
+            if (node.id.equals(inspectorIds[index])) return;
+        }
+        int slot = inspectorIds[0] == null ? 0 : inspectorIds[1] == null ? 1 : nextInspector;
+        showInspector(node, slot);
+        nextInspector = 1 - slot;
+    }
+
+    private void closeInspector(int slot) {
+        flushLiveChanges();
+        if (inspectors[slot] != null) workspace.removeView(inspectors[slot]);
+        inspectors[slot] = null;
+        inspectorIds[slot] = null;
+        editor.setInspectedNodes(inspectorIds[0], inspectorIds[1]);
+    }
+
+    private void restoreInspectorIds(String[] ids) {
+        if (ids == null) return;
+        for (int index = 0; index < inspectorIds.length; index++) {
+            closeInspector(index);
+            if (index < ids.length) {
+                GraphDocument.Node node = document.find(ids[index]);
+                if (node != null) showInspector(node, index);
+            }
+        }
+    }
+
+    private void showInspector(GraphDocument.Node node, int panel) {
+        closeInspector(panel);
+        String title = node.plugin() == null ? node.type.displayName() : node.plugin().name();
+        LinearLayout content = dialogContent(title, () -> closeInspector(panel));
+
+        EditText name = input("Имя ноды", node.name(), false);
+        addField(content, "Имя", name);
+        watchText(name, value -> {
+            if (value.trim().isEmpty()) {
+                name.setError(null);
+                return;
+            }
+            String error = document.renameError(node.id, value);
+            name.setError(error);
+            if (error == null && !node.name().equals(value.trim())) {
+                document.renameNode(node.id, value);
+                scheduleLiveChange(node.id + ":name");
+            }
+        });
+        if (node.type == GraphDocument.Type.AUDIO_OUT) {
+            addRow(content, button("На аудиовыход", node.id.equals(document.audioOutputId()), false, () -> {
+                document.setAudioOutput(node.id);
+                onGraphChanged();
+                showInspector(node, panel);
+            }), 7, dp(40));
+            TextView guide = label("Подключите Audio File напрямую или через Audio Analyze.", 12, false);
+            guide.setTextColor(mutedColor());
+            addRow(content, guide, 8, -2);
+        } else {
+            addRow(content, button("На вывод", false, false, () -> {
+                document.setPreview(node.id);
+                onGraphChanged();
+                showOutput(true, !outputVisible);
+            }), 7, dp(40));
+        }
+        if (node.type == GraphDocument.Type.SELECT || node.type == GraphDocument.Type.FEEDBACK) {
+            addSelectSource(content, node);
+        }
+        if (node.type == GraphDocument.Type.TEXT || node.type == GraphDocument.Type.GLSL
+                || node.type == GraphDocument.Type.PLUGIN) {
+            addNodeText(content, node);
+        }
+        if (node.type == GraphDocument.Type.DEVICE_IN || node.type == GraphDocument.Type.AUDIO_IN) {
+            addRow(content, button(node.type == GraphDocument.Type.DEVICE_IN ? "Включить камеру" : "Включить микрофон",
+                    false, false, () -> startLiveDevice(node)), 7, dp(40));
+            addRow(content, button(node.type == GraphDocument.Type.DEVICE_IN ? "Выключить камеру" : "Выключить микрофон",
+                    false, false, () -> {
+                        if (node.type == GraphDocument.Type.DEVICE_IN) {
+                            cameraNodeId = null;
+                            liveInputs.disableCamera();
+                        } else {
+                            microphoneNodeId = null;
+                            liveInputs.disableMicrophone();
+                        }
+                    }), 5, dp(38));
+        }
+        String ports = inputGuide(node.type);
+        if (node.type == GraphDocument.Type.COMPOSITE) {
+            ports = "Over накладывает вход 1 поверх входа 2. Фиксированный слой задаёт размер.";
+            if (node.value(12) >= .5f) {
+                addRow(content, button("Перейти на смешивание TouchDesigner", false, false, () -> {
+                    node.setValue(4, 0f);
+                    node.setValue(12, 0f);
+                    onGraphChanged();
+                    showInspector(node, panel);
+                }), 7, dp(42));
+            }
+        }
+        if (ports != null) {
+            TextView guide = label(ports, 12, false);
+            guide.setTextColor(mutedColor());
+            addRow(content, guide, 8, -2);
+        }
+        addRow(content, button("Справка Derivative ↗", false, false, () -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NodeReference.url(node.type))));
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                toast("Не найдено приложение для открытия ссылки");
+            }
+        }), 7, dp(36));
+        if (node.type == GraphDocument.Type.TRANSFORM) {
+            float[] defaults = {node.scale, node.rotation, node.offsetX, node.offsetY,
+                    node.scaleX, node.scaleY, node.pivotX, node.pivotY};
+            for (int index = 0; index < defaults.length; index++) {
+                int slot = index;
+                addNumericProperty(content, PARAMETER_LABELS[index], defaults[index],
+                        TRANSFORM_MIN[index], TRANSFORM_MAX[index], TRANSFORM_STEP[index],
+                        value -> updateParameter(node, slot, value), node, slot);
+            }
+            addChoiceProperty(content, "Фильтрация", new String[]{"Nearest", "Linear"},
+                    node.sampling >= .5f ? 1 : 0, choice -> {
+                if (node.sampling != choice) updateParameter(node, 8, choice);
+            });
+            addDiscreteBinding(content, "Фильтрация", node, 8);
+            addTransformChoice(content, node, "Порядок преобразований", node.transformOrder, 9,
+                    new String[]{"Scale → Rotate → Translate", "Scale → Translate → Rotate",
+                            "Rotate → Scale → Translate", "Rotate → Translate → Scale",
+                            "Translate → Scale → Rotate", "Translate → Rotate → Scale"});
+            String[] units = {"Доля изображения", "Пиксели"};
+            addTransformChoice(content, node, "Единицы смещения", node.translateUnit, 10, units);
+            addTransformChoice(content, node, "Единицы опорной точки", node.pivotUnit, 11, units);
+            addNumericProperty(content, "Увеличение / уменьшение, px", node.growPixels, -256, 256, 1,
+                    value -> updateParameter(node, 12, value), node, 12);
+            addTransformChoice(content, node, "За краями", node.transformExtend, 13,
+                    new String[]{"Zero", "Hold", "Repeat", "Mirror"});
+            String[] colors = {"Фон R", "Фон G", "Фон B", "Фон A"};
+            float[] background = {node.backgroundR, node.backgroundG, node.backgroundB, node.backgroundA};
+            for (int index = 0; index < colors.length; index++) {
+                int slot = 14 + index;
+                addNumericProperty(content, colors[index], background[index], 0, 1, .01f,
+                        value -> updateParameter(node, slot, value), node, slot);
+            }
+        } else if (!node.parameters().isEmpty()) {
+            List<GraphDocument.Parameter> parameters = node.parameters();
+            for (int index = 0; index < parameters.size(); index++) {
+                int slot = node.type == GraphDocument.Type.BLOB_TRACK && index < BLOB_SETTINGS_ORDER.length
+                        ? BLOB_SETTINGS_ORDER[index] : index;
+                if (node.type == GraphDocument.Type.COMPOSITE && slot == 12) continue;
+                addMetaProperty(content, parameters.get(slot), node.value(slot),
+                        value -> updateParameter(node, slot, value), node, slot);
+            }
+        }
+
+        if (node.type.isMediaFile()) {
+            if (node.label != null) {
+                TextView file = label(node.label, 13, false);
+                file.setTextColor(mutedColor());
+                file.setSingleLine(true);
+                file.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                addRow(content, file, 8, -2);
+            }
+            String browse = node.type == GraphDocument.Type.VIDEO ? "Выбрать MP4 или MOV"
+                    : node.type == GraphDocument.Type.IMAGE ? "Выбрать PNG или JPG" : "Выбрать аудио или видео";
+            TextView choose = button(browse, false, false, () -> pickMedia(node));
+            addRow(content, choose, 8, dp(40));
+        }
+
+        for (int port = 0; port < node.inputCount(); port++) {
+            int slot = port;
+            GraphDocument.Node upstream = document.find(node.input(port));
+            if (upstream != null) {
+                String inputName = node.type == GraphDocument.Type.PLUGIN ? node.inputLabel(port)
+                        : Integer.toString(node.type == GraphDocument.Type.COMPOSITE ? port + 1 : port);
+                TextView disconnect = button("Отключить вход " + inputName + " · " + upstream.name(),
+                        false, false, () -> { });
+                disconnect.setOnClickListener(view -> {
+                    if (!document.disconnect(node.id, slot)) return;
+                    content.removeView(disconnect);
+                    onGraphChanged();
+                });
+                addRow(content, disconnect, 6, dp(42));
+            }
+        }
+
+        TextView commonToggle = button("Общие настройки  ›", false, false, () -> { });
+        LinearLayout common = column();
+        common.setVisibility(View.GONE);
+        commonToggle.setOnClickListener(view -> {
+            boolean show = common.getVisibility() != View.VISIBLE;
+            common.setVisibility(show ? View.VISIBLE : View.GONE);
+            commonToggle.setText(show ? "Общие настройки  ▾" : "Общие настройки  ›");
+        });
+        addRow(content, commonToggle, 11, dp(41));
+        for (int index = 0; index < GraphDocument.COMMON.size(); index++) {
+            int slot = index;
+            addMetaProperty(common, GraphDocument.COMMON.get(index), node.common(index), value -> {
+                node.setCommon(slot, value);
+                scheduleLiveChange(node.id + ":common:" + slot);
+            }, null, -1);
+        }
+        addRow(content, common, 0, -2);
+
+        addRow(content, button("Сбросить параметры", false, false, () -> {
+            node.resetParameters();
+            onGraphChanged();
+            showInspector(node, panel);
+        }), 7, dp(42));
+        addRow(content, button("Удалить", false, true, () -> {
+            closeInspector(panel);
+            document.remove(node.id);
+            editor.selectNode(null);
+            onGraphChanged();
+        }), 9, dp(42));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(card());
+        scroll.setClipToOutline(true);
+        scroll.setElevation(dp(11));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        int width = getResources().getConfiguration().screenWidthDp;
+        int height = getResources().getConfiguration().screenHeightDp;
+        int panelWidth = Math.round(getResources().getDisplayMetrics().density
+                * Math.min(335, Math.max(180, width * .43f)));
+        int panelHeight = Math.max(dp(93), Math.round(getResources().getDisplayMetrics().density * height) - dp(120));
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(panelWidth, panelHeight,
+                Gravity.TOP | (panel == 0 ? Gravity.LEFT : Gravity.RIGHT));
+        area.setMargins(dp(12), dp(61), dp(12), 0);
+        workspace.addView(scroll, area);
+        inspectors[panel] = scroll;
+        inspectorIds[panel] = node.id;
+        editor.setInspectedNodes(inspectorIds[0], inspectorIds[1]);
+    }
+
+    private static String inputGuide(GraphDocument.Type type) {
+        switch (type) {
+            case DISPLACE: return "0 · Изображение   1 · Карта смещения";
+            case LOOKUP: return "0 · Изображение   1 · Таблица цветов";
+            case LUMA_BLUR: return "0 · Изображение   1 · Карта размытия";
+            case MATTE: return "0 · Передний план   1 · Фон   2 · Маска. С двумя входами второй используется как маска.";
+            case TIME_MACHINE: return "0 · Изображение или Texture 3D   1 · Карта задержки";
+            case FEEDBACK: return "0 · Новый кадр   1 · Начальный кадр";
+            case SWITCH: return "Входы 0–3 соответствуют индексу";
+            case TEXTURE_3D: return "Входные кадры складываются по оси Z. Выбери плоскость и положение среза.";
+            case AUDIO_COUNT: return "0 · Сигнал   1 · Сброс   2 · Шаг счёта";
+            case LFO: case AUDIO_LFO: return "0 · Смещение частоты в октавах   1 · Сброс фазы";
+            case VIDEO: return "Timeline следует за проектом. Sequential использует скорость и Cue. Specify Index показывает выбранную позицию.";
+            default: return null;
+        }
+    }
+
+    private void addTransformChoice(LinearLayout content, GraphDocument.Node node, String label,
+                                    float value, int index, String[] choices) {
+        int initial = Math.max(0, Math.min(choices.length - 1, Math.round(value)));
+        int[] current = {initial};
+        addChoiceProperty(content, label, choices, initial, choice -> {
+            if (current[0] == choice) return;
+            current[0] = choice;
+            updateParameter(node, index, choice);
+        });
+        addDiscreteBinding(content, label, node, index);
+    }
+
+    private void addMetaProperty(LinearLayout content, GraphDocument.Parameter parameter, float value,
+                                 Consumer<Float> update, GraphDocument.Node node, int index) {
+        if (parameter.choices.length == 0) {
+            addNumericProperty(content, parameter.label, value, parameter.min, parameter.max,
+                    parameter.step, update, node, index);
+            return;
+        }
+        if (parameter.choices.length == 2 && parameter.choices[0].equals("Выкл.")) {
+            Switch toggle = new Switch(this);
+            toggle.setText(parameter.label);
+            toggle.setTextColor(textColor());
+            toggle.setChecked(value >= .5f);
+            toggle.setThumbTintList(ColorStateList.valueOf(accentColor()));
+            toggle.setOnCheckedChangeListener((button, checked) -> update.accept(checked ? 1f : 0f));
+            addRow(content, toggle, 5, dp(43));
+        } else {
+            int initial = Math.max(0, Math.min(parameter.choices.length - 1, Math.round(value)));
+            int[] current = {initial};
+            addChoiceProperty(content, parameter.label, parameter.choices, initial, choice -> {
+                if (choice != current[0]) {
+                    current[0] = choice;
+                    update.accept(choice.floatValue());
+                }
+            });
+        }
+        if (node != null && node.type != GraphDocument.Type.DEVICE_IN && node.type != GraphDocument.Type.AUDIO_OUT) {
+            addDiscreteBinding(content, parameter.label, node, index);
+        }
+    }
+
+    private void addDiscreteBinding(LinearLayout content, String title, GraphDocument.Node node, int index) {
+        LinearLayout expanded = column();
+        expanded.setVisibility(View.GONE);
+        TextView binding = button("ƒ  Привязка", node.binding(index) != null, false, () -> { });
+        binding.setContentDescription("Привязка · " + title);
+        binding.setOnClickListener(view -> {
+            boolean open = expanded.getVisibility() != View.VISIBLE;
+            if (open && expanded.getChildCount() == 0) addBindingEditor(expanded, node, index);
+            expanded.setVisibility(open ? View.VISIBLE : View.GONE);
+            binding.setText(open ? "Свернуть привязку" : "ƒ  Привязка");
+            styleButton(binding, node.binding(index) != null, false);
+        });
+        addRow(content, binding, 4, dp(34));
+        addRow(content, expanded, 3, -2);
+    }
+
+    private void addNumericProperty(LinearLayout content, String title, float value, float min, float max,
+                                    float step, Consumer<Float> update, GraphDocument.Node node, int index) {
+        TextView caption = label(title, 12, false);
+        caption.setTextColor(mutedColor());
+        addRow(content, caption, 9, -2);
+        LinearLayout controls = row();
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        SeekBar slider = new SeekBar(this);
+        slider.setContentDescription(title + " · ползунок");
+        int steps = Math.max(1, Math.min(2000, Math.round((max - min) / step)));
+        slider.setMax(steps);
+        slider.setProgress(Math.max(0, Math.min(steps, Math.round((value - min) / (max - min) * steps))));
+        slider.setProgressTintList(ColorStateList.valueOf(accentColor()));
+        slider.setThumbTintList(ColorStateList.valueOf(accentColor()));
+        EditText field = input(title, number(value), true);
+        controls.addView(slider, new LinearLayout.LayoutParams(0, dp(42), 1));
+        controls.addView(field, new LinearLayout.LayoutParams(dp(88), dp(38)));
+        LinearLayout expanded = column();
+        expanded.setVisibility(View.GONE);
+        TextView expand = button(node == null ? "↗" : "ƒ", node != null && node.binding(index) != null,
+                false, () -> { });
+        expand.setContentDescription((node == null ? "Развернуть значение · " : "Значение и привязка · ") + title);
+        expand.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams expandSize = new LinearLayout.LayoutParams(dp(37), dp(38));
+        expandSize.leftMargin = dp(5);
+        controls.addView(expand, expandSize);
+        expand.setOnClickListener(view -> {
+            if (expanded.getVisibility() != View.VISIBLE) {
+                if (node != null && expanded.getChildCount() == 0) addBindingEditor(expanded, node, index);
+                controls.removeView(field);
+                expanded.addView(field, 0, new LinearLayout.LayoutParams(-1, dp(47)));
+                field.setTextSize(19 * uiScale);
+                expanded.setVisibility(View.VISIBLE);
+                expand.setText("↙");
+            } else {
+                expanded.removeView(field);
+                controls.addView(field, 1, new LinearLayout.LayoutParams(dp(88), dp(38)));
+                field.setTextSize(14 * uiScale);
+                expanded.setVisibility(View.GONE);
+                expand.setText(node == null ? "↗" : "ƒ");
+                styleButton(expand, node != null && node.binding(index) != null, false);
+                expand.setPadding(0, 0, 0, 0);
+            }
+        });
+        int decimalPlaces = Math.max(0, new BigDecimal(Float.toString(step)).stripTrailingZeros().scale());
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int position, boolean fromUser) {
+                if (!fromUser) return;
+                double raw = min + (max - min) * (position / (double) steps);
+                String text = BigDecimal.valueOf(raw).setScale(decimalPlaces, RoundingMode.HALF_UP)
+                        .stripTrailingZeros().toPlainString();
+                if (!text.contentEquals(field.getText())) field.setText(text);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        watchText(field, text -> {
+            try {
+                float entered = Float.parseFloat(normalizedNumber(text));
+                if (Float.isFinite(entered)) {
+                    slider.setProgress(Math.max(0, Math.min(steps, Math.round((entered - min) / (max - min) * steps))));
+                    update.accept(entered);
+                }
+            } catch (NumberFormatException intermediate) {
+                // An incomplete number leaves the last rendered value in place.
+            }
+        });
+        addRow(content, controls, 2, -2);
+        addRow(content, expanded, 4, -2);
+    }
+
+    private void addBindingEditor(LinearLayout expanded, GraphDocument.Node node, int index) {
+        EditText expression = input("Формула", node.binding(index) == null ? "" : node.binding(index), false);
+        expression.setHint("AudioAnalyze1.rms");
+        TextView sources = button("Выбрать канал…", false, false, () -> {
+            ContextThemeWrapper theme = new ContextThemeWrapper(this,
+                    light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material);
+            BindingChannelMenu.show(theme, document, node.id,
+                    (source, channel) -> expression.setText(channelReference(source.name(), channel)));
+        });
+        addRow(expanded, sources, 6, dp(38));
+        addField(expanded, "Формула", expression);
+        watchText(expression, source -> {
+            String value = source.trim();
+            String old = node.binding(index);
+            if (Objects.equals(old, value.isEmpty() ? null : value)) return;
+            if (document.setBinding(node.id, index, value)) {
+                expression.setError(null);
+                scheduleLiveChange(node.id + ":binding:" + index);
+            } else {
+                expression.setError("Проверьте формулу и связи");
+            }
+        });
+        addBindingAdjustment(expanded, "Усиление привязки", node.bindingGain(index), gain -> {
+            if (Float.compare(node.bindingGain(index), gain) != 0 && node.setBindingGain(index, gain)) {
+                scheduleLiveChange(node.id + ":gain:" + index);
+            }
+        });
+        addBindingAdjustment(expanded, "Смещение привязки", node.bindingOffset(index), offset -> {
+            if (Float.compare(node.bindingOffset(index), offset) != 0 && node.setBindingOffset(index, offset)) {
+                scheduleLiveChange(node.id + ":offset:" + index);
+            }
+        });
+        TextView guide = label("Значение формулы × усиление + смещение", 12, false);
+        guide.setTextColor(mutedColor());
+        addRow(expanded, guide, 6, -2);
+    }
+
+    private void addBindingAdjustment(LinearLayout content, String title, float value,
+                                      Consumer<Float> update) {
+        EditText field = input(title, number(value), true);
+        addField(content, title, field);
+        watchText(field, text -> {
+            try {
+                float entered = Float.parseFloat(normalizedNumber(text));
+                if (Float.isFinite(entered)) update.accept(entered);
+            } catch (NumberFormatException incomplete) {
+                // Keep the last valid value while typing.
+            }
+        });
+    }
+
+    private static String channelReference(String node, String channel) {
+        if (node.matches("[\\p{L}_][\\p{L}\\p{N}_]*")) return node + "." + channel;
+        return "op('" + node.replace("\\", "\\\\").replace("'", "\\'") + "')['" + channel + "']";
+    }
+
+    private void addChoiceProperty(LinearLayout content, String title, String[] choices, int selected,
+                                   Consumer<Integer> update) {
+        addRow(content, label(title, 12, false), 8, -2);
+        ContextThemeWrapper theme = new ContextThemeWrapper(this,
+                light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material);
+        Spinner selector = new Spinner(theme, Spinner.MODE_DROPDOWN);
+        selector.setContentDescription(title);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(theme, android.R.layout.simple_spinner_item, choices);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        selector.setAdapter(adapter);
+        selector.setSelection(Math.max(0, Math.min(choices.length - 1, selected)));
+        selector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                update.accept(position);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        addRow(content, selector, 2, dp(42));
+    }
+
+    private void addSelectSource(LinearLayout content, GraphDocument.Node node) {
+        List<String> choices = new java.util.ArrayList<>();
+        boolean feedback = node.type == GraphDocument.Type.FEEDBACK;
+        choices.add(feedback ? "Без цели" : "Без источника");
+        int selected = 0;
+        for (GraphDocument.Node other : document.nodes()) {
+            if (other == node || other.type.category() != GraphDocument.Category.TOP) continue;
+            if (other.id.equals(node.referenceId)) selected = choices.size();
+            choices.add(other.name());
+        }
+        addChoiceProperty(content, feedback ? "Целевой TOP" : "Нода-источник",
+                choices.toArray(new String[0]), selected, choice -> {
+            String previous = node.referenceId;
+            if (!document.setReference(node.id, choice == 0 ? null : choices.get(choice))) {
+                toast(feedback ? "Выберите другую ноду TOP" : "Этот источник образует цикл");
+            } else if (!Objects.equals(previous, node.referenceId)) {
+                scheduleLiveChange(node.id + ":source");
+            }
+        });
+    }
+
+    private void addNodeText(LinearLayout content, GraphDocument.Node node) {
+        boolean shader = node.type == GraphDocument.Type.GLSL || node.type == GraphDocument.Type.PLUGIN;
+        String title = shader ? "Фрагментный шейдер" : "Текст";
+        addRow(content, label(title, 12, false), 8, -2);
+        EditText value = input(title, node.text, false);
+        value.setSingleLine(false);
+        value.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        value.setGravity(Gravity.TOP | Gravity.LEFT);
+        value.setPadding(dp(8), dp(8), dp(8), dp(8));
+        if (shader) {
+            value.setTypeface(Typeface.MONOSPACE);
+            value.setHorizontallyScrolling(true);
+        }
+        watchText(value, text -> {
+            node.text = text;
+            scheduleLiveChange(node.id + ":text");
+        });
+        addRow(content, value, 3, dp(shader ? 176 : 87));
+        if (shader) {
+            addRow(content, label("GLSL ES 1.00 · vUv, uTexture, uResolution, uTime, uValue", 11, false), 6, -2);
+        }
+    }
+
+    private void updateParameter(GraphDocument.Node node, int index, float value) {
+        if (node.type == GraphDocument.Type.TRANSFORM) {
+            switch (index) {
+                case 0: node.scale = value; break;
+                case 1: node.rotation = value; break;
+                case 2: node.offsetX = value; break;
+                case 3: node.offsetY = value; break;
+                case 4: node.scaleX = value; break;
+                case 5: node.scaleY = value; break;
+                case 6: node.pivotX = value; break;
+                case 7: node.pivotY = value; break;
+                case 8: node.sampling = value; break;
+                case 9: node.transformOrder = value; break;
+                case 10: node.translateUnit = value; break;
+                case 11: node.pivotUnit = value; break;
+                case 12: node.growPixels = value; break;
+                case 13: node.transformExtend = value; break;
+                case 14: node.backgroundR = value; break;
+                case 15: node.backgroundG = value; break;
+                case 16: node.backgroundB = value; break;
+                case 17: node.backgroundA = value; break;
+                default: throw new IllegalArgumentException("Unknown transform parameter");
+            }
+        } else {
+            node.setValue(index, value);
+        }
+        scheduleLiveChange(node.id + ":parameter:" + index);
+    }
+
+    private void watchText(EditText field, Consumer<String> update) {
+        field.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {
+                update.accept(text.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable text) { }
+        });
+    }
+
+    private static String normalizedNumber(String text) {
+        return text.trim().replace(',', '.').replace('−', '-');
+    }
+
+    private void dismissSettings() {
+        flushLiveChanges();
+        if (settingsDialog != null) {
+            settingsDialog.dismiss();
+            settingsDialog = null;
+        }
+    }
+
+    private void openDocument(int request, String mime, boolean tree) {
+        Intent picker = new Intent(tree ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
+        if (!tree) {
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType(mime);
+        }
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, request);
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            toast("Системное приложение выбора файлов недоступно");
+        }
+    }
+
+    private void chooseJsonDestination(int request, String name, String json) {
+        if (pendingJsonFile != null) return;
+        File staged = null;
+        try {
+            staged = File.createTempFile("touchsensor-json-", ".json", getCacheDir());
+            try (FileOutputStream output = new FileOutputStream(staged)) {
+                output.write(json.getBytes(StandardCharsets.UTF_8));
+            }
+            pendingJsonFile = staged.getName();
+            Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("application/json");
+            picker.putExtra(Intent.EXTRA_TITLE, name.replaceAll("[/\\\\:*?\"<>|]", "_") + ".json");
+            picker.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(picker, request);
+        } catch (IOException | android.content.ActivityNotFoundException error) {
+            if (staged != null) staged.delete();
+            pendingJsonFile = null;
+            toast("Не удалось открыть сохранение JSON");
+        }
+    }
+
+    private String readProjectJson(Uri uri) throws IOException {
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IOException("Файл недоступен");
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = input.read(chunk)) != -1) {
+                if (bytes.size() + count > 8 * 1024 * 1024) throw new IOException("Слишком большой JSON");
+                bytes.write(chunk, 0, count);
+            }
+            return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void writePendingJson(Uri uri) throws IOException {
+        String token = pendingJsonFile;
+        pendingJsonFile = null;
+        if (token == null) return;
+        File staged = new File(getCacheDir(), token);
+        try {
+            if (uri == null) return;
+            try (InputStream input = new FileInputStream(staged);
+                 OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+                if (output == null) throw new IOException("Файл недоступен");
+                byte[] block = new byte[8192];
+                int length;
+                while ((length = input.read(block)) != -1) output.write(block, 0, length);
+            }
+            toast("JSON сохранён");
+        } finally {
+            staged.delete();
+        }
+    }
+
+    private void finishJsonPicker(int code, Uri uri) {
+        try {
+            if (code == SHARE_PROJECT || code == SHARE_PLUGIN) {
+                writePendingJson(uri);
+            } else if (uri != null && code == IMPORT_PROJECT) {
+                projectStore.importProject(readProjectJson(uri));
+                enterEditor();
+            } else if (uri != null) {
+                String message;
+                if (code == IMPORT_PLUGIN) {
+                    message = "Плагин установлен · " + pluginStore.importSpec(uri).name();
+                } else {
+                    message = "Установлено плагинов: " + pluginStore.importTree(uri).size();
+                }
+                dismissSettings();
+                if (home != null) renderHome();
+                toast(message);
+            }
+        } catch (Exception error) {
+            toast(error.getMessage() == null ? "Не удалось обработать JSON" : error.getMessage());
+        }
+    }
+
+    private void pickMedia(GraphDocument.Node node) {
+        flushLiveChanges();
+        pendingMediaId = node.id;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType(node.type == GraphDocument.Type.IMAGE ? "image/*" : "*/*");
+        picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, PICK_MEDIA);
+        } catch (android.content.ActivityNotFoundException ex) {
+            pendingMediaId = null;
+            toast("Системное приложение выбора файлов недоступно");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (code == PICK_MEDIA) {
+            GraphDocument.Node target = document.find(pendingMediaId);
+            pendingMediaId = null;
+            if (target != null && target.type.isMediaFile() && uri != null) {
+                importMedia(target, uri);
+            }
+        } else if (code == CREATE_EXPORT) {
+            String id = pendingExportId;
+            pendingExportId = null;
+            if (uri != null) {
+                performExport(id, uri, loadExportSettings());
+            }
+        } else if (code == CREATE_RECORDING) {
+            awaitingRecordingFile = false;
+            if (uri != null) startRecording(uri);
+            updateRecordingPanel();
+        } else if (code >= IMPORT_PROJECT && code <= SHARE_PLUGIN) {
+            finishJsonPicker(code, uri);
+        }
+    }
+
+    private void importMedia(GraphDocument.Node node, Uri uri) {
+        String file = displayName(uri);
+        if (!isSupportedMedia(node.type, uri, file)) {
+            toast(node.type == GraphDocument.Type.VIDEO
+                    ? "Выберите видео MP4 или MOV" : node.type == GraphDocument.Type.IMAGE
+                    ? "Выберите изображение PNG или JPG" : "В файле нет доступной звуковой дорожки");
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException ex) {
+            toast("Системный проводник дал временный доступ к файлу");
+        }
+        node.uri = uri.toString();
+        node.label = file;
+        editor.selectNode(node.id);
+        if (document.previewId() == null) {
+            document.setPreview(node.id);
+        }
+        onGraphChanged();
+        preview.retryIfFailed();
+    }
+
+    private boolean isSupportedMedia(GraphDocument.Type type, Uri uri, String name) {
+        String lowercase = name.toLowerCase(Locale.ROOT);
+        String mime;
+        try {
+            mime = getContentResolver().getType(uri);
+        } catch (RuntimeException ex) {
+            mime = null;
+        }
+        if (type == GraphDocument.Type.IMAGE) {
+            return lowercase.endsWith(".png") || lowercase.endsWith(".jpg") || lowercase.endsWith(".jpeg")
+                    || "image/png".equals(mime) || "image/jpeg".equals(mime);
+        }
+        if (type == GraphDocument.Type.AUDIO_FILE) {
+            return containsAudioTrack(uri);
+        }
+        return lowercase.endsWith(".mp4") || lowercase.endsWith(".mov") || "video/mp4".equals(mime)
+                || "video/quicktime".equals(mime) || "video/mov".equals(mime)
+                || "video/x-quicktime".equals(mime);
+    }
+
+    private boolean containsAudioTrack(Uri uri) {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(this, uri, null);
+            for (int track = 0; track < extractor.getTrackCount(); track++) {
+                String codec = extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME);
+                if (codec != null && codec.startsWith("audio/")) return true;
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        } finally {
+            extractor.release();
+        }
+        return false;
+    }
+
+    private void startLiveDevice(GraphDocument.Node node) {
+        boolean camera = node.type == GraphDocument.Type.DEVICE_IN;
+        if (camera) cameraNodeId = node.id;
+        else microphoneNodeId = node.id;
+        String permission = camera ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{permission}, camera ? CAMERA_REQUEST : MICROPHONE_REQUEST);
+        } else {
+            reconcileLiveDevices();
+        }
+        if (camera) {
+            document.setPreview(node.id);
+            onGraphChanged();
+            showOutput(true, !outputVisible);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] granted) {
+        super.onRequestPermissionsResult(requestCode, permissions, granted);
+        if (requestCode != CAMERA_REQUEST && requestCode != MICROPHONE_REQUEST) return;
+        if (granted.length > 0 && granted[0] == PackageManager.PERMISSION_GRANTED) {
+            reconcileLiveDevices();
+            preview.retryIfFailed();
+        } else if (requestCode == CAMERA_REQUEST) {
+            cameraNodeId = null;
+            toast("Доступ к камере отклонён");
+        } else {
+            microphoneNodeId = null;
+            toast("Доступ к микрофону отклонён");
+        }
+    }
+
+    private void reconcileLiveDevices() {
+        GraphDocument.Node camera = document.find(cameraNodeId);
+        if (camera == null || camera.type != GraphDocument.Type.DEVICE_IN) {
+            if (cameraNodeId != null) liveInputs.disableCamera();
+            cameraNodeId = null;
+        } else if (camera.value(4) < .5f) {
+            liveInputs.disableCamera();
+        } else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            liveInputs.enableCamera(Math.round(camera.value(0)), Math.round(camera.value(1)),
+                    camera.value(5) >= .5f, camera.value(6));
+        }
+        GraphDocument.Node microphone = document.find(microphoneNodeId);
+        if (microphone == null || microphone.type != GraphDocument.Type.AUDIO_IN) {
+            if (microphoneNodeId != null) liveInputs.disableMicrophone();
+            microphoneNodeId = null;
+        } else if (microphone.value(1) < .5f) {
+            liveInputs.disableMicrophone();
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            liveInputs.enableMicrophone();
+        }
+    }
+
+    private void stopLiveDevices() {
+        cameraNodeId = null;
+        microphoneNodeId = null;
+        liveInputs.disableCamera();
+        liveInputs.disableMicrophone();
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String title = cursor.getString(0);
+                if (title != null && !title.isEmpty()) {
+                    return title;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Some providers cannot return a display name for otherwise readable files.
+        }
+        String lastSegment = uri.getLastPathSegment();
+        return lastSegment == null ? "Media" : lastSegment.substring(lastSegment.lastIndexOf('/') + 1);
+    }
+
+    private void beginExport() {
+        if (recorder.isRunning() || awaitingRecordingFile || finishingRecording) {
+            toast("Сначала завершите запись вывода");
+            return;
+        }
+        if (ExportService.isRunning()) {
+            openExportProgress();
+            return;
+        }
+        GraphDocument.RenderPlan plan = document.resolvePreview();
+        if (!plan.available()) {
+            showOutput(true, true);
+            toast("Сначала укажите ноду с результатом");
+            return;
+        }
+        showExportOptions(false);
+    }
+
+    private void showExportOptions(boolean recording) {
+        dismissSettings();
+        String key = recording ? "recording_" : "export_";
+        ExportSettings last = loadExportSettings(key);
+        LinearLayout content = dialogContent(recording ? "Настройки записи MP4" : "Экспорт MP4");
+        EditText width = exportNumber("Ширина, px", recording ? last.width : projectSettings.width, "Авто");
+        EditText height = exportNumber("Высота, px", recording ? last.height : projectSettings.height, "Авто");
+        EditText fps = exportNumber("FPS", recording ? last.frameRate : projectSettings.frameRate,
+                Integer.toString(defaultRecordingRate()));
+        String bitrateText = last.bitrateBitsPerSecond == 0 ? "" : BigDecimal
+                .valueOf(last.bitrateBitsPerSecond, 6).stripTrailingZeros().toPlainString();
+        EditText bitrate = input("Битрейт, Мбит/с", bitrateText, true);
+        bitrate.setHint("Авто");
+        if (recording) {
+            LinearLayout presets = row();
+            addExportPreset(presets, "Авто", width, height, 0, 0);
+            addExportPreset(presets, "720p", width, height, 1280, 720);
+            addExportPreset(presets, "1080p", width, height, 1920, 1080);
+            addRow(content, presets, 9, -2);
+            addFieldPair(content, "Ширина, px", width, "Высота, px", height);
+            addFieldPair(content, "FPS", fps, "Битрейт, Мбит/с", bitrate);
+        } else {
+            String summary = projectSettings.width + " × " + projectSettings.height + " · "
+                    + projectSettings.frameRate + " FPS · " + projectSettings.durationFrames() + " кадр.";
+            addRow(content, label(summary, 13, false), 8, -2);
+            addRow(content, button("Изменить в настройках проекта", false, false,
+                    this::showProjectSettings), 6, dp(37));
+            addField(content, "Битрейт, Мбит/с", bitrate);
+        }
+
+        LinearLayout codecs = row();
+        ExportSettings.Codec[] selectedCodec = {last.codec};
+        TextView h264 = button(ExportSettings.Codec.H264.label,
+                last.codec == ExportSettings.Codec.H264, false, () -> { });
+        TextView h265 = button(ExportSettings.Codec.H265.label,
+                last.codec == ExportSettings.Codec.H265, false, () -> { });
+        h264.setOnClickListener(view -> {
+            selectedCodec[0] = ExportSettings.Codec.H264;
+            styleButton(h264, true, false);
+            styleButton(h265, false, false);
+        });
+        h265.setOnClickListener(view -> {
+            selectedCodec[0] = ExportSettings.Codec.H265;
+            styleButton(h264, false, false);
+            styleButton(h265, true, false);
+        });
+        addWeighted(codecs, h264, dp(38), 0);
+        addWeighted(codecs, h265, dp(38), 6);
+        addRow(content, label("Кодек", 12, false), 9, -2);
+        addRow(content, codecs, 4, -2);
+
+        CheckBox audio = setting(content, "Сохранить отдельную аудиодорожку", last.includeAudio, null);
+        addRow(content, button(recording ? "Сохранить" : "Выбрать файл", true, false, () -> {
+            ExportSettings settings;
+            try {
+                int rate = optionalInteger(fps);
+                String bits = normalizedNumber(bitrate.getText().toString());
+                int bitrateBps = bits.isEmpty() ? 0 : new BigDecimal(bits).movePointRight(6).intValueExact();
+                settings = new ExportSettings(optionalInteger(width), optionalInteger(height), rate,
+                        selectedCodec[0], bitrateBps, audio.isChecked(), last.stillDurationMs);
+            } catch (NumberFormatException | ArithmeticException error) {
+                toast("Проверьте разрешение, FPS, битрейт и длительность");
+                return;
+            } catch (IllegalArgumentException error) {
+                toast(error.getMessage());
+                return;
+            }
+            saveExportSettings(settings, key);
+            dismissSettings();
+            if (recording) updateRecordingPanel();
+            else chooseExportDestination();
+        }), 8, dp(44));
+        settingsDialog = showDialog(content);
+    }
+
+    private void addExportPreset(LinearLayout row, String title, EditText width, EditText height,
+                                 int presetWidth, int presetHeight) {
+        TextView preset = button(title, false, false, () -> {
+            width.setText(presetWidth == 0 ? "" : Integer.toString(presetWidth));
+            height.setText(presetHeight == 0 ? "" : Integer.toString(presetHeight));
+        });
+        addWeighted(row, preset, dp(36), row.getChildCount() == 0 ? 0 : 6);
+    }
+
+    private EditText exportNumber(String label, int value, String hint) {
+        EditText field = input(label, value == 0 ? "" : Integer.toString(value), true);
+        field.setHint(hint);
+        return field;
+    }
+
+    private void addFieldPair(LinearLayout content, String left, EditText leftField,
+                              String right, EditText rightField) {
+        LinearLayout fields = row();
+        LinearLayout first = column();
+        LinearLayout second = column();
+        addField(first, left, leftField);
+        addField(second, right, rightField);
+        addWeighted(fields, first, -2, 0);
+        addWeighted(fields, second, -2, 7);
+        addRow(content, fields, 0, -2);
+    }
+
+    private void addWeighted(LinearLayout row, View view, int height, int margin) {
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, height, 1);
+        size.leftMargin = dp(margin);
+        row.addView(view, size);
+    }
+
+    private int optionalInteger(EditText field) {
+        String number = normalizedNumber(field.getText().toString());
+        return number.isEmpty() ? 0 : Integer.parseInt(number);
+    }
+
+    private ExportSettings loadExportSettings() {
+        return loadExportSettings("export_");
+    }
+
+    private ExportSettings loadExportSettings(String key) {
+        try {
+            return new ExportSettings(preferences.getInt(key + "width", 0),
+                    preferences.getInt(key + "height", 0), preferences.getInt(key + "fps", 0),
+                    ExportSettings.Codec.valueOf(preferences.getString(key + "codec", "H264")),
+                    preferences.getInt(key + "bitrate", 0), preferences.getBoolean(key + "audio", true),
+                    preferences.getLong(key + "still_ms", ExportSettings.DEFAULT_STILL_DURATION_MS));
+        } catch (IllegalArgumentException invalidSettings) {
+            return ExportSettings.DEFAULT;
+        }
+    }
+
+    private void saveExportSettings(ExportSettings settings, String key) {
+        preferences.edit().putInt(key + "width", settings.width).putInt(key + "height", settings.height)
+                .putInt(key + "fps", settings.frameRate).putString(key + "codec", settings.codec.name())
+                .putInt(key + "bitrate", settings.bitrateBitsPerSecond)
+                .putBoolean(key + "audio", settings.includeAudio)
+                .putLong(key + "still_ms", settings.stillDurationMs).apply();
+    }
+
+    private void chooseExportDestination() {
+        pendingExportId = document.previewId();
+        String nodeName = document.previewName();
+        String filename = nodeName == null ? getString(R.string.app_name)
+                : nodeName.replaceAll("[^A-Za-z0-9_-]", "_");
+        Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("video/mp4");
+        picker.putExtra(Intent.EXTRA_TITLE, filename + ".mp4");
+        picker.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, CREATE_EXPORT);
+        } catch (android.content.ActivityNotFoundException ex) {
+            pendingExportId = null;
+            toast("Системное приложение сохранения файлов недоступно");
+        }
+    }
+
+    private void openRecordingPanel() {
+        if (recordingPanel == null) {
+            recordingPanel = row();
+            recordingPanel.setGravity(Gravity.CENTER_VERTICAL);
+            recordingPanel.setPadding(dp(9), dp(5), dp(5), dp(5));
+            recordingPanel.setBackground(card());
+            recordingPanel.setElevation(dp(12));
+
+            recordingClock = label("Запись", 12, true);
+            recordingClock.setGravity(Gravity.CENTER);
+            recordingClock.setMinWidth(dp(73));
+            recordingClock.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+            recordingPanel.addView(recordingClock, new LinearLayout.LayoutParams(-2, dp(36)));
+            recordingAction = button("Начать", true, false, () -> {
+                if (recorder.isRunning()) stopRecording();
+                else chooseRecordingDestination();
+            });
+            recordingOptions = button("Настройки", false, false, () -> showExportOptions(true));
+            recordingClose = button("×", false, false, this::closeRecordingPanel);
+            recordingClose.setContentDescription("Закрыть панель записи");
+            for (TextView control : Arrays.asList(recordingAction, recordingOptions, recordingClose)) {
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, dp(36));
+                size.leftMargin = dp(4);
+                recordingPanel.addView(control, size);
+            }
+
+            FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-2, -2,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            area.bottomMargin = dp(12);
+            workspace.addView(recordingPanel, area);
+        }
+        updateRecordingPanel();
+    }
+
+    private void closeRecordingPanel() {
+        if (recordingPanel == null || recorder.isRunning() || awaitingRecordingFile || finishingRecording) return;
+        handler.removeCallbacks(recordingTick);
+        workspace.removeView(recordingPanel);
+        recordingPanel = null;
+        recordingClock = null;
+        recordingAction = null;
+        recordingOptions = null;
+        recordingClose = null;
+    }
+
+    private void updateRecordingPanel() {
+        handler.removeCallbacks(recordingTick);
+        if (recordingPanel == null) return;
+        boolean running = recorder.isRunning();
+        boolean busy = running || finishingRecording || awaitingRecordingFile;
+        long time = recorder.elapsedMs() / 1_000;
+        String clock = busy && !awaitingRecordingFile
+                ? String.format(Locale.ROOT, "%02d:%02d", time / 60, time % 60) : "Запись";
+        if (!clock.contentEquals(recordingClock.getText())) recordingClock.setText(clock);
+        String action = finishingRecording ? "Сохранение…" : running ? "Стоп" : "Начать";
+        boolean enabled = !finishingRecording && !awaitingRecordingFile;
+        if (!action.contentEquals(recordingAction.getText()) || recordingAction.isEnabled() != enabled) {
+            recordingAction.setText(action);
+            recordingAction.setEnabled(enabled);
+            styleButton(recordingAction, !busy, running && !finishingRecording);
+        }
+        recordingOptions.setVisibility(busy ? View.GONE : View.VISIBLE);
+        recordingClose.setVisibility(busy ? View.GONE : View.VISIBLE);
+        if (running && !finishingRecording) handler.postDelayed(recordingTick, 200);
+    }
+
+    private void chooseRecordingDestination() {
+        if (awaitingRecordingFile || finishingRecording || recorder.isRunning()) return;
+        if (ExportService.isRunning()) {
+            toast("Дождитесь завершения экспорта");
+            return;
+        }
+        flushLiveChanges();
+        showOutput(true, !outputVisible);
+        if (!document.resolvePreview().available()) {
+            toast("Сначала укажите ноду с результатом");
+            return;
+        }
+        String name = document.previewName();
+        String filename = name == null ? getString(R.string.app_name) : name.replaceAll("[^A-Za-z0-9_-]", "_");
+        Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("video/mp4");
+        picker.putExtra(Intent.EXTRA_TITLE, filename + "-recording.mp4");
+        picker.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        awaitingRecordingFile = true;
+        updateRecordingPanel();
+        try {
+            startActivityForResult(picker, CREATE_RECORDING);
+        } catch (android.content.ActivityNotFoundException error) {
+            awaitingRecordingFile = false;
+            updateRecordingPanel();
+            toast("Системное приложение сохранения файлов недоступно");
+        }
+    }
+
+    private void startRecording(Uri destination) {
+        if (recorder.isRunning() || finishingRecording || ExportService.isRunning()) return;
+        openRecordingPanel();
+        showOutput(true, !outputVisible);
+        ExportSettings saved = loadExportSettings("recording_");
+        int fps = saved.frameRate == 0 ? defaultRecordingRate() : saved.frameRate;
+        ExportSettings settings = new ExportSettings(saved.width, saved.height, fps, saved.codec,
+                saved.bitrateBitsPerSecond, saved.includeAudio, saved.stillDurationMs);
+        Uri audioUri = saved.includeAudio ? preview.playingAudioUri() : null;
+        LiveRecording.AudioSource audio = audioUri == null ? null
+                : new LiveRecording.AudioSource(audioUri, preview.playingAudioPosition(), true, preview.playingAudioGain());
+        recorder.start(destination, settings, preview::captureFrame, audio, new LiveRecording.Listener() {
+            @Override
+            public void onAudioUnavailable(String reason) {
+                if (!isDestroyed()) toast(reason);
+            }
+
+            @Override
+            public void onCompleted() {
+                finishRecording("Запись сохранена");
+            }
+
+            @Override
+            public void onError(String message) {
+                finishRecording(message);
+            }
+        });
+        updateRecordingPanel();
+    }
+
+    private int defaultRecordingRate() {
+        return previewRate == 0 ? DEFAULT_RECORDING_RATE : previewRate;
+    }
+
+    private void stopRecording() {
+        if (!recorder.isRunning() || finishingRecording) return;
+        finishingRecording = true;
+        recorder.stop();
+        updateRecordingPanel();
+    }
+
+    private void finishRecording(String message) {
+        finishingRecording = false;
+        if (!isDestroyed()) {
+            updateRecordingPanel();
+            toast(message);
+        }
+    }
+
+    private void performExport(String nodeId, Uri destination, ExportSettings settings) {
+        try {
+            flushLiveChanges();
+            observedExportId = ExportService.start(this, document, nodeId, destination, settings, projectSettings);
+            openExportProgress();
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED
+                    && !preferences.getBoolean("requested_export_notifications", false)) {
+                preferences.edit().putBoolean("requested_export_notifications", true).apply();
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS_REQUEST);
+            }
+        } catch (RuntimeException error) {
+            toast(error.getMessage() == null ? "Не удалось начать экспорт" : error.getMessage());
+        }
+    }
+
+    private void openExportProgress() {
+        closeExport();
+        LinearLayout panel = dialogContent("Экспорт видео");
+        exportProgress = label("Подготовка…", 14, false);
+        addRow(panel, exportProgress, 9, -2);
+        addRow(panel, button("Свернуть", true, false, this::closeExport), 8, dp(42));
+        addRow(panel, button("Отмена", false, true, () -> ExportService.cancel(this)), 6, dp(42));
+        observedExportId = ExportService.snapshot().jobId;
+        exportDialog = showDialog(panel);
+        showExportProgress();
+    }
+
+    private void showExportProgress() {
+        handler.removeCallbacks(exportProgressTick);
+        ExportService.Snapshot snapshot = ExportService.snapshot();
+        if (snapshot.state == ExportService.State.RUNNING) {
+            observedExportId = snapshot.jobId;
+            if (exportDialog != null) exportProgress.setText(snapshot.progress < 0
+                    ? "Подготовка…" : snapshot.progress + "%");
+            handler.postDelayed(exportProgressTick, 250);
+        } else if (observedExportId != 0 && snapshot.jobId == observedExportId) {
+            observedExportId = 0;
+            closeExport();
+            if (snapshot.message != null) toast(snapshot.message);
+        }
+    }
+
+    private void closeExport() {
+        if (exportDialog != null) {
+            exportDialog.dismiss();
+            exportDialog = null;
+        }
+    }
+
+    private Dialog showDialog(LinearLayout content) {
+        return showDialog(content, false);
+    }
+
+    private Dialog showDialog(LinearLayout content, boolean inspector) {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView box = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int limit = (int) (getResources().getDisplayMetrics().heightPixels * 0.86f);
+                if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
+                    limit = Math.min(limit, MeasureSpec.getSize(heightSpec));
+                }
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
+        box.setFillViewport(false);
+        box.setBackground(card());
+        box.setClipToOutline(true);
+        box.addView(content, new ScrollView.LayoutParams(-1, -2));
+        dialog.setContentView(box);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                    | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            window.setGravity((inspector ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.x = dp(inspector ? 12 : 63);
+            window.setAttributes(params);
+            int width = getResources().getConfiguration().screenWidthDp;
+            int panelWidth = inspector ? Math.min(318, Math.max(213, width / 2 - 18)) : 318;
+            window.setLayout(dp(panelWidth), ViewGroup.LayoutParams.WRAP_CONTENT);
+            window.setDimAmount(inspector ? .06f : .16f);
+            if (Build.VERSION.SDK_INT >= 30 && window.getInsetsController() != null) {
+                window.getInsetsController().hide(WindowInsets.Type.systemBars());
+            } else {
+                window.getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            }
+        }
+        return dialog;
+    }
+
+    private LinearLayout dialogContent(String title) {
+        return dialogContent(title, null);
+    }
+
+    private LinearLayout dialogContent(String title, Runnable onClose) {
+        LinearLayout content = column();
+        content.setPadding(dp(12), dp(10), dp(12), dp(11));
+        content.setFocusableInTouchMode(true);
+        if (onClose == null) {
+            content.addView(label(title, 18, true));
+        } else {
+            LinearLayout header = row();
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            addWeighted(header, label(title, 18, true), -2, 0);
+            TextView close = button("×", false, false, onClose);
+            close.setTextSize(20 * uiScale);
+            close.setContentDescription("Закрыть настройки ноды");
+            header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
+            content.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return content;
+    }
+
+    private void addField(LinearLayout content, String title, EditText input) {
+        TextView label = label(title, 12, false);
+        label.setTextColor(mutedColor());
+        addRow(content, label, 7, -2);
+        addRow(content, input, 3, dp(38));
+    }
+
+    private EditText input(String description, String value, boolean numeric) {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setContentDescription(description);
+        field.setTextSize(14 * uiScale);
+        field.setSelectAllOnFocus(true);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        if (numeric) {
+            field.setKeyListener(DigitsKeyListener.getInstance("0123456789+-.,−eE"));
+            field.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED
+                    | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        } else {
+            field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        }
+        styleField(field);
+        field.setText(value);
+        return field;
+    }
+
+    private void styleField(EditText field) {
+        field.setTextColor(textColor());
+        field.setHintTextColor(mutedColor());
+        field.setPadding(dp(9), 0, dp(9), 0);
+        field.setBackground(shape(inputColor(), borderColor(), 7));
+    }
+
+    private TextView button(String title, boolean primary, boolean destructive, Runnable action) {
+        TextView button = label(title, 13, true);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(11), 0, dp(11), 0);
+        button.setFocusable(true);
+        button.setOnClickListener(view -> action.run());
+        styleButton(button, primary, destructive);
+        return button;
+    }
+
+    private void styleButton(TextView view, boolean primary, boolean destructive) {
+        view.setTextColor(primary ? (light ? Color.WHITE : 0xFF17191B)
+                : destructive ? (light ? 0xFFA63535 : 0xFFFFAAA6) : textColor());
+        view.setBackground(ripple(primary ? accentColor() : inputColor(), primary ? 0 : borderColor(), 8));
+    }
+
+    private TextView label(String value, int size, boolean medium) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size * uiScale);
+        view.setTextColor(textColor());
+        view.setIncludeFontPadding(false);
+        if (medium) {
+            view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
+        return view;
+    }
+
+    private int textColor() {
+        return light ? 0xFF18191B : 0xFFE8E9EC;
+    }
+
+    private int mutedColor() {
+        return light ? 0xFF5F636B : 0xFFB2B4BB;
+    }
+
+    private int inputColor() {
+        return light ? 0xFFF0F1F3 : 0xFF222327;
+    }
+
+    private int borderColor() {
+        return light ? 0xFFBCC0C7 : 0xFF565960;
+    }
+
+    private int accentColor() {
+        return light ? 0xFF292D35 : 0xFFEAEBEE;
+    }
+
+    private GradientDrawable card() {
+        return shape(light ? 0xFFFCFCFD : 0xFF303136, borderColor(), 12);
+    }
+
+    private GradientDrawable shape(int fill, int border, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(radius));
+        shape.setColor(fill);
+        if (border != 0) {
+            shape.setStroke(dp(1), border);
+        }
+        return shape;
+    }
+
+    private RippleDrawable ripple(int fill, int border, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(light ? 0x24000000 : 0x32FFFFFF),
+                shape(fill, border, radius), shape(Color.WHITE, 0, radius));
+    }
+
+    private String number(float value) {
+        return new BigDecimal(Float.toString(value)).stripTrailingZeros().toPlainString();
+    }
+
+    private LinearLayout row() {
+        return new LinearLayout(this);
+    }
+
+    private LinearLayout column() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        return view;
+    }
+
+    private void addRow(LinearLayout parent, View child, int margin, int height) {
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, height);
+        size.topMargin = dp(margin);
+        parent.addView(child, size);
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density * uiScale);
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        liveInputs.onHostStart();
+        reconcileLiveDevices();
+        nodePreviews.onHostStart();
+        preview.onHostStart();
+        updateTimeline();
+        showExportProgress();
+    }
+
+    @Override
+    protected void onStop() {
+        flushLiveChanges();
+        liveInputs.onHostStop();
+        nodePreviews.onHostStop();
+        preview.onHostStop();
+        handler.removeCallbacks(timelineTick);
+        handler.removeCallbacks(exportProgressTick);
+        super.onStop();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        flushLiveChanges();
+        super.onSaveInstanceState(state);
+        state.putString("pending_media", pendingMediaId);
+        state.putString("pending_export", pendingExportId);
+        state.putBoolean("output_visible", outputVisible);
+        state.putStringArray("inspected_nodes", inspectorIds.clone());
+        state.putString("active_camera_node", cameraNodeId);
+        state.putString("active_microphone_node", microphoneNodeId);
+        state.putBoolean("awaiting_recording_file", awaitingRecordingFile);
+        state.putBoolean("show_recording_panel", recordingPanel != null);
+        state.putBoolean("home_open", home != null);
+        state.putInt("home_tab", homeTab);
+        state.putString("pending_json", pendingJsonFile);
+        state.putLong("timeline_frame", preview.currentTimelineFrame());
+        state.putBoolean("timeline_playing", preview.isTimelinePlaying());
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return histories;
+    }
+
+    @Override
+    protected void onDestroy() {
+        closePopup();
+        dismissSettings();
+        handler.removeCallbacks(exportProgressTick);
+        handler.removeCallbacks(timelineTick);
+        closeExport();
+        handler.removeCallbacks(recordingTick);
+        if (recorder.isRunning() && !finishingRecording) recorder.stop();
+        nodePreviews.release();
+        preview.release();
+        if (isFinishing()) stopLiveDevices();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (home != null) {
+            if (homeTab == 0) super.onBackPressed();
+            else {
+                homeTab = 0;
+                renderHome();
+            }
+        } else if (menuOverlay != null) {
+            closePopup();
+        } else if (inspectorIds[1] != null) {
+            closeInspector(1);
+        } else if (inspectorIds[0] != null) {
+            closeInspector(0);
+        } else if (recordingPanel != null && !recorder.isRunning() && !finishingRecording) {
+            closeRecordingPanel();
+        } else if (recorder.isRunning() && !finishingRecording) {
+            toast("Чтобы закончить запись, нажмите «Стоп»");
+        } else if (finishingRecording) {
+            return;
+        } else if (outputVisible) {
+            showOutput(false, false);
+        } else {
+            showHome();
+        }
+    }
+
+    private final class EdgeButton extends View {
+        private final int kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        EdgeButton(int kind) {
+            super(MainActivity.this);
+            this.kind = kind;
+            paint.setStrokeWidth(1.8f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.save();
+            canvas.translate(getWidth() * .5f, getHeight() * .5f);
+            float density = getResources().getDisplayMetrics().density;
+            canvas.scale(density, density);
+            paint.setColor(textColor());
+            if (kind == MENU) {
+                canvas.drawLine(-8, -5, 8, -5, paint);
+                canvas.drawLine(-8, 0, 8, 0, paint);
+                canvas.drawLine(-8, 5, 8, 5, paint);
+            } else if (kind == ADD) {
+                canvas.drawLine(-8, 0, 8, 0, paint);
+                canvas.drawLine(0, -8, 0, 8, paint);
+            } else {
+                float direction = outputVisible ? -1 : 1;
+                canvas.drawLine(-8, 0, 8, 0, paint);
+                canvas.drawLine(0, -6, direction * 8, 0, paint);
+                canvas.drawLine(0, 6, direction * 8, 0, paint);
+            }
+            canvas.restore();
+        }
+    }
+}

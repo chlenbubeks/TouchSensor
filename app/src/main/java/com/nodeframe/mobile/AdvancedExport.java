@@ -1,0 +1,463 @@
+package com.nodeframe.mobile;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Build;
+import android.util.Log;
+
+import androidx.annotation.OptIn;
+import androidx.media3.common.ColorInfo;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.audio.ChannelMixingAudioProcessor;
+import androidx.media3.common.audio.ChannelMixingMatrix;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.audio.SonicAudioProcessor;
+import androidx.media3.common.util.Clock;
+import androidx.media3.common.util.ConstantRateTimestampIterator;
+import androidx.media3.common.util.Size;
+import androidx.media3.common.util.TimestampIterator;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.effect.MatrixTransformation;
+import androidx.media3.transformer.AssetLoader;
+import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.DefaultAssetLoaderFactory;
+import androidx.media3.transformer.DefaultDecoderFactory;
+import androidx.media3.transformer.EditedMediaItem;
+import androidx.media3.transformer.EditedMediaItemSequence;
+import androidx.media3.transformer.Effects;
+import androidx.media3.transformer.ExportException;
+import androidx.media3.transformer.ProgressHolder;
+import androidx.media3.transformer.SampleConsumer;
+import androidx.media3.transformer.Transformer;
+
+import com.google.common.collect.ImmutableMap;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/** Supplies rendered TOP frames to Transformer and optionally adds the first clip's audio track. */
+@OptIn(markerClass = UnstableApi.class)
+final class AdvancedExport implements AutoCloseable {
+    private static final String TAG = "TouchSensorExport";
+    private static final Uri FRAME_SOURCE = Uri.parse("touchsensor-export://graph/frames");
+    private static final int WAIT_MS = 8;
+    private final Context context;
+    private final TopProgram program;
+    private final ExportSettings settings;
+    private final ProjectSettings project;
+    private final GraphDocument.AudioRoute audioRoute;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
+            work -> new Thread(work, "touchsensor-export-frames"));
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final Semaphore frameCapacity = new Semaphore(2);
+    private final Paint picturePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    // Session rendering, history, and shader resources all live on the frame worker.
+    private TopProgram.Session session;
+    private volatile int progress = -1;
+    private long durationUs;
+    private float frameRate;
+    private boolean hasAudio;
+    private AudioTrack projectAudio;
+    private int width;
+    private int height;
+    private int sceneWidth;
+    private int sceneHeight;
+
+    AdvancedExport(Context context, TopProgram program, ExportSettings settings,
+                   ProjectSettings project, GraphDocument.AudioRoute audioRoute) {
+        this.context = context.getApplicationContext();
+        this.program = program;
+        this.settings = settings;
+        this.project = project;
+        this.audioRoute = audioRoute;
+    }
+
+    void prepare(Runnable onReady, Consumer<String> onError) {
+        worker.execute(() -> {
+            try {
+                session = new TopProgram.Session(context, VideoExporter.GraphFrame.fillsFrame(settings.width, settings.height));
+                prepareTimeline();
+                if (!closed.get()) {
+                    progress = 0;
+                    onReady.run();
+                }
+            } catch (IOException | RuntimeException error) {
+                Log.w(TAG, "Could not prepare the graph for export", error);
+                if (!closed.get()) {
+                    onError.accept("Не удалось подготовить источники графа к экспорту");
+                }
+            }
+        });
+    }
+
+    private void prepareTimeline() throws IOException {
+        if (project != null) {
+            durationUs = project.timelineMicros();
+            frameRate = project.frameRate;
+            sceneWidth = width = project.width;
+            sceneHeight = height = project.height;
+            prepareProjectAudio();
+            return;
+        }
+        int sourceWidth = 1280;
+        int sourceHeight = 720;
+        long durationMs = settings.stillDurationMs;
+        float sourceRate = ExportSettings.DEFAULT_STILL_FRAME_RATE;
+        if (program.firstVideo != null) {
+            durationMs = session.duration(program);
+            if (durationMs <= 0) {
+                throw new IOException("The first clip has no known duration");
+            }
+
+            MediaMetadataRetriever metadata = new MediaMetadataRetriever();
+            try {
+                metadata.setDataSource(context, Uri.parse(program.firstVideo));
+                sourceWidth = Math.max(2, readInt(metadata, MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH, sourceWidth));
+                sourceHeight = Math.max(2, readInt(metadata, MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT, sourceHeight));
+                if (readInt(metadata, MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION, 0) % 180 != 0) {
+                    int previousWidth = sourceWidth;
+                    sourceWidth = sourceHeight;
+                    sourceHeight = previousWidth;
+                }
+                sourceRate = readRate(metadata);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    int decodedFrames = readInt(metadata, MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT, 0);
+                    if (decodedFrames > 1) {
+                        float measuredRate = decodedFrames * 1_000f / durationMs;
+                        if (measuredRate >= 1f && measuredRate <= 240f) {
+                            sourceRate = measuredRate;
+                        }
+                    }
+                }
+                hasAudio = settings.includeAudio && "yes".equalsIgnoreCase(metadata.extractMetadata(
+                        MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+            } finally {
+                metadata.release();
+            }
+        }
+
+        durationUs = durationMs * 1_000L;
+        frameRate = settings.frameRate == 0 ? sourceRate : program.firstVideo == null
+                ? settings.frameRate : Math.min(settings.frameRate, sourceRate);
+        Size size = settings.hasCustomSize() ? new Size(settings.width, settings.height)
+                : VideoExporter.GraphFrame.outputSize(sourceWidth, sourceHeight);
+        width = size.getWidth();
+        height = size.getHeight();
+        sceneWidth = width;
+        sceneHeight = height;
+    }
+
+    private void prepareProjectAudio() throws IOException {
+        if (!settings.includeAudio || audioRoute == null || audioRoute.muted || audioRoute.gain <= 0f) {
+            return;
+        }
+        long trackDuration = audioLength(audioRoute.uri);
+        if (trackDuration <= 0) {
+            throw new IOException("Audio File contains no readable track");
+        }
+        projectAudio = new AudioTrack(audioRoute.uri, trackDuration, audioRoute.gain, audioRoute.speed);
+    }
+
+    private long audioLength(String source) throws IOException {
+        MediaMetadataRetriever metadata = new MediaMetadataRetriever();
+        try {
+            metadata.setDataSource(context, Uri.parse(source));
+            if (!"yes".equalsIgnoreCase(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))) {
+                return 0;
+            }
+            String duration = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return duration == null ? 0 : Long.parseLong(duration);
+        } finally {
+            metadata.release();
+        }
+    }
+
+    private static final class AudioTrack {
+        final String uri;
+        final long durationMs;
+        final float gain;
+        final float speed;
+
+        AudioTrack(String uri, long durationMs, float gain, float speed) {
+            this.uri = uri;
+            this.durationMs = durationMs;
+            this.gain = gain;
+            this.speed = speed;
+        }
+    }
+
+    private static int readInt(MediaMetadataRetriever metadata, int key, int fallback) {
+        try {
+            return Integer.parseInt(metadata.extractMetadata(key));
+        } catch (NumberFormatException error) {
+            return fallback;
+        }
+    }
+
+    private static float readRate(MediaMetadataRetriever metadata) {
+        String value = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE);
+        if (value != null) {
+            try {
+                float rate = Float.parseFloat(value);
+                if (rate >= 1f && rate <= 240f) {
+                    return rate;
+                }
+            } catch (NumberFormatException ignored) { }
+        }
+        return ExportSettings.DEFAULT_STILL_FRAME_RATE;
+    }
+
+    AssetLoader.Factory assetLoaderFactory() {
+        DefaultAssetLoaderFactory clipFactory = new DefaultAssetLoaderFactory(
+                context, new DefaultDecoderFactory.Builder(context).build(), Clock.DEFAULT);
+        return (item, looper, listener, compositionSettings) -> {
+            if (FRAME_SOURCE.equals(item.mediaItem.localConfiguration.uri)) {
+                return new FrameLoader(listener);
+            }
+            return clipFactory.createAssetLoader(item, looper, listener, compositionSettings);
+        };
+    }
+
+    Composition composition() {
+        MediaItem item = new MediaItem.Builder().setUri(FRAME_SOURCE)
+                .setImageDurationMs(Math.max(1L, (durationUs + 999L) / 1_000L))
+                .setMimeType(MimeTypes.IMAGE_RAW).build();
+        EditedMediaItem.Builder frames = new EditedMediaItem.Builder(item)
+                .setDurationUs(durationUs).setFrameRate(Math.max(1, Math.round(frameRate))).setRemoveAudio(true);
+        if (program.animated) {
+            // The callback runs after the input bitmap was uploaded and recycled by Media3.
+            Matrix identity = new Matrix();
+            MatrixTransformation frameConsumed = new MatrixTransformation() {
+                private long lastTimestampUs = Long.MIN_VALUE;
+
+                @Override public Matrix getMatrix(long timestampUs) {
+                    if (timestampUs > lastTimestampUs) {
+                        lastTimestampUs = timestampUs;
+                        frameCapacity.release();
+                    }
+                    return identity;
+                }
+            };
+            frames.setEffects(new Effects(Collections.emptyList(), Collections.singletonList(frameConsumed)));
+        }
+        EditedMediaItemSequence video = new EditedMediaItemSequence.Builder(frames.build()).build();
+        if (project != null) {
+            return projectAudio == null ? new Composition.Builder(video).build()
+                    : new Composition.Builder(video, audioSequence(projectAudio)).build();
+        }
+        if (!hasAudio) {
+            return new Composition.Builder(video).build();
+        }
+        EditedMediaItem audio = new EditedMediaItem.Builder(MediaItem.fromUri(program.firstVideo))
+                .setDurationUs(durationUs).setRemoveVideo(true).build();
+        return new Composition.Builder(video, new EditedMediaItemSequence.Builder(audio).build()).build();
+    }
+
+    private EditedMediaItemSequence audioSequence(AudioTrack track) {
+        long lengthMs = Math.max(1, (long) Math.ceil(durationUs * (double) track.speed / 1_000d));
+        MediaItem.Builder source = new MediaItem.Builder().setUri(track.uri);
+        if (track.durationMs > lengthMs) {
+            source.setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
+                    .setEndPositionMs(lengthMs).build());
+        }
+        EditedMediaItem.Builder audio = new EditedMediaItem.Builder(source.build()).setRemoveVideo(true);
+        List<AudioProcessor> audioEffects = new ArrayList<>(2);
+        if (track.gain != 1f) {
+            ChannelMixingAudioProcessor gain = new ChannelMixingAudioProcessor();
+            for (int channels = 1; channels <= 8; channels++) {
+                gain.putChannelMixingMatrix(ChannelMixingMatrix.create(channels, channels).scaleBy(track.gain));
+            }
+            audioEffects.add(gain);
+        }
+        if (track.speed != 1f) {
+            SonicAudioProcessor speed = new SonicAudioProcessor();
+            speed.setSpeed(track.speed);
+            audioEffects.add(speed);
+        }
+        if (!audioEffects.isEmpty()) {
+            audio.setEffects(new Effects(audioEffects, Collections.emptyList()));
+        }
+        return new EditedMediaItemSequence.Builder(audio.build())
+                .setIsLooping(track.durationMs < lengthMs).build();
+    }
+
+    int getProgress() {
+        return progress;
+    }
+
+    private TimestampIterator timeline() {
+        return project == null ? new ConstantRateTimestampIterator(durationUs, frameRate)
+                : new ProjectFrames(project.durationFrames(), project.frameRate);
+    }
+
+    private static final class ProjectFrames implements TimestampIterator {
+        private final long count;
+        private final int fps;
+        private long index;
+
+        ProjectFrames(long count, int fps) {
+            this.count = count;
+            this.fps = fps;
+        }
+
+        @Override public boolean hasNext() { return index < count; }
+
+        @Override public long next() { return timestamp(index++); }
+
+        @Override public TimestampIterator copyOf() { return new ProjectFrames(count, fps); }
+
+        @Override public long getLastTimestampUs() { return timestamp(count - 1); }
+
+        private long timestamp(long frame) { return frame * 1_000_000L / fps; }
+    }
+
+    private Bitmap frame(long timestampUs) throws IOException {
+        Bitmap source = session.render(program, sceneWidth, sceneHeight, timestampUs / 1_000L);
+        Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(result);
+        canvas.drawColor(Color.BLACK);
+        float scale = Math.min(sceneWidth / (float) source.getWidth(), sceneHeight / (float) source.getHeight());
+        float contentWidth = source.getWidth() * scale;
+        float contentHeight = source.getHeight() * scale;
+        float x = (width - contentWidth) / 2f;
+        float y = (height - contentHeight) / 2f;
+        canvas.drawBitmap(source, null, new RectF(x, y, x + contentWidth, y + contentHeight), picturePaint);
+        return result;
+    }
+
+    @Override public void close() {
+        if (closed.compareAndSet(false, true)) {
+            worker.execute(() -> {
+                if (session != null) {
+                    session.close();
+                    session = null;
+                }
+            });
+            worker.shutdown();
+        }
+    }
+
+    private final class FrameLoader implements AssetLoader {
+        private final Listener listener;
+
+        FrameLoader(Listener listener) {
+            this.listener = listener;
+        }
+
+        @Override public void start() {
+            listener.onDurationUs(durationUs);
+            listener.onTrackCount(1);
+            if (!closed.get()) {
+                worker.execute(this::queueFrames);
+            }
+        }
+
+        @Override public int getProgress(ProgressHolder holder) {
+            holder.progress = Math.max(0, progress);
+            return Transformer.PROGRESS_STATE_AVAILABLE;
+        }
+
+        @Override public ImmutableMap<Integer, String> getDecoderNames() {
+            return ImmutableMap.of();
+        }
+
+        @Override public void release() {
+            close();
+        }
+
+        private void queueFrames() {
+            try {
+                Format format = new Format.Builder().setWidth(width).setHeight(height)
+                        .setFrameRate(frameRate).setSampleMimeType(MimeTypes.IMAGE_RAW)
+                        .setColorInfo(ColorInfo.SRGB_BT709_FULL).build();
+                listener.onTrackAdded(format, SUPPORTED_OUTPUT_TYPE_DECODED);
+                SampleConsumer consumer = null;
+                while (!closed.get() && consumer == null) {
+                    consumer = listener.onOutputFormat(format);
+                    if (consumer == null) {
+                        Thread.sleep(WAIT_MS);
+                    }
+                }
+                if (consumer == null || closed.get()) {
+                    return;
+                }
+                if (program.animated) {
+                    TimestampIterator times = timeline();
+                    while (times.hasNext() && waitForFrameCapacity()) {
+                        long timestampUs = times.next();
+                        if (timestampUs >= durationUs) {
+                            break;
+                        }
+                        if (!queueFrame(consumer, timestampUs, true)) return;
+                        progress = (int) Math.min(99, timestampUs * 100d / durationUs);
+                    }
+                } else {
+                    if (!queueFrame(consumer, 0, false)) return;
+                }
+                if (!closed.get()) {
+                    progress = 99;
+                    consumer.signalEndOfVideoInput();
+                }
+            } catch (ExportException error) {
+                if (!closed.get()) {
+                    listener.onError(error);
+                }
+            } catch (IOException | InterruptedException | RuntimeException | OutOfMemoryError error) {
+                if (!closed.get()) {
+                    listener.onError(ExportException.createForAssetLoader(error, ExportException.ERROR_CODE_IO_UNSPECIFIED));
+                }
+            }
+        }
+
+        private boolean waitForFrameCapacity() throws InterruptedException {
+            while (!closed.get()) {
+                if (frameCapacity.tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS)) {
+                    return !closed.get();
+                }
+            }
+            return false;
+        }
+
+        private boolean queueFrame(SampleConsumer consumer, long timestampUs, boolean individual)
+                throws IOException, InterruptedException {
+            Bitmap bitmap = frame(timestampUs);
+            TimestampIterator times = individual
+                    ? new ConstantRateTimestampIterator(timestampUs, timestampUs + 1, 1f)
+                    : timeline();
+            boolean handedOff = false;
+            try {
+                while (!closed.get()) {
+                    int result = consumer.queueInputBitmap(bitmap, times);
+                    if (result != SampleConsumer.INPUT_RESULT_TRY_AGAIN_LATER) {
+                        handedOff = true;
+                        return result != SampleConsumer.INPUT_RESULT_END_OF_STREAM;
+                    }
+                    Thread.sleep(WAIT_MS);
+                }
+                return false;
+            } finally {
+                if (!handedOff) {
+                    bitmap.recycle();
+                }
+            }
+        }
+    }
+}

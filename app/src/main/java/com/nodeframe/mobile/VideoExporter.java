@@ -1,0 +1,545 @@
+package com.nodeframe.mobile;
+
+import android.content.Context;
+import android.graphics.Matrix;
+import android.media.MediaCodecInfo;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.DocumentsContract;
+import android.util.Log;
+
+import androidx.annotation.OptIn;
+import androidx.media3.common.Effect;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.util.Size;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.effect.FrameDropEffect;
+import androidx.media3.effect.MatrixTransformation;
+import androidx.media3.transformer.Codec;
+import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.DefaultEncoderFactory;
+import androidx.media3.transformer.EditedMediaItem;
+import androidx.media3.transformer.Effects;
+import androidx.media3.transformer.EncoderSelector;
+import androidx.media3.transformer.EncoderUtil;
+import androidx.media3.transformer.ExportException;
+import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.ProgressHolder;
+import androidx.media3.transformer.Transformer;
+import androidx.media3.transformer.VideoEncoderSettings;
+
+import com.google.common.collect.ImmutableList;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/** Renders a snapshot of the preview graph and writes the finished MP4 into a new document. */
+@OptIn(markerClass = UnstableApi.class)
+public final class VideoExporter {
+    public interface Listener {
+        void onCompleted();
+        void onError(String message);
+    }
+
+    private static final String TAG = "NodeframeExport";
+    private final Context context;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ProgressHolder progress = new ProgressHolder();
+    private Job active;
+
+    public VideoExporter(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
+    /** Call from the main thread. The destination must come from ACTION_CREATE_DOCUMENT. */
+    public void start(GraphDocument.RenderPlan plan, Uri destination, Listener listener) {
+        start(plan, destination, ExportSettings.DEFAULT, listener);
+    }
+
+    /** Call from the main thread. The destination must come from ACTION_CREATE_DOCUMENT. */
+    public void start(GraphDocument.RenderPlan plan, Uri destination, ExportSettings settings,
+                      Listener listener) {
+        start(plan, plan == null ? null : plan.program, destination, settings, null, null, listener);
+    }
+
+    void startProject(GraphDocument.RenderPlan plan, TopProgram program, Uri destination,
+                      ExportSettings options, ProjectSettings project, GraphDocument.AudioRoute audio,
+                      Listener listener) {
+        ExportSettings settings = new ExportSettings(project.width, project.height, project.frameRate,
+                options.codec, options.bitrateBitsPerSecond, options.includeAudio, options.stillDurationMs);
+        start(plan, program, destination, settings, project, audio, listener);
+    }
+
+    private void start(GraphDocument.RenderPlan plan, TopProgram program, Uri destination,
+                       ExportSettings settings, ProjectSettings project, GraphDocument.AudioRoute audio,
+                       Listener listener) {
+        if (active != null) {
+            listener.onError("Подожди завершения текущего экспорта");
+            return;
+        }
+        if (plan == null || (plan.uri == null && program == null) || destination == null) {
+            listener.onError("Сначала укажи ноду с результатом на предпросмотре");
+            return;
+        }
+        Uri source = plan.uri == null ? null : Uri.parse(plan.uri);
+        if (destination.equals(source)) {
+            listener.onError("Выбери новое имя файла для экспорта");
+            return;
+        }
+        if (settings == null) {
+            discardDestination(destination, () -> listener.onError("Проверьте настройки экспорта"));
+            return;
+        }
+
+        Codec.EncoderFactory encoderFactory;
+        try {
+            boolean still = project != null || (program == null ? plan.sourceType == GraphDocument.Type.IMAGE
+                    : program.firstVideo == null);
+            encoderFactory = createEncoderFactory(settings, still);
+        } catch (IllegalArgumentException ex) {
+            discardDestination(destination, () -> listener.onError(ex.getMessage()));
+            return;
+        } catch (RuntimeException ex) {
+            Log.w(TAG, "Could not query the device encoders", ex);
+            discardDestination(destination,
+                    () -> listener.onError("Не удалось проверить поддержку кодека " + settings.codec.label));
+            return;
+        }
+
+        File temporary;
+        try {
+            temporary = File.createTempFile("nodeframe-export-", ".mp4", context.getCacheDir());
+        } catch (IOException ex) {
+            discardDestination(destination,
+                    () -> listener.onError("Не удалось подготовить временный файл для экспорта"));
+            return;
+        }
+        Job job = new Job(temporary, destination, listener, project == null ? 0 : project.durationFrames());
+        active = job;
+        if (program != null) {
+            job.advanced = new AdvancedExport(context, program, settings, project, audio);
+            job.advanced.prepare(
+                    () -> mainHandler.post(() -> {
+                        if (active == job) {
+                            startTransformer(job, plan, source, settings, encoderFactory);
+                        }
+                    }),
+                    message -> mainHandler.post(() -> fail(job, message)));
+        } else {
+            startTransformer(job, plan, source, settings, encoderFactory);
+        }
+    }
+
+    private void startTransformer(Job job, GraphDocument.RenderPlan plan, Uri source,
+                                  ExportSettings settings, Codec.EncoderFactory encoderFactory) {
+        try {
+            Transformer.Builder builder = new Transformer.Builder(context)
+                    .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                    .setVideoMimeType(settings.codec.mimeType)
+                    .setEncoderFactory(encoderFactory)
+                    .setPortraitEncodingEnabled(settings.hasCustomSize() && settings.width < settings.height)
+                    .setUsePlatformDiagnostics(false)
+                    .addListener(new Transformer.Listener() {
+                        @Override
+                        public void onCompleted(Composition composition, ExportResult result) {
+                            if (active != job) {
+                                return;
+                            }
+                            if (result.videoFrameCount == 0 || job.file.length() == 0) {
+                                fail(job, "В исходном файле нет кадров для экспорта");
+                                return;
+                            }
+                            if (job.expectedFrames > 0 && result.videoFrameCount != job.expectedFrames) {
+                                fail(job, "Кодировщик не сохранил заданное число кадров проекта");
+                                return;
+                            }
+                            if (!settings.codec.mimeType.equals(result.videoMimeType)) {
+                                fail(job, "Устройство не смогло сохранить видео в " + settings.codec.label);
+                                return;
+                            }
+                            if (settings.hasCustomSize()
+                                    && (result.width != settings.width || result.height != settings.height)) {
+                                fail(job, "Кодировщик не сохранил выбранное разрешение");
+                                return;
+                            }
+                            job.transformer = null;
+                            closeAdvanced(job);
+                            copyToDestination(job);
+                        }
+
+                        @Override
+                        public void onError(Composition composition, ExportResult result,
+                                            ExportException exception) {
+                            Log.w(TAG, "Encoding failed", exception);
+                            fail(job, exportError(settings, exception));
+                        }
+                    });
+            if (job.advanced != null) {
+                builder.setAssetLoaderFactory(job.advanced.assetLoaderFactory());
+                job.transformer = builder.build();
+                job.transformer.start(job.advanced.composition(), job.file.getAbsolutePath());
+            } else {
+                job.transformer = builder.build();
+                job.transformer.start(editedSource(plan, source, settings), job.file.getAbsolutePath());
+            }
+        } catch (RuntimeException ex) {
+            Log.w(TAG, "Could not start encoding", ex);
+            fail(job, "Не удалось начать экспорт видео");
+        }
+    }
+
+    private Codec.EncoderFactory createEncoderFactory(ExportSettings settings, boolean still) {
+        String mimeType = settings.codec.mimeType;
+        DefaultEncoderFactory.Builder factory = new DefaultEncoderFactory.Builder(context);
+        ImmutableList<MediaCodecInfo> all = EncoderUtil.getSupportedEncoders(mimeType);
+        if (all.isEmpty()) {
+            throw new IllegalArgumentException("На этом устройстве нет кодировщика " + settings.codec.label);
+        }
+        boolean exact = settings.hasCustomSize() || settings.bitrateBitsPerSecond != 0;
+        if (exact) {
+            int frameRate = still ? stillFrameRate(settings) : 0;
+            ImmutableList<MediaCodecInfo> compatible = compatibleEncoders(
+                    EncoderSelector.DEFAULT.selectEncoderInfos(mimeType), settings, frameRate);
+            if (compatible.isEmpty()) {
+                compatible = compatibleEncoders(all, settings, frameRate);
+            }
+            if (compatible.isEmpty()) {
+                throw new IllegalArgumentException(settings.codec.label
+                        + " не поддерживает выбранные разрешение, FPS или битрейт");
+            }
+            ImmutableList<MediaCodecInfo> selected = compatible;
+            factory.setVideoEncoderSelector(request -> mimeType.equals(request)
+                    ? selected : ImmutableList.of());
+            factory.setEnableFallback(false);
+        }
+        if (settings.bitrateBitsPerSecond != 0) {
+            factory.setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder()
+                    .setBitrate(settings.bitrateBitsPerSecond).build());
+        }
+        DefaultEncoderFactory encoder = factory.build();
+        if (still || settings.frameRate == 0) {
+            return encoder;
+        }
+        return new Codec.EncoderFactory() {
+            @Override
+            public Codec createForAudioEncoding(Format format) throws ExportException {
+                return encoder.createForAudioEncoding(format);
+            }
+
+            @Override
+            public Codec createForVideoEncoding(Format format) throws ExportException {
+                float rate = format.frameRate > 0f
+                        ? Math.min(format.frameRate, settings.frameRate) : settings.frameRate;
+                return encoder.createForVideoEncoding(format.buildUpon().setFrameRate(rate).build());
+            }
+
+            @Override
+            public boolean videoNeedsEncoding() {
+                return encoder.videoNeedsEncoding();
+            }
+        };
+    }
+
+    private static ImmutableList<MediaCodecInfo> compatibleEncoders(
+            List<MediaCodecInfo> candidates, ExportSettings settings, int frameRate) {
+        ImmutableList.Builder<MediaCodecInfo> supported = ImmutableList.builder();
+        for (MediaCodecInfo info : candidates) {
+            MediaCodecInfo.VideoCapabilities capabilities = info
+                    .getCapabilitiesForType(settings.codec.mimeType).getVideoCapabilities();
+            if (capabilities == null) {
+                continue;
+            }
+            if (settings.hasCustomSize() && !capabilities.isSizeSupported(settings.width, settings.height)) {
+                continue;
+            }
+            if (settings.hasCustomSize() && frameRate != 0
+                    && !capabilities.areSizeAndRateSupported(settings.width, settings.height, frameRate)) {
+                continue;
+            }
+            if (settings.bitrateBitsPerSecond != 0
+                    && !capabilities.getBitrateRange().contains(settings.bitrateBitsPerSecond)) {
+                continue;
+            }
+            supported.add(info);
+        }
+        return supported.build();
+    }
+
+    private static String exportError(ExportSettings settings, ExportException exception) {
+        if (exception.getCause() instanceof OutOfMemoryError) {
+            return "Для экспорта не хватило памяти. Уменьши разрешение";
+        }
+        switch (exception.errorCode) {
+            case ExportException.ERROR_CODE_ENCODER_INIT_FAILED:
+            case ExportException.ERROR_CODE_ENCODING_FAILED:
+            case ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED:
+                return "Не удалось закодировать видео в " + settings.codec.label
+                        + " с выбранными параметрами";
+            default:
+                return "Не удалось обработать файл для экспорта";
+        }
+    }
+
+    public boolean isRunning() {
+        return active != null;
+    }
+
+    public int getProgress() {
+        if (active == null) {
+            return -1;
+        }
+        if (active.advanced != null) {
+            return active.advanced.getProgress();
+        }
+        if (active.transformer == null) {
+            return 99;
+        }
+        return active.transformer.getProgress(progress) == Transformer.PROGRESS_STATE_AVAILABLE
+                ? Math.min(99, progress.progress) : -1;
+    }
+
+    public void cancel() {
+        cancel(null);
+    }
+
+    void cancel(Runnable completion) {
+        Job job = active;
+        if (job == null) {
+            if (completion != null) completion.run();
+            return;
+        }
+        active = null;
+        job.cancelled = true;
+        job.cancelCompletion = completion;
+        boolean encoding = job.transformer != null || job.advanced != null;
+        closeAdvanced(job);
+        if (job.transformer != null) {
+            try {
+                job.transformer.cancel();
+            } catch (RuntimeException ex) {
+                Log.w(TAG, "Could not cancel encoding", ex);
+            }
+        }
+        if (encoding) {
+            deleteTemporary(job.file);
+            discardDestination(job.destination, completion);
+        }
+    }
+
+    private EditedMediaItem editedSource(GraphDocument.RenderPlan plan, Uri source,
+                                         ExportSettings settings) {
+        MediaItem.Builder item = new MediaItem.Builder().setUri(source);
+        boolean still = plan.sourceType == GraphDocument.Type.IMAGE;
+        if (still) {
+            item.setImageDurationMs(settings.stillDurationMs).setMimeType(imageMimeType(plan.label));
+        }
+        int stageWidth = settings.width;
+        int stageHeight = settings.height;
+        List<Effect> videoEffects = new ArrayList<>();
+        if (plan.hasEffects()) {
+            videoEffects.addAll(TopGlEffects.build(plan, stageWidth, stageHeight));
+        } else {
+            videoEffects.add(new GraphFrame(plan, stageWidth, stageHeight));
+        }
+        if (!still && settings.frameRate > 0) {
+            videoEffects.add(FrameDropEffect.createDefaultFrameDropEffect(settings.frameRate));
+        }
+        EditedMediaItem.Builder edited = new EditedMediaItem.Builder(item.build())
+                .setRemoveAudio(!settings.includeAudio)
+                .setEffects(new Effects(Collections.emptyList(), videoEffects));
+        if (still) {
+            edited.setDurationUs(settings.stillDurationMs * 1_000L).setFrameRate(stillFrameRate(settings));
+        }
+        return edited.build();
+    }
+
+    private static int stillFrameRate(ExportSettings settings) {
+        return settings.frameRate == 0 ? ExportSettings.DEFAULT_STILL_FRAME_RATE : settings.frameRate;
+    }
+
+    private static String imageMimeType(String filename) {
+        String name = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+        if (name.endsWith(".png")) {
+            return MimeTypes.IMAGE_PNG;
+        }
+        if (name.endsWith(".webp")) {
+            return MimeTypes.IMAGE_WEBP;
+        }
+        return MimeTypes.IMAGE_JPEG;
+    }
+
+    private void copyToDestination(Job job) {
+        new Thread(() -> {
+            String failure = null;
+            try {
+                if (!job.cancelled) {
+                    copyFile(job);
+                }
+            } catch (IOException | RuntimeException ex) {
+                Log.w(TAG, "Could not write exported video", ex);
+                failure = "Не удалось сохранить MP4 в выбранную папку";
+            } finally {
+                deleteTemporary(job.file);
+            }
+            String message = failure;
+            mainHandler.post(() -> finishCopy(job, message));
+        }, "nodeframe-export-copy").start();
+    }
+
+    private void copyFile(Job job) throws IOException {
+        try (FileInputStream input = new FileInputStream(job.file);
+             OutputStream output = context.getContentResolver()
+                     .openOutputStream(job.destination, "wt")) {
+            if (output == null) {
+                throw new IOException("Destination is unavailable");
+            }
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while (!job.cancelled && (read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+        }
+    }
+
+    private void finishCopy(Job job, String failure) {
+        if (active != job) {
+            discardDestination(job.destination, job.cancelCompletion);
+            return;
+        }
+        active = null;
+        if (failure == null) {
+            job.listener.onCompleted();
+        } else {
+            discardDestination(job.destination, () -> job.listener.onError(failure));
+        }
+    }
+
+    private void fail(Job job, String message) {
+        if (active != job) {
+            return;
+        }
+        active = null;
+        closeAdvanced(job);
+        deleteTemporary(job.file);
+        discardDestination(job.destination, () -> job.listener.onError(message));
+    }
+
+    private static void closeAdvanced(Job job) {
+        if (job.advanced != null) {
+            job.advanced.close();
+            job.advanced = null;
+        }
+    }
+
+    private static void deleteTemporary(File file) {
+        if (file.exists() && !file.delete()) {
+            Log.w(TAG, "Could not delete temporary export");
+        }
+    }
+
+    private void discardDestination(Uri destination, Runnable completion) {
+        new Thread(() -> {
+            try {
+                if (DocumentsContract.isDocumentUri(context, destination)) {
+                    DocumentsContract.deleteDocument(context.getContentResolver(), destination);
+                }
+            } catch (IOException | RuntimeException ex) {
+                Log.w(TAG, "Could not discard incomplete export", ex);
+            } finally {
+                if (completion != null) mainHandler.post(completion);
+            }
+        }, "nodeframe-export-discard").start();
+    }
+
+    private static final class Job {
+        private final File file;
+        private final Uri destination;
+        private final Listener listener;
+        private final long expectedFrames;
+        private volatile boolean cancelled;
+        private Runnable cancelCompletion;
+        private Transformer transformer;
+        private AdvancedExport advanced;
+
+        private Job(File file, Uri destination, Listener listener, long expectedFrames) {
+            this.file = file;
+            this.destination = destination;
+            this.listener = listener;
+            this.expectedFrames = expectedFrames;
+        }
+    }
+
+    static final class GraphFrame implements MatrixTransformation {
+        private static final float ASPECT = 16f / 9f;
+        private final GraphDocument.RenderPlan plan;
+        private final int requestedWidth;
+        private final int requestedHeight;
+        private Matrix matrix;
+
+        private GraphFrame(GraphDocument.RenderPlan plan, int requestedWidth, int requestedHeight) {
+            this.plan = plan;
+            this.requestedWidth = requestedWidth;
+            this.requestedHeight = requestedHeight;
+        }
+
+        @Override
+        public Size configure(int inputWidth, int inputHeight) {
+            Size output = renderSize(inputWidth, inputHeight);
+            int width = output.getWidth();
+            int height = output.getHeight();
+            float fit = stageFit(width, height, inputWidth, inputHeight);
+
+            // Convert GL coordinates to preview pixels, apply the graph, then return to GL.
+            Matrix graphMatrix = new Matrix();
+            graphMatrix.setScale(inputWidth * fit / 2f, -inputHeight * fit / 2f);
+            graphMatrix.postTranslate(width / 2f, height / 2f);
+            graphMatrix.postConcat(plan.matrix(width, height));
+            graphMatrix.postScale(2f / width, -2f / height);
+            graphMatrix.postTranslate(-1f, 1f);
+            matrix = graphMatrix;
+            return output;
+        }
+
+        static boolean fillsFrame(int width, int height) {
+            return width > 0 && height > 0 && (long) width * 9 != (long) height * 16;
+        }
+
+        static float stageFit(int width, int height, int sourceWidth, int sourceHeight) {
+            float x = width / (float) sourceWidth;
+            float y = height / (float) sourceHeight;
+            return fillsFrame(width, height) ? Math.max(x, y) : Math.min(x, y);
+        }
+
+        @Override
+        public Matrix getMatrix(long presentationTimeUs) {
+            return matrix;
+        }
+
+        @Override
+        public boolean isNoOp(int inputWidth, int inputHeight) {
+            Size size = renderSize(inputWidth, inputHeight);
+            return size.getWidth() == inputWidth && size.getHeight() == inputHeight
+                    && plan.matrix(inputWidth, inputHeight).isIdentity();
+        }
+
+        private Size renderSize(int inputWidth, int inputHeight) {
+            return requestedWidth == 0 ? outputSize(inputWidth, inputHeight)
+                    : new Size(requestedWidth, requestedHeight);
+        }
+
+        static Size outputSize(int inputWidth, int inputHeight) {
+            float stageHeight = Math.max(inputHeight, inputWidth / ASPECT);
+            int units = Math.max(8, Math.min(60, (int) Math.ceil(stageHeight / 18f)));
+            return new Size(units * 32, units * 18);
+        }
+    }
+}
