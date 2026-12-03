@@ -1,37 +1,22 @@
-# TouchSensor 0.63
+# TouchSensor 0.64
 
-Исходный Android-проект редактора нод TouchSensor. Код написан на Java 17. Приложение поддерживает Android 7.0 и новее.
+Android-приложение для обработки изображения и сигналов в графе нод. Минимальная версия системы — Android 7.0.
 
-## Приложение и сборка
+## Сборка
 
-1. Распакуй архив и открой папку `TouchSensor-0.63` в Android Studio.
-2. Проверь в **SDK Manager**, что установлены **Android SDK Platform 35** и **Android SDK Build-Tools 35.0.0**. Для Gradle выбери JDK 17.
-3. Дождись синхронизации Gradle. При первой сборке нужен интернет для загрузки Gradle и зависимостей.
-4. Для сборки debug APK открой терминал в папке проекта и выполни команду для своей системы.
+Открой корневую папку в Android Studio. Установи Android SDK Platform 35, Build-Tools 35.0.0 и выбери JDK 17 для Gradle. При первой сборке Gradle скачает зависимости.
 
-   Linux и macOS
+```sh
+./gradlew assembleDebug
+```
 
-   ```sh
-   ./gradlew assembleDebug
-   ```
+В Windows используй `gradlew.bat assembleDebug`. Если собираешь без Android Studio, укажи путь к SDK через `ANDROID_HOME`. Готовый APK будет в `app/build/outputs/apk/debug/app-debug.apk`.
 
-   Windows PowerShell
+## Проекты и экран
 
-   ```powershell
-   .\gradlew.bat assembleDebug
-   ```
+- В разделе «Проекты» можно открыть читаемый JSON, сохранить проект как `.touchsensor.json` или сохранить пример для редактирования.
+- Для захвата всего экрана открой **Screen In** и нажми «Начать захват экрана». Android попросит подтвердить захват. Пока сессия активна, нода получает кадры для графа.
+- Для вывода поверх приложений подключи граф к **Screen Out** и нажми «Показать поверх приложений». Android попросит отдельное разрешение на наложение. Для вывода со входом **Screen In** используется один кадр. После подтверждения захвата есть три секунды, чтобы открыть нужный экран. Эффект затем показывается поверх других приложений. Графы без **Screen In** могут выводиться поверх приложений в реальном времени.
+- Вывод поверх приложений доступен с Android 8.0. Остановить сессию можно в меню TouchSensor и из уведомления, если разрешены уведомления приложения.
 
-APK появится в `app/build/outputs/apk/debug/app-debug.apk`. Эмулятор для сборки не нужен. При сборке без Android Studio задай путь к SDK через переменную `ANDROID_HOME`.
-
-## Где что менять
-
-Исходники находятся в `app/src/main/java/com/nodeframe/mobile/`.
-
-| Файлы | Назначение |
-| --- | --- |
-| `MainActivity.java`, `GraphEditor.java` | Стартовое меню, редактор, таймлайн и параметры нод |
-| `GraphDocument.java`, `ProjectStore.java`, `ProjectSettings.java` | Типы нод, связи, формат JSON и сохранение проектов |
-| `TopProgram.java`, `TopRaster.java`, `TopGlEffects.java`, `ValueSignals.java` | Вычисление графа, обработка изображений и числовых каналов |
-| `VideoPreview.java`, `NodePreviews.java`, `ExportService.java`, `VideoExporter.java` | Предпросмотр и фоновый экспорт |
-| `NodePlugin.java`, `PluginStore.java`, `TopShader.java` | Формат плагинов, хранилище и GLSL |
-| `app/src/main/res/` | Иконка, темы и строки |
+[SKILL.md](SKILL.md) описывает формат проекта, архитектуру, создание нод и проверку сборки. В папке [examples](examples/) лежат примеры проектов и GLSL-плагина.

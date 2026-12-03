@@ -7,6 +7,9 @@ final class NodeReference {
     private NodeReference() { }
 
     static String url(GraphDocument.Type type) {
+        if (type == GraphDocument.Type.SCREEN_IN || type == GraphDocument.Type.SCREEN_OUT) {
+            return page(type);
+        }
         return GUIDE + page(type);
     }
 
@@ -65,6 +68,8 @@ final class NodeReference {
             case AUDIO_ANALYZE -> "Analyze_CHOP";
             case AUDIO_OUT -> "Audio_Device_Out_CHOP";
             case AUDIO_COUNT -> "Count_CHOP";
+            case SCREEN_IN -> "https://developer.android.com/media/grow/media-projection";
+            case SCREEN_OUT -> "https://developer.android.com/reference/android/view/WindowManager.LayoutParams#TYPE_APPLICATION_OVERLAY";
         };
     }
 }

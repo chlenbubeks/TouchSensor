@@ -36,7 +36,7 @@ final class TopRaster {
             height = primary.getHeight();
         }
         switch (step.type) {
-            case OUTPUT: case NULL: case SELECT:
+            case OUTPUT: case SCREEN_OUT: case NULL: case SELECT:
                 return primary;
             case COMPOSITE:
                 return composite(sources, step);

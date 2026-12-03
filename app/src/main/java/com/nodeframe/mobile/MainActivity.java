@@ -22,6 +22,7 @@ import android.os.Looper;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.text.InputType;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -83,6 +84,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int IMPORT_PLUGIN_TREE = 28;
     private static final int SHARE_PLUGIN = 29;
     private static final int NOTIFICATIONS_REQUEST = 30;
+    private static final int SCREEN_CONSENT = 31;
+    private static final int OVERLAY_PERMISSION = 32;
+    private static final int SCREEN_NOTIFICATIONS_REQUEST = 33;
     private static final String LIGHT = "light_theme";
     private static final String GRID = "show_grid";
     private static final String SHOW_OUTPUT_ON_START = "show_output_on_start";
@@ -122,6 +126,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private boolean scrubbing;
     private boolean playAfterScrub;
     private String pendingJsonFile;
+    private String pendingScreenProject;
+    private String pendingScreenOutput;
+    private boolean screenSystemRequest;
     private long observedExportId;
     private Map<String, GraphHistory> histories = new HashMap<>();
     private GraphHistory history;
@@ -208,6 +215,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             microphoneNodeId = state.getString("active_microphone_node");
             homeTab = state.getInt("home_tab");
             pendingJsonFile = state.getString("pending_json");
+            pendingScreenProject = state.getString("pending_screen_project");
+            pendingScreenOutput = state.getString("pending_screen_output");
+            screenSystemRequest = pendingScreenProject != null;
         }
 
         buildWorkspace();
@@ -532,6 +542,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         menuItem(menu, "Настройки проекта", this::showProjectSettings);
         menuItem(menu, "Экспорт видео", this::beginExport);
         menuItem(menu, "Запись вывода", this::openRecordingPanel);
+        if (ScreenSessionService.isRunning()) {
+            menuItem(menu, "Остановить экранную сессию", () -> ScreenSessionService.stop(this));
+        }
         menuItem(menu, "Тема", this::showThemeMenu);
         menuItem(menu, "Предпросмотр", this::showPreviewSettings);
         menuItem(menu, "Настройки", this::showPreferences);
@@ -603,9 +616,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void fillHomeProjects(LinearLayout content) {
         LinearLayout actions = row();
         addWeighted(actions, button("+ Новый проект", true, false, this::showCreateProject), dp(40), 0);
-        addWeighted(actions, button("Открыть JSON…", false, false,
+        addWeighted(actions, button("Открыть проект JSON…", false, false,
                 () -> openDocument(IMPORT_PROJECT, "application/json", false)), dp(40), 6);
         addRow(content, actions, 10, -2);
+        addRow(content, button("Сохранить пример JSON…", false, false, this::saveProjectExample), 6, dp(38));
         for (ProjectStore.Project project : projectStore.projects()) {
             boolean active = project.id.equals(openProjectId);
             LinearLayout item = row();
@@ -635,7 +649,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             dismissSettings();
             renderHome();
         }), 6, dp(42));
-        addRow(content, button("Сохранить JSON…", false, false, () ->
+        addRow(content, button("Сохранить .touchsensor.json…", false, false, () ->
                 chooseJsonDestination(SHARE_PROJECT, project.name, projectStore.exportProject(project.id))), 6, dp(42));
         addRow(content, button("Удалить…", false, true, () -> new android.app.AlertDialog.Builder(this)
                 .setTitle("Удалить «" + project.name + "»?")
@@ -921,6 +935,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openCurrentProject() {
         ProjectStore.Project project = projectStore.current();
+        if (!project.id.equals(openProjectId) && ScreenSessionService.isRunning()) {
+            ScreenSessionService.stop(this);
+        }
         closeInspector(0);
         closeInspector(1);
         stopLiveDevices();
@@ -1397,6 +1414,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 showOutput(true, !outputVisible);
             }), 7, dp(40));
         }
+        if (node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT) {
+            addScreenActions(content, node);
+        }
         if (node.type == GraphDocument.Type.SELECT || node.type == GraphDocument.Type.FEEDBACK) {
             addSelectSource(content, node);
         }
@@ -1435,7 +1455,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             guide.setTextColor(mutedColor());
             addRow(content, guide, 8, -2);
         }
-        addRow(content, button("Справка Derivative ↗", false, false, () -> {
+        boolean screenNode = node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT;
+        addRow(content, button(screenNode ? "Справка Android ↗" : "Справка Derivative ↗", false, false, () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NodeReference.url(node.type))));
             } catch (android.content.ActivityNotFoundException unavailable) {
@@ -1481,7 +1502,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                         ? BLOB_SETTINGS_ORDER[index] : index;
                 if (node.type == GraphDocument.Type.COMPOSITE && slot == 12) continue;
                 addMetaProperty(content, parameters.get(slot), node.value(slot),
-                        value -> updateParameter(node, slot, value), node, slot);
+                        value -> updateParameter(node, slot, value),
+                        node.supportsBinding(slot) ? node : null, slot);
             }
         }
 
@@ -1891,7 +1913,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         Intent picker = new Intent(tree ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
         if (!tree) {
             picker.addCategory(Intent.CATEGORY_OPENABLE);
-            picker.setType(mime);
+            if (request == IMPORT_PROJECT) {
+                picker.setType("*/*");
+            } else {
+                picker.setType(mime);
+            }
         }
         picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
@@ -1899,6 +1925,184 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         } catch (android.content.ActivityNotFoundException unavailable) {
             toast("Системное приложение выбора файлов недоступно");
         }
+    }
+
+    private void addScreenActions(LinearLayout content, GraphDocument.Node node) {
+        boolean input = node.type == GraphDocument.Type.SCREEN_IN;
+        addRow(content, button(input ? "Начать захват экрана" : "Показать поверх приложений",
+                true, false, () -> requestScreen(input ? null : node.id)), 7, dp(42));
+        addRow(content, button("Остановить экранную сессию", false, false,
+                () -> ScreenSessionService.stop(this)), 6, dp(40));
+        String guidance = input
+                ? "Android попросит разрешение на захват всего экрана. Защищённые окна могут быть скрыты."
+                : "Слой пропускает касания. С подключённым Screen In он показывает обработанный снимок экрана.";
+        String session = ScreenSessionService.status();
+        if (session != null && !session.isEmpty() && ScreenSessionService.isRunning()) {
+            addRow(content, label(session, 12, false), 6, -2);
+        }
+        addRow(content, label(guidance, 12, false), 6, -2);
+    }
+
+    private void requestScreen(String outputId) {
+        if (pendingScreenProject != null) return;
+        if (ScreenSessionService.isRunning()) {
+            toast("Останови текущую экранную сессию перед запуском новой");
+            return;
+        }
+        if (outputId != null && Build.VERSION.SDK_INT < 26) {
+            toast("Режим поверх приложений доступен с Android 8.0");
+            return;
+        }
+        flushLiveChanges();
+        pendingScreenProject = openProjectId;
+        pendingScreenOutput = outputId;
+        try {
+            if (outputId != null) ScreenSessionService.needsCapture(document, outputId);
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED
+                    && !preferences.getBoolean("requested_screen_notifications", false)) {
+                preferences.edit().putBoolean("requested_screen_notifications", true).apply();
+                screenSystemRequest = true;
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, SCREEN_NOTIFICATIONS_REQUEST);
+                return;
+            }
+            checkOverlayPermission();
+        } catch (RuntimeException error) {
+            screenRequestError(error);
+        }
+    }
+
+    private void checkOverlayPermission() {
+        if (pendingScreenOutput != null && !Settings.canDrawOverlays(this)) {
+            screenSystemRequest = true;
+            startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())), OVERLAY_PERMISSION);
+        } else {
+            advanceScreenRequest();
+        }
+    }
+
+    private void advanceScreenRequest() {
+        if (pendingScreenOutput == null || ScreenSessionService.needsCapture(document, pendingScreenOutput)) {
+            if (pendingScreenOutput == null) {
+                openScreenConsent();
+            } else {
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Снимок всего экрана")
+                        .setMessage("После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. TouchSensor покажет обработанный кадр поверх приложений.")
+                        .setNegativeButton("Отмена", (dialog, which) -> clearScreenRequest())
+                        .setOnCancelListener(dialog -> clearScreenRequest())
+                        .setPositiveButton("Начать", (dialog, which) -> {
+                            try {
+                                openScreenConsent();
+                            } catch (RuntimeException error) {
+                                screenRequestError(error);
+                            }
+                        }).show();
+            }
+        } else {
+            ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, 0, null);
+            clearScreenRequest();
+            toast("Запускаю слой поверх приложений");
+        }
+    }
+
+    private void finishScreenRequest(int request, int result, Intent data) {
+        screenSystemRequest = false;
+        if (pendingScreenProject == null || !pendingScreenProject.equals(openProjectId)) {
+            clearScreenRequest();
+            return;
+        }
+        try {
+            if (request == OVERLAY_PERMISSION) {
+                if (Settings.canDrawOverlays(this)) {
+                    advanceScreenRequest();
+                } else {
+                    clearScreenRequest();
+                    toast("Android не предоставил разрешение на показ поверх приложений");
+                }
+            } else if (result != RESULT_OK || data == null) {
+                clearScreenRequest();
+                toast("Захват экрана отменён");
+            } else if (pendingScreenOutput == null) {
+                ScreenSessionService.startCapture(this, result, data);
+                clearScreenRequest();
+                toast("Захват экрана запущен");
+            } else {
+                ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, result, data);
+                clearScreenRequest();
+                toast("Через 3 секунды будет сделан снимок. Открой нужный экран.");
+            }
+        } catch (RuntimeException error) {
+            screenRequestError(error);
+        }
+    }
+
+    private void clearScreenRequest() {
+        pendingScreenProject = null;
+        pendingScreenOutput = null;
+        screenSystemRequest = false;
+    }
+
+    private void openScreenConsent() {
+        screenSystemRequest = true;
+        startActivityForResult(ScreenSessionService.captureIntent(this), SCREEN_CONSENT);
+    }
+
+    private void screenRequestError(RuntimeException error) {
+        clearScreenRequest();
+        toast(error.getMessage() == null ? "Не удалось запустить экранную сессию" : error.getMessage());
+    }
+
+    private void saveProjectExample() {
+        try (InputStream input = getAssets().open("gradient-composite.touchsensor.json")) {
+            chooseJsonDestination(SHARE_PROJECT, "gradient-composite", readProjectText(input));
+        } catch (IOException error) {
+            toast("Не удалось открыть пример проекта");
+        }
+    }
+
+    private void findUnavailableProjectMedia() {
+        String project = openProjectId;
+        Map<String, String> sources = new java.util.LinkedHashMap<>();
+        for (GraphDocument.Node node : document.nodes()) {
+            if (node.type.isMediaFile()) sources.put(node.id, node.uri);
+        }
+        if (sources.isEmpty()) return;
+        new Thread(() -> {
+            java.util.ArrayList<String> missing = new java.util.ArrayList<>();
+            for (Map.Entry<String, String> source : sources.entrySet()) {
+                if (!canReadProjectMedia(source.getValue())) missing.add(source.getKey());
+            }
+            if (!missing.isEmpty()) handler.post(() -> showUnavailableProjectMedia(project, missing));
+        }, "touchsensor-project-media").start();
+    }
+
+    private boolean canReadProjectMedia(String source) {
+        if (source == null || source.isEmpty()) return false;
+        try (android.content.res.AssetFileDescriptor opened =
+                     getContentResolver().openAssetFileDescriptor(Uri.parse(source), "r")) {
+            return opened != null;
+        } catch (IOException | RuntimeException inaccessible) {
+            return false;
+        }
+    }
+
+    private void showUnavailableProjectMedia(String project, List<String> missing) {
+        if (isFinishing() || isDestroyed() || home != null || !project.equals(openProjectId)) return;
+        List<GraphDocument.Node> nodes = new java.util.ArrayList<>();
+        List<String> names = new java.util.ArrayList<>();
+        for (String id : missing) {
+            GraphDocument.Node node = document.find(id);
+            if (node != null && node.type.isMediaFile()) {
+                nodes.add(node);
+                names.add(node.name() + (node.label == null ? "" : " · " + node.label));
+            }
+        }
+        if (names.isEmpty()) return;
+        new android.app.AlertDialog.Builder(this).setTitle("Выбрать медиафайлы заново")
+                .setItems(names.toArray(new String[0]), (dialog, index) -> pickMedia(nodes.get(index)))
+                .setNegativeButton("Позже", null).show();
     }
 
     private void chooseJsonDestination(int request, String name, String json) {
@@ -1913,7 +2117,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             picker.addCategory(Intent.CATEGORY_OPENABLE);
             picker.setType("application/json");
-            picker.putExtra(Intent.EXTRA_TITLE, name.replaceAll("[/\\\\:*?\"<>|]", "_") + ".json");
+            String suffix = request == SHARE_PROJECT ? ".touchsensor.json" : ".json";
+            picker.putExtra(Intent.EXTRA_TITLE, name.replaceAll("[/\\\\:*?\"<>|]", "_") + suffix);
             picker.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             startActivityForResult(picker, request);
         } catch (IOException | android.content.ActivityNotFoundException error) {
@@ -1926,15 +2131,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String readProjectJson(Uri uri) throws IOException {
         try (InputStream input = getContentResolver().openInputStream(uri)) {
             if (input == null) throw new IOException("Файл недоступен");
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] chunk = new byte[8192];
-            int count;
-            while ((count = input.read(chunk)) != -1) {
-                if (bytes.size() + count > 8 * 1024 * 1024) throw new IOException("Слишком большой JSON");
-                bytes.write(chunk, 0, count);
-            }
-            return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            return readProjectText(input);
         }
+    }
+
+    private static String readProjectText(InputStream input) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int count;
+        while ((count = input.read(chunk)) != -1) {
+            if (bytes.size() + count > 8 * 1024 * 1024) throw new IOException("Слишком большой JSON");
+            bytes.write(chunk, 0, count);
+        }
+        return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private void writePendingJson(Uri uri) throws IOException {
@@ -1964,6 +2173,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             } else if (uri != null && code == IMPORT_PROJECT) {
                 projectStore.importProject(readProjectJson(uri));
                 enterEditor();
+                findUnavailableProjectMedia();
             } else if (uri != null) {
                 String message;
                 if (code == IMPORT_PLUGIN) {
@@ -1976,7 +2186,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 toast(message);
             }
         } catch (Exception error) {
-            toast(error.getMessage() == null ? "Не удалось обработать JSON" : error.getMessage());
+            String message = error.getMessage() == null ? "Не удалось обработать JSON" : error.getMessage();
+            if (code == IMPORT_PROJECT) {
+                new android.app.AlertDialog.Builder(this).setTitle("Не удалось открыть проект")
+                        .setMessage(message).setPositiveButton("Закрыть", null).show();
+            } else {
+                toast(message);
+            }
         }
     }
 
@@ -2018,6 +2234,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             updateRecordingPanel();
         } else if (code >= IMPORT_PROJECT && code <= SHARE_PLUGIN) {
             finishJsonPicker(code, uri);
+        } else if (code == SCREEN_CONSENT || code == OVERLAY_PERMISSION) {
+            finishScreenRequest(code, result, data);
         }
     }
 
@@ -2100,6 +2318,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] granted) {
         super.onRequestPermissionsResult(requestCode, permissions, granted);
+        if (requestCode == SCREEN_NOTIFICATIONS_REQUEST) {
+            screenSystemRequest = false;
+            if (pendingScreenProject == null || !pendingScreenProject.equals(openProjectId)) {
+                clearScreenRequest();
+                return;
+            }
+            try {
+                checkOverlayPermission();
+            } catch (RuntimeException error) {
+                screenRequestError(error);
+            }
+            return;
+        }
         if (requestCode != CAMERA_REQUEST && requestCode != MICROPHONE_REQUEST) return;
         if (granted.length > 0 && granted[0] == PackageManager.PERMISSION_GRANTED) {
             reconcileLiveDevices();
@@ -2763,6 +2994,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         state.putBoolean("home_open", home != null);
         state.putInt("home_tab", homeTab);
         state.putString("pending_json", pendingJsonFile);
+        if (screenSystemRequest) {
+            state.putString("pending_screen_project", pendingScreenProject);
+            state.putString("pending_screen_output", pendingScreenOutput);
+        }
         state.putLong("timeline_frame", preview.currentTimelineFrame());
         state.putBoolean("timeline_playing", preview.isTimelinePlaying());
     }

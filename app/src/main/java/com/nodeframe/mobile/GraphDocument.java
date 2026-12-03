@@ -358,7 +358,9 @@ public final class GraphDocument {
                 p("Порог спада", .25f, 0, 1, .01f), p("Задержка нового счёта, с", 0, 0, 30, .01f),
                 c("Условие сброса", 0, "Rising", "While On", "Falling", "While Off")),
         AUDIO_LFO("AudioLFO", "LFO", 2, lfoParameters()),
-        PLUGIN("Plugin", "Плагин", 0);
+        PLUGIN("Plugin", "Плагин", 0),
+        SCREEN_IN("ScreenIn", "Screen In", 0),
+        SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", .75f, .05f, 1f, .01f));
 
         private final String namePrefix;
         private final String title;
@@ -567,7 +569,7 @@ public final class GraphDocument {
         }
 
         public boolean hasOutput() {
-            return type != Type.OUTPUT && type != Type.AUDIO_OUT;
+            return type != Type.OUTPUT && type != Type.AUDIO_OUT && type != Type.SCREEN_OUT;
         }
 
         public String name() {
@@ -610,14 +612,14 @@ public final class GraphDocument {
         public Map<Integer, String> bindings() { return Collections.unmodifiableMap(expressions); }
 
         boolean setBinding(int index, String expression) {
-            if (!bindingIndexExists(index)) return false;
+            if (!supportsBinding(index)) return false;
             if (expression == null || expression.trim().isEmpty()) expressions.remove(index);
             else expressions.put(index, expression.trim());
             return true;
         }
 
-        private boolean bindingIndexExists(int index) {
-            return index >= 0 && index < (type == Type.TRANSFORM ? 18 : values.length);
+        public boolean supportsBinding(int index) {
+            return type != Type.SCREEN_OUT && index >= 0 && index < (type == Type.TRANSFORM ? 18 : values.length);
         }
 
         public float bindingGain(int index) {
@@ -639,7 +641,7 @@ public final class GraphDocument {
         }
 
         private boolean setBindingAdjustment(int index, float gain, float offset) {
-            if (!bindingIndexExists(index) || !Float.isFinite(gain) || !Float.isFinite(offset)) return false;
+            if (!supportsBinding(index) || !Float.isFinite(gain) || !Float.isFinite(offset)) return false;
             if (gain == 1f && Float.compare(offset, 0f) == 0) {
                 bindingAdjustments.remove(index);
             } else {

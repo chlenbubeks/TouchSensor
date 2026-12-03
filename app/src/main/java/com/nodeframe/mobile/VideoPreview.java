@@ -55,6 +55,7 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 
 /** Live output for the selected node. */
 @OptIn(markerClass = UnstableApi.class)
@@ -84,6 +85,9 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable effectsTimeout = this::onEffectsTimeout;
     private final Runnable fallbackTick = this::requestVideoFrame;
+    private final Consumer<ScreenFrames.Snapshot> screenObserver = this::screenFrameChanged;
+    private long visibleScreenGeneration;
+    private long bitmapScreenGeneration = -1;
     private final Runnable timelineLoop = this::onTimelineLoop;
     private final ExecutorService imageWorker = Executors.newSingleThreadExecutor(task -> new Thread(() -> {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
@@ -502,6 +506,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             refreshTransport();
         } else if (newProgram != null) {
             failed = false;
+            if (oldProgram != null && oldProgram.screenInput && !newProgram.screenInput) clearImage();
             if (!newProgram.animated && fallbackClock != 0) {
                 positionBeforeOpen = fallbackPosition();
                 fallbackClock = 0;
@@ -572,6 +577,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     private void clearImage() {
         bakedImage = false;
         imageBitmap = null;
+        bitmapScreenGeneration = -1;
         renderedImageWidth = -1;
         image.setImageDrawable(null);
         image.setVisibility(GONE);
@@ -580,6 +586,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     public void onHostStart() {
         if (!released) {
             hostStarted = true;
+            visibleScreenGeneration = ScreenFrames.snapshot().generation;
+            ScreenFrames.subscribe(screenObserver);
             resumeTimeline();
             openIfReady();
             updateProgress();
@@ -589,6 +597,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     public void onHostStop() {
         freezeTimeline();
         hostStarted = false;
+        ScreenFrames.unsubscribe(screenObserver);
+        if (hasProgram() && renderPlan.program.screenInput) clearImage();
         closePlayer(true);
         cancelImageLoad();
         releaseFrameReader();
@@ -602,6 +612,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         if (!released) {
             freezeTimeline();
             released = true;
+            ScreenFrames.unsubscribe(screenObserver);
             closePlayer(false);
             routedAudio.close();
             cancelImageLoad();
@@ -704,7 +715,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     private void showBitmap(Bitmap bitmap, boolean baked) {
         bakedImage = baked;
         imageBitmap = bitmap;
-        bitmap.setDensity(Bitmap.DENSITY_NONE);
+        if (bitmap.getDensity() != Bitmap.DENSITY_NONE) bitmap.setDensity(Bitmap.DENSITY_NONE);
         image.setImageBitmap(bitmap);
         image.setVisibility(VISIBLE);
         status.setVisibility(GONE);
@@ -716,6 +727,21 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         if (imageTask != null) {
             imageTask.cancel(true);
             imageTask = null;
+        }
+    }
+
+    private void screenFrameChanged(ScreenFrames.Snapshot snapshot) {
+        boolean generationChanged = visibleScreenGeneration != snapshot.generation;
+        visibleScreenGeneration = snapshot.generation;
+        if (!hostStarted || !hasProgram() || !renderPlan.program.screenInput) return;
+        if (generationChanged) {
+            cancelImageLoad();
+            clearImage();
+            failed = false;
+            showLoading();
+            requestVideoFrame();
+        } else if (!playRequested && snapshot.bitmap != null) {
+            requestVideoFrame();
         }
     }
 
@@ -914,6 +940,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         Uri target = source;
         GraphDocument.RenderPlan plan = renderPlan;
         TopProgram program = plan.program;
+        long captureGeneration = program != null && program.screenInput ? ScreenFrames.snapshot().generation : -1;
         Context app = getContext().getApplicationContext();
         int generation = requestGeneration;
         long requested = hasTimeline() ? timelinePositionMs() : fallbackPosition();
@@ -959,15 +986,20 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             Bitmap shown = frame;
             int movieDuration = total;
             Exception error = failure;
-            main.post(() -> acceptVideoFrame(generation, shown, movieDuration, error, startedNs));
+            main.post(() -> acceptVideoFrame(generation, shown, movieDuration, error, startedNs, captureGeneration));
         });
     }
 
-    private void acceptVideoFrame(int generation, Bitmap shown, int movieDuration, Exception error, long startedNs) {
+    private void acceptVideoFrame(int generation, Bitmap shown, int movieDuration, Exception error, long startedNs,
+                                  long captureGeneration) {
         if (released || requestGeneration != generation) {
             return;
         }
         imageTask = null;
+        if (captureGeneration >= 0 && ScreenFrames.snapshot().generation != captureGeneration) {
+            requestVideoFrame();
+            return;
+        }
         TopProgram program = hasProgram() ? renderPlan.program : null;
         if (shown == null && program != null) {
             showProgramError(error);
@@ -980,6 +1012,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         if (shown != null) {
             duration = movieDuration;
             prepared = true;
+            bitmapScreenGeneration = captureGeneration;
             if (!hasTimeline() && (program == null || program.animated) && playRequested && fallbackClock == 0) {
                 fallbackClock = SystemClock.elapsedRealtime();
             }
@@ -1414,6 +1447,9 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     /** Copies the scene at the requested dimensions. The caller owns the returned bitmap. */
     public Bitmap captureFrame(int width, int height) {
         if (released || !hostStarted || width <= 0 || height <= 0 || status.getVisibility() == VISIBLE) {
+            return null;
+        }
+        if (bitmapScreenGeneration >= 0 && bitmapScreenGeneration != ScreenFrames.snapshot().generation) {
             return null;
         }
         int stageWidth = viewport.getWidth();

@@ -72,7 +72,8 @@ public final class ExportService extends Service {
         }
         if (program.liveInput) {
             discardDocument(context, destination);
-            throw new IllegalArgumentException("В графе используется камера или микрофон. Для них открой запись предпросмотра");
+            String source = program.screenInput ? "захват экрана" : "камера или микрофон";
+            throw new IllegalArgumentException("В графе используется " + source + ". Открой запись предпросмотра");
         }
         long id = ++sequence;
         Request task = new Request(id, plan, program, document.resolveAudioRoute(), destination, options, project);

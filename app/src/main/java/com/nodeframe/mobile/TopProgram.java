@@ -97,14 +97,18 @@ final class TopProgram {
     final String firstVideo;
     final boolean animated;
     final boolean liveInput;
+    final boolean screenInput;
+    final boolean deviceInput;
     private final Map<String, Operation> feedbackTargets;
 
-    private TopProgram(Operation root, String firstVideo, boolean animated, boolean liveInput,
+    private TopProgram(Operation root, String firstVideo, boolean animated, boolean screenInput, boolean deviceInput,
                        Map<String, Operation> feedbackTargets) {
         this.root = root;
         this.firstVideo = firstVideo;
         this.animated = animated;
-        this.liveInput = liveInput;
+        this.screenInput = screenInput;
+        this.deviceInput = deviceInput;
+        liveInput = screenInput || deviceInput;
         this.feedbackTargets = Collections.unmodifiableMap(feedbackTargets);
     }
 
@@ -124,7 +128,8 @@ final class TopProgram {
             }
         } while (visited.size() != previousSize);
         boolean dynamic = false;
-        boolean liveInput = false;
+        boolean screenInput = false;
+        boolean deviceInput = false;
         String firstVideo = null;
         for (Operation op : visited.values()) {
             if (op == null) continue;
@@ -149,7 +154,11 @@ final class TopProgram {
                     dynamic = true;
                     break;
                 case DEVICE_IN: case AUDIO_IN:
-                    liveInput = true;
+                    deviceInput = true;
+                    dynamic = true;
+                    break;
+                case SCREEN_IN:
+                    screenInput = true;
                     dynamic = true;
                     break;
                 case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT:
@@ -159,7 +168,7 @@ final class TopProgram {
                     break;
             }
         }
-        return new TopProgram(root, firstVideo, dynamic, liveInput, feedbackTargets);
+        return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, feedbackTargets);
     }
 
     private static Operation compile(GraphDocument graph, String id, Map<String, Operation> visited) {
@@ -275,6 +284,8 @@ final class TopProgram {
         private int frameWidth;
         private int frameHeight;
         private long frameTime = Long.MIN_VALUE;
+        private Bitmap screenFrame;
+        private long screenGeneration = Long.MIN_VALUE;
         private final TopShader shader = new TopShader();
 
         Session(Context context) { this(context, false, null); }
@@ -293,6 +304,21 @@ final class TopProgram {
 
         Bitmap render(TopProgram program, int width, int height, long timeMs) throws IOException {
             if (timeMs < frameTime) resetHistory();
+            if (program.screenInput || screenGeneration != Long.MIN_VALUE) {
+                ScreenFrames.Snapshot screen = ScreenFrames.snapshot();
+                if (screenGeneration != Long.MIN_VALUE && (screen.generation != screenGeneration
+                        || program.screenInput && screenFrame == null && screen.bitmap != null)) {
+                    resetHistory();
+                }
+                if (program.screenInput) {
+                    if (screenFrame != screen.bitmap && frameTime == timeMs) {
+                        frame.clear();
+                        textures.clear();
+                    }
+                    screenGeneration = screen.generation;
+                    screenFrame = screen.bitmap;
+                }
+            }
             if (frameTime != timeMs) advanceFeedback();
             if (frameTime != timeMs || frameWidth != width || frameHeight != height || frame.size() > 128) {
                 frame.clear();
@@ -359,6 +385,9 @@ final class TopProgram {
                 }
             } else if (op.step.type == GraphDocument.Type.VIDEO) {
                 result = movieFrame(op, resolveStep(op, ms), ms, width, height);
+            } else if (op.step.type == GraphDocument.Type.SCREEN_IN) {
+                result = screenFrame != null ? screenFrame
+                        : sourcePlaceholder(width, height, "Нет кадра экрана");
             } else if (op.step.type == GraphDocument.Type.DEVICE_IN) {
                 result = deviceFrame(resolveStep(op, ms), width, height);
             } else {
@@ -510,15 +539,7 @@ final class TopProgram {
             int facing = Math.round(step.value(0));
             Bitmap source = devices.cameraFrame(facing);
             if (source == null) {
-                Bitmap placeholder = blank(width, height);
-                Canvas canvas = new Canvas(placeholder);
-                canvas.drawColor(0xff161920);
-                Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-                text.setColor(0xffe3e8ea);
-                text.setTextSize(Math.max(11, Math.min(width / 16f, height * .12f)));
-                text.setTextAlign(Paint.Align.CENTER);
-                canvas.drawText(devices.cameraStatus(facing), width / 2f, height / 2f, text);
-                return placeholder;
+                return sourcePlaceholder(width, height, devices.cameraStatus(facing));
             }
             float rotate = step.value(3) % 360;
             if (step.value(2) < .5f && rotate == 0) return source;
@@ -526,6 +547,18 @@ final class TopProgram {
             if (step.value(2) >= .5f) matrix.postScale(-1, 1);
             matrix.postRotate(rotate);
             return Bitmap.createBitmap(source, 0, 0, source.getWidth(), source.getHeight(), matrix, true);
+        }
+
+        private static Bitmap sourcePlaceholder(int width, int height, String message) {
+            Bitmap placeholder = blank(width, height);
+            Canvas canvas = new Canvas(placeholder);
+            canvas.drawColor(0xff161920);
+            Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+            text.setColor(0xffe3e8ea);
+            text.setTextSize(Math.max(11, Math.min(width / 16f, height * .12f)));
+            text.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(message, width / 2f, height / 2f, text);
+            return placeholder;
         }
 
         private Bitmap applyOutput(float[] common, Bitmap bitmap, int maxEdge) {
@@ -683,6 +716,8 @@ final class TopProgram {
             signals.reset();
             historySize = 0;
             frameTime = Long.MIN_VALUE;
+            screenFrame = null;
+            screenGeneration = Long.MIN_VALUE;
         }
 
         TopEffects.BlobTracker blobTracker(String key) {

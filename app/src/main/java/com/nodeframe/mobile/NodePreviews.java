@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /** Renders a batch of graph previews from one sample of each source. */
@@ -96,6 +97,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         task.run();
     }, "touchsensor-node-previews"));
     private final Runnable tick = this::renderNext;
+    private final Consumer<ScreenFrames.Snapshot> screenObserver = this::screenFrameChanged;
     private final long startedAt = SystemClock.elapsedRealtime();
     private LongSupplier timelineClock;
     private BooleanSupplier timelinePlaying;
@@ -113,6 +115,9 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private int renderWidth;
     private int revision;
     private int workerRevision = -1;
+    private long visibleScreenGeneration;
+    private long workerScreenGeneration;
+    private boolean hasScreenSources;
     private boolean started;
     private boolean released;
     private boolean requested;
@@ -135,6 +140,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     }
 
     @Override public Frame getPreview(String nodeId) {
+        if (hasScreenSources && visibleScreenGeneration != ScreenFrames.snapshot().generation
+                && usesScreen(plans.get(nodeId))) return null;
         return frames.get(nodeId);
     }
 
@@ -186,10 +193,13 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             return;
         }
         if (frames.keySet().removeIf(id -> !latest.containsKey(id)
-                || !Objects.equals(plans.get(id).uri, latest.get(id).uri))) {
+                || !Objects.equals(plans.get(id).uri, latest.get(id).uri)
+                || (usesScreen(plans.get(id)) || usesScreen(latest.get(id)))
+                    && !Objects.equals(plans.get(id), latest.get(id)))) {
             changed.run();
         }
         plans = latest;
+        hasScreenSources = latest.values().stream().anyMatch(NodePreviews::usesScreen);
         revision++;
         requestNow();
     }
@@ -197,12 +207,16 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     public void onHostStart() {
         if (!released) {
             started = true;
+            ScreenFrames.subscribe(screenObserver);
+            screenFrameChanged(ScreenFrames.snapshot());
             requestNow();
         }
     }
 
     public void onHostStop() {
         started = false;
+        ScreenFrames.unsubscribe(screenObserver);
+        discardScreenPreviews();
         revision++;
         main.removeCallbacks(tick);
         requested = false;
@@ -225,6 +239,27 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         main.removeCallbacks(tick);
         requested = false;
         schedule(0);
+    }
+
+    private void screenFrameChanged(ScreenFrames.Snapshot snapshot) {
+        boolean generationChanged = visibleScreenGeneration != snapshot.generation;
+        visibleScreenGeneration = snapshot.generation;
+        if (!started || !hasScreenSources) return;
+        if (generationChanged) {
+            revision++;
+            discardScreenPreviews();
+            requestNow();
+        } else if (snapshot.bitmap != null && timelinePlaying != null && !timelinePlaying.getAsBoolean()) {
+            requestNow();
+        }
+    }
+
+    private void discardScreenPreviews() {
+        if (hasScreenSources && frames.keySet().removeIf(id -> usesScreen(plans.get(id)))) changed.run();
+    }
+
+    private static boolean usesScreen(GraphDocument.RenderPlan plan) {
+        return plan != null && plan.program != null && plan.program.screenInput;
     }
 
     private void schedule(long delay) {
@@ -252,6 +287,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             return;
         }
         int version = revision;
+        long captureGeneration = ScreenFrames.snapshot().generation;
         int width = renderWidth == 0 ? DEFAULT_WIDTH : renderWidth;
         long clock = SystemClock.elapsedRealtime();
         long elapsed = timelineClock == null ? clock - startedAt : timelineClock.getAsLong();
@@ -260,6 +296,10 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             Map<String, Frame> result = new LinkedHashMap<>();
             boolean moving = false;
             try {
+                if (workerScreenGeneration != captureGeneration) {
+                    rendered.keySet().removeIf(NodePreviews::usesScreen);
+                    workerScreenGeneration = captureGeneration;
+                }
                 if (resolution != width) {
                     images.clear();
                     rendered.clear();
@@ -285,7 +325,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 // Retain the previous result for a card whose source is temporarily unavailable.
             }
             boolean animated = moving;
-            main.post(() -> accept(version, snapshot, clock, result, animated));
+            main.post(() -> accept(version, snapshot, clock, result, animated, captureGeneration));
         });
     }
 
@@ -360,13 +400,18 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     }
 
     private void accept(int version, Map<String, GraphDocument.RenderPlan> snapshot, long elapsed,
-                        Map<String, Frame> result, boolean moving) {
+                        Map<String, Frame> result, boolean moving, long captureGeneration) {
         rendering = false;
         if (released || !started) {
             return;
         }
         if (version != revision) {
             schedule(0);
+            return;
+        }
+        ScreenFrames.Snapshot currentScreen = ScreenFrames.snapshot();
+        if (hasScreenSources && currentScreen.generation != captureGeneration) {
+            screenFrameChanged(currentScreen);
             return;
         }
         long remaining = OFFSCREEN_BYTES;

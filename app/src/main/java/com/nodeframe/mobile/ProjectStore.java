@@ -6,7 +6,6 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import org.json.JSONTokener;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,7 +17,6 @@ import java.util.UUID;
 
 public final class ProjectStore {
     private static final String CATALOG_KEY = "project_catalog";
-    private static final String FILE_FORMAT = "TouchSensorProject";
     private static final Object LOCK = new Object();
 
     public static final class Project {
@@ -194,85 +192,16 @@ public final class ProjectStore {
             if (index < 0) throw new IllegalArgumentException("Проект не найден");
             project = catalog.projects.get(index);
         }
-        try {
-            JSONObject file = new JSONObject();
-            file.put("format", FILE_FORMAT);
-            file.put("version", 1);
-            file.put("name", project.name);
-            file.put("settings", project.settings.toJson());
-            file.put("selectedNodeId", project.selectedNodeId);
-            file.put("graph", new JSONObject(project.graph));
-            return file.toString(2);
-        } catch (JSONException malformed) {
-            throw new IllegalArgumentException("Не удалось подготовить JSON проекта", malformed);
-        }
+        return TextProject.write(project.name, project.selectedNodeId, project.document(), project.settings);
     }
 
     public Project importProject(String json) {
-        String title;
-        String selected;
-        GraphDocument document;
-        ProjectSettings settings;
-        try {
-            JSONObject file = readObject(json);
-            if (file.has("format") && !FILE_FORMAT.equals(file.optString("format"))) {
-                throw new IllegalArgumentException("Файл должен содержать проект TouchSensor");
-            }
-            JSONObject graph = file.optJSONObject("graph");
-            if (graph == null && file.opt("graph") instanceof String) {
-                graph = readObject(file.getString("graph"));
-            }
-            if (graph == null) graph = file;
-            document = readImportedGraph(graph);
-            title = value(file, "name");
-            selected = validSelection(document, value(file, "selectedNodeId"));
-            JSONObject projectSettings = file.optJSONObject("settings");
-            if (projectSettings == null && !file.isNull("settings")) {
-                throw new IllegalArgumentException("Настройки проекта должны быть объектом JSON");
-            }
-            settings = ProjectSettings.fromJson(projectSettings);
-        } catch (JSONException malformed) {
-            throw new IllegalArgumentException("Не удалось прочитать JSON проекта", malformed);
-        }
+        TextProject file = TextProject.read(json);
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
-            String name = title == null ? nextName(catalog.projects) : title;
-            return append(catalog, name, document.toJson(), selected, settings);
+            String name = file.name == null ? nextName(catalog.projects) : file.name;
+            return append(catalog, name, file.document.toJson(), file.selectedNodeId, file.settings);
         }
-    }
-
-    private static JSONObject readObject(String json) throws JSONException {
-        if (json == null) throw new JSONException("Missing project JSON");
-        String text = json.startsWith("\uFEFF") ? json.substring(1) : json;
-        JSONTokener tokenizer = new JSONTokener(text);
-        Object object = tokenizer.nextValue();
-        if (!(object instanceof JSONObject) || tokenizer.nextClean() != '\0') {
-            throw new JSONException("Expected one JSON object");
-        }
-        return (JSONObject) object;
-    }
-
-    private static GraphDocument readImportedGraph(JSONObject graph) throws JSONException {
-        JSONArray nodes = graph.getJSONArray("nodes");
-        Set<String> ids = new HashSet<>();
-        for (int index = 0; index < nodes.length(); index++) {
-            JSONObject node = nodes.getJSONObject(index);
-            String id = value(node, "id");
-            String type = value(node, "type");
-            if (id == null || type == null || !ids.add(id)) {
-                throw new IllegalArgumentException("Проверьте идентификаторы и типы нод в проекте");
-            }
-            try {
-                GraphDocument.Type.valueOf(type);
-            } catch (IllegalArgumentException unknown) {
-                throw new IllegalArgumentException("В проекте есть неподдерживаемый тип ноды " + type, unknown);
-            }
-        }
-        GraphDocument document = GraphDocument.fromJson(graph.toString());
-        if (document.nodes().size() != nodes.length()) {
-            throw new IllegalArgumentException("Не удалось прочитать все ноды проекта");
-        }
-        return document;
     }
 
     public void saveCurrent(GraphDocument document, String selectedNodeId) {
