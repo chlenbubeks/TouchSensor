@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -106,6 +107,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int[] OUTPUT_WIDTHS = {0, 320, 480, 720, 960, 1280};
     private static final int[] CARD_WIDTHS = {0, 96, 160, 240, 320, 480};
     private static final int DEFAULT_RECORDING_RATE = 60;
+
+    private enum ScreenRequest { CAPTURE, OUTPUT, LIVE_APP, SNAPSHOT, TEST }
     private static final int BOTTOM_RESERVE = 62;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -132,9 +135,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String pendingJsonFile;
     private String pendingScreenProject;
     private String pendingScreenOutput;
+    private ScreenRequest pendingScreenAction;
     private String screenOutputId;
     private boolean screenPreviewRevealed;
     private boolean screenSystemRequest;
+    private boolean editorResumed;
     private long observedExportId;
     private Map<String, GraphHistory> histories = new HashMap<>();
     private GraphHistory history;
@@ -225,9 +230,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             pendingJsonFile = state.getString("pending_json");
             pendingScreenProject = state.getString("pending_screen_project");
             pendingScreenOutput = state.getString("pending_screen_output");
+            String screenAction = state.getString("pending_screen_action");
+            if (screenAction != null) pendingScreenAction = ScreenRequest.valueOf(screenAction);
             screenOutputId = state.getString("screen_output");
             screenPreviewRevealed = state.getBoolean("screen_preview_revealed");
-            screenSystemRequest = pendingScreenProject != null;
+            screenSystemRequest = pendingScreenProject != null && pendingScreenAction != null;
+            if (!screenSystemRequest) clearScreenRequest();
         }
 
         buildWorkspace();
@@ -521,7 +529,33 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     @Override
     protected void onResume() {
         super.onResume();
+        editorResumed = true;
+        updateScreenForeground();
         hideSystemBars();
+    }
+
+    @Override
+    protected void onPause() {
+        editorResumed = false;
+        updateScreenForeground();
+        super.onPause();
+    }
+
+    @Override
+    public void onMultiWindowModeChanged(boolean inMultiWindow, Configuration configuration) {
+        super.onMultiWindowModeChanged(inMultiWindow, configuration);
+        updateScreenForeground();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPictureInPicture, Configuration configuration) {
+        super.onPictureInPictureModeChanged(inPictureInPicture, configuration);
+        updateScreenForeground();
+    }
+
+    private void updateScreenForeground() {
+        ScreenSessionService.setEditorForeground(editorResumed && !isInMultiWindowMode()
+                && (Build.VERSION.SDK_INT < 26 || !isInPictureInPictureMode()));
     }
 
     private void showOutput(boolean visible, boolean animate) {
@@ -586,6 +620,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         menuItem(menu, "Настройки проекта", this::showProjectSettings);
         menuItem(menu, "Экспорт видео", this::beginExport);
         menuItem(menu, "Запись вывода", this::openRecordingPanel);
+        if (Build.VERSION.SDK_INT >= 26) {
+            menuItem(menu, "Проверить слой", () -> requestScreen(ScreenRequest.TEST, null));
+        }
         if (ScreenSessionService.isRunning()) {
             menuItem(menu, "Остановить экранную сессию", () -> ScreenSessionService.stop(this));
         }
@@ -2086,26 +2123,29 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void addScreenActions(LinearLayout content, GraphDocument.Node node, int panel) {
         boolean input = node.type == GraphDocument.Type.SCREEN_IN;
-        String action;
+        TopProgram program = input || document.find(node.input(0)) == null
+                ? null : TopProgram.compile(document, node.id);
         String guidance;
-        TopProgram program = input ? null : TopProgram.compile(document, node.id);
         if (input) {
-            action = "Начать захват экрана";
+            addScreenAction(content, "Начать захват экрана", ScreenRequest.CAPTURE, null, true);
             guidance = "Android попросит разрешение на захват всего экрана. Защищённые окна могут быть скрыты.";
-        } else if (program == null || !program.screenInput) {
-            action = "Показать поверх приложений";
-            guidance = "Слой пропускает касания и обновляется в реальном времени.";
-        } else if (ScreenSessionService.supportsLiveAppOverlay()) {
-            action = "Живой эффект поверх приложения";
-            guidance = "Выбери приложение в окне Android. Слой пропускает касания.";
-        } else if (Build.VERSION.SDK_INT >= 34) {
-            action = "Живой эффект в предпросмотре";
-            guidance = "Выбери источник в окне Android. Если приложение скрыто, его кадр может остановиться.";
         } else {
-            action = "Показать обработанный снимок";
-            guidance = "После разрешения есть 3 секунды, чтобы открыть экран для снимка.";
+            if (program == null) {
+                guidance = "Подключи изображение или цепочку нод ко входу Screen Out.";
+            } else if (program.screenInput) {
+                boolean canGoLive = ScreenSessionService.supportsLiveAppOverlay();
+                if (canGoLive) {
+                    addScreenAction(content, "Живой эффект поверх приложения", ScreenRequest.LIVE_APP, node.id, true);
+                }
+                addScreenAction(content, "Показать обработанный снимок", ScreenRequest.SNAPSHOT, node.id, !canGoLive);
+                guidance = canGoLive ? "Для живого эффекта выбери одно приложение в окне Android."
+                        : "После разрешения есть 3 секунды, чтобы открыть экран для снимка.";
+            } else {
+                addScreenAction(content, "Показать поверх приложений", ScreenRequest.OUTPUT, node.id, true);
+                guidance = "Слой пропускает касания и обновляется в реальном времени.";
+            }
+            addScreenAction(content, "Проверить слой", ScreenRequest.TEST, null, false);
         }
-        addRow(content, button(action, true, false, () -> requestScreen(input ? null : node.id)), 7, -2);
         addRow(content, button("Остановить экранную сессию", false, false,
                 () -> ScreenSessionService.stop(this)), 6, dp(40));
         TextView status = label("", 12, false);
@@ -2114,6 +2154,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, status, 6, -2);
         updateScreenStatuses();
         addRow(content, label(guidance, 12, false), 6, -2);
+    }
+
+    private void addScreenAction(LinearLayout content, String title, ScreenRequest action, String outputId,
+                                 boolean primary) {
+        TextView control = button(title, primary, false, () -> requestScreen(action, outputId));
+        control.setMinimumHeight(dp(42));
+        addRow(content, control, 6, -2);
     }
 
     private void updateScreenStatuses() {
@@ -2137,7 +2184,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         }
         String status = ScreenSessionService.status();
-        boolean visible = running && !status.isEmpty();
+        boolean visible = !status.isEmpty();
         for (TextView row : inspectorScreenStatuses) {
             if (row == null) continue;
             row.setText(visible ? status : "");
@@ -2145,21 +2192,25 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
-    private void requestScreen(String outputId) {
+    private void requestScreen(ScreenRequest action, String outputId) {
         if (pendingScreenProject != null) return;
         if (ScreenSessionService.isRunning()) {
             toast("Останови текущую экранную сессию перед запуском новой");
             return;
         }
-        if (outputId != null && Build.VERSION.SDK_INT < 26) {
+        if (action != ScreenRequest.CAPTURE && Build.VERSION.SDK_INT < 26) {
             toast("Режим поверх приложений доступен с Android 8.0");
             return;
         }
         flushLiveChanges();
         pendingScreenProject = openProjectId;
         pendingScreenOutput = outputId;
+        pendingScreenAction = action;
         try {
-            if (outputId != null) ScreenSessionService.needsCapture(document, outputId);
+            boolean expectsCapture = action == ScreenRequest.LIVE_APP || action == ScreenRequest.SNAPSHOT;
+            if (outputId != null && ScreenSessionService.needsCapture(document, outputId) != expectsCapture) {
+                throw new IllegalStateException("Подключение Screen Out изменилось. Выбери действие заново.");
+            }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED
                     && !preferences.getBoolean("requested_screen_notifications", false)) {
@@ -2175,46 +2226,66 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void checkOverlayPermission() {
-        boolean inApp = pendingScreenOutput != null && Build.VERSION.SDK_INT >= 34
-                && !ScreenSessionService.supportsLiveAppOverlay()
-                && ScreenSessionService.needsCapture(document, pendingScreenOutput);
-        if (pendingScreenOutput != null && !inApp && !Settings.canDrawOverlays(this)) {
+        if (pendingScreenAction != ScreenRequest.CAPTURE && !Settings.canDrawOverlays(this)) {
             screenSystemRequest = true;
-            startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName())), OVERLAY_PERMISSION);
+            try {
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())), OVERLAY_PERMISSION);
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), OVERLAY_PERMISSION);
+            }
         } else {
             advanceScreenRequest();
         }
     }
 
     private void advanceScreenRequest() {
-        if (pendingScreenOutput == null || ScreenSessionService.needsCapture(document, pendingScreenOutput)) {
-            if (pendingScreenOutput == null || Build.VERSION.SDK_INT >= 34) {
+        switch (pendingScreenAction) {
+            case TEST:
+                ScreenSessionService.showOverlayTest(this);
+                clearScreenRequest();
+                toast("Проверочный слой появится на несколько секунд");
+                break;
+            case OUTPUT:
+                ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, 0, null);
+                clearScreenRequest();
+                toast("Запускаю слой поверх приложений");
+                break;
+            case SNAPSHOT:
+                confirmScreenRequest("Снимок всего экрана",
+                        "После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. "
+                                + "TouchSensor покажет обработанный снимок поверх приложений.");
+                break;
+            case LIVE_APP:
+                String instructions = "В окне Android выбери захват одного приложения, затем укажи нужное приложение.";
+                if (ScreenSessionService.requiresLiveScopeCheck()) {
+                    instructions += " Когда откроется выбранное приложение, вернись на секунду в TouchSensor "
+                            + "и снова открой это приложение. Так TouchSensor проверит режим захвата.";
+                }
+                confirmScreenRequest("Живой эффект поверх приложения", instructions);
+                break;
+            case CAPTURE:
                 openScreenConsent();
-            } else {
-                showImmersive(alertBuilder()
-                        .setTitle("Снимок всего экрана")
-                        .setMessage("После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. TouchSensor покажет обработанный кадр поверх приложений.")
-                        .setNegativeButton("Отмена", (dialog, which) -> clearScreenRequest())
-                        .setOnCancelListener(dialog -> clearScreenRequest())
-                        .setPositiveButton("Начать", (dialog, which) -> {
-                            try {
-                                openScreenConsent();
-                            } catch (RuntimeException error) {
-                                screenRequestError(error);
-                            }
-                        }).create());
-            }
-        } else {
-            ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, 0, null);
-            clearScreenRequest();
-            toast("Запускаю слой поверх приложений");
+                break;
         }
+    }
+
+    private void confirmScreenRequest(String title, String instructions) {
+        showImmersive(alertBuilder().setTitle(title).setMessage(instructions)
+                .setNegativeButton("Отмена", (dialog, which) -> clearScreenRequest())
+                .setOnCancelListener(dialog -> clearScreenRequest())
+                .setPositiveButton("Далее", (dialog, which) -> {
+                    try {
+                        openScreenConsent();
+                    } catch (RuntimeException error) {
+                        screenRequestError(error);
+                    }
+                }).create());
     }
 
     private void finishScreenRequest(int request, int result, Intent data) {
         screenSystemRequest = false;
-        if (pendingScreenProject == null || !pendingScreenProject.equals(openProjectId)) {
+        if (pendingScreenAction == null || !openProjectId.equals(pendingScreenProject)) {
             clearScreenRequest();
             return;
         }
@@ -2229,25 +2300,21 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             } else if (result != RESULT_OK || data == null) {
                 clearScreenRequest();
                 toast("Захват экрана отменён");
-            } else if (pendingScreenOutput == null) {
+            } else if (pendingScreenAction == ScreenRequest.CAPTURE) {
                 ScreenSessionService.startCapture(this, result, data);
                 clearScreenRequest();
                 toast("Захват экрана запущен");
             } else {
-                String output = pendingScreenOutput;
-                boolean live = Build.VERSION.SDK_INT >= 34;
-                boolean appOverlay = ScreenSessionService.supportsLiveAppOverlay();
-                if (live && !appOverlay) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                ScreenSessionService.startOutput(this, document, output, projectSettings, result, data, live);
-                screenOutputId = live ? output : null;
+                boolean live = pendingScreenAction == ScreenRequest.LIVE_APP;
+                screenOutputId = live ? pendingScreenOutput : null;
+                screenPreviewRevealed = false;
+                ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, result, data, live);
                 clearScreenRequest();
                 if (!live) {
                     toast("Через 3 секунды будет сделан снимок. Открой нужный экран.");
-                } else if (appOverlay) {
-                    toast("Запускаю живой эффект поверх выбранного приложения");
                 } else {
                     updateScreenStatuses();
-                    toast("Живой эффект появится в панели вывода TouchSensor");
+                    toast("Запускаю живой эффект для выбранного приложения");
                 }
             }
         } catch (RuntimeException error) {
@@ -2258,12 +2325,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void clearScreenRequest() {
         pendingScreenProject = null;
         pendingScreenOutput = null;
+        pendingScreenAction = null;
         screenSystemRequest = false;
     }
 
     private void openScreenConsent() {
         screenSystemRequest = true;
-        boolean selectedApp = pendingScreenOutput != null && Build.VERSION.SDK_INT >= 34;
+        boolean selectedApp = pendingScreenAction == ScreenRequest.LIVE_APP;
         startActivityForResult(ScreenSessionService.captureIntent(this, selectedApp), SCREEN_CONSENT);
     }
 
@@ -2434,6 +2502,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        hideSystemBars();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (code == PICK_MEDIA) {
             GraphDocument.Node target = document.find(pendingMediaId);
@@ -2547,7 +2616,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         super.onRequestPermissionsResult(requestCode, permissions, granted);
         if (requestCode == SCREEN_NOTIFICATIONS_REQUEST) {
             screenSystemRequest = false;
-            if (pendingScreenProject == null || !pendingScreenProject.equals(openProjectId)) {
+            if (pendingScreenAction == null || !openProjectId.equals(pendingScreenProject)) {
                 clearScreenRequest();
                 return;
             }
@@ -3300,6 +3369,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (screenSystemRequest) {
             state.putString("pending_screen_project", pendingScreenProject);
             state.putString("pending_screen_output", pendingScreenOutput);
+            if (pendingScreenAction != null) state.putString("pending_screen_action", pendingScreenAction.name());
         }
         state.putLong("timeline_frame", preview.currentTimelineFrame());
         state.putBoolean("timeline_playing", preview.isTimelinePlaying());
