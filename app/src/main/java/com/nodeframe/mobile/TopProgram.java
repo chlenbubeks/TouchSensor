@@ -96,18 +96,22 @@ final class TopProgram {
     final Operation root;
     final String firstVideo;
     final boolean animated;
+    final boolean animatedWithoutScreenInput;
     final boolean liveInput;
     final boolean screenInput;
     final boolean deviceInput;
+    final boolean cameraInput;
     private final Map<String, Operation> feedbackTargets;
 
-    private TopProgram(Operation root, String firstVideo, boolean animated, boolean screenInput, boolean deviceInput,
-                       Map<String, Operation> feedbackTargets) {
+    private TopProgram(Operation root, String firstVideo, boolean animatedWithoutScreenInput, boolean screenInput,
+                       boolean deviceInput, boolean cameraInput, Map<String, Operation> feedbackTargets) {
         this.root = root;
         this.firstVideo = firstVideo;
-        this.animated = animated;
+        this.animatedWithoutScreenInput = animatedWithoutScreenInput;
+        this.animated = animatedWithoutScreenInput || screenInput;
         this.screenInput = screenInput;
         this.deviceInput = deviceInput;
+        this.cameraInput = cameraInput;
         liveInput = screenInput || deviceInput;
         this.feedbackTargets = Collections.unmodifiableMap(feedbackTargets);
     }
@@ -130,6 +134,7 @@ final class TopProgram {
         boolean dynamic = false;
         boolean screenInput = false;
         boolean deviceInput = false;
+        boolean cameraInput = false;
         String firstVideo = null;
         for (Operation op : visited.values()) {
             if (op == null) continue;
@@ -153,13 +158,17 @@ final class TopProgram {
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     dynamic = true;
                     break;
-                case DEVICE_IN: case AUDIO_IN:
+                case DEVICE_IN:
+                    cameraInput = true;
+                    deviceInput = true;
+                    dynamic = true;
+                    break;
+                case AUDIO_IN:
                     deviceInput = true;
                     dynamic = true;
                     break;
                 case SCREEN_IN:
                     screenInput = true;
-                    dynamic = true;
                     break;
                 case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT:
                     dynamic = true;
@@ -168,7 +177,7 @@ final class TopProgram {
                     break;
             }
         }
-        return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, feedbackTargets);
+        return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, cameraInput, feedbackTargets);
     }
 
     private static Operation compile(GraphDocument graph, String id, Map<String, Operation> visited) {
@@ -286,6 +295,7 @@ final class TopProgram {
         private long frameTime = Long.MIN_VALUE;
         private Bitmap screenFrame;
         private long screenGeneration = Long.MIN_VALUE;
+        private long cameraRevision = Long.MIN_VALUE;
         private final TopShader shader = new TopShader();
 
         Session(Context context) { this(context, false, null); }
@@ -318,6 +328,14 @@ final class TopProgram {
                     screenGeneration = screen.generation;
                     screenFrame = screen.bitmap;
                 }
+            }
+            if (program.cameraInput) {
+                long currentCamera = devices.cameraRevision();
+                if (cameraRevision != currentCamera && frameTime == timeMs) {
+                    frame.clear();
+                    textures.clear();
+                }
+                cameraRevision = currentCamera;
             }
             if (frameTime != timeMs) advanceFeedback();
             if (frameTime != timeMs || frameWidth != width || frameHeight != height || frame.size() > 128) {
@@ -420,9 +438,10 @@ final class TopProgram {
         private Bitmap feedbackFrame(Operation operation, int width, int height, long timeMs)
                 throws IOException {
             Operation target = feedbackTargets.get(operation.id);
-            if (target == null || resolveStep(operation, timeMs).safeValue(5) >= .5f) {
+            GraphDocument.Step step = resolveStep(operation, timeMs);
+            if (target == null || step.safeValue(5) >= .5f) {
                 feedback.remove(operation.id);
-                return evaluate(operation.inputs.get(0), width, height, timeMs);
+                return feedbackSeed(operation, width, height, timeMs);
             }
             String key = target.id + ':' + width + 'x' + height;
             FeedbackFrame state = feedback.get(operation.id);
@@ -433,7 +452,15 @@ final class TopProgram {
             if (state.capturedAt != timeMs || !target.equals(state.capturedTarget)) {
                 pendingFeedback.put(operation.id, new FeedbackCapture(state, target));
             }
-            return state.previous != null ? state.previous.read()
+            return state.previous == null ? feedbackSeed(operation, width, height, timeMs)
+                    : TopRaster.feedbackPrevious(state.previous.read(), step);
+        }
+
+        private Bitmap feedbackSeed(Operation operation, int width, int height, long timeMs)
+                throws IOException {
+            Bitmap seed = operation.inputs.size() > 1
+                    ? evaluate(operation.inputs.get(1), width, height, timeMs) : null;
+            return seed != null || operation.inputs.isEmpty() ? seed
                     : evaluate(operation.inputs.get(0), width, height, timeMs);
         }
 
@@ -718,6 +745,7 @@ final class TopProgram {
             frameTime = Long.MIN_VALUE;
             screenFrame = null;
             screenGeneration = Long.MIN_VALUE;
+            cameraRevision = Long.MIN_VALUE;
         }
 
         TopEffects.BlobTracker blobTracker(String key) {

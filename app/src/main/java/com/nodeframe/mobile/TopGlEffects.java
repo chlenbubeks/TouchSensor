@@ -142,7 +142,7 @@ public final class TopGlEffects {
             vec3 leveled = pow(level, vec3(1.0 / uValues.z));
             vec3 mapped = uRange.x == uRange.y ? step(vec3(uRange.y), leveled)
                 : (leveled - uRange.x) / (uRange.y - uRange.x);
-            vec3 result = clamp(mapped, min(uRange.z, uRange.w), max(uRange.z, uRange.w));
+            vec3 result = mix(vec3(uRange.z), vec3(uRange.w), clamp(mapped, 0.0, 1.0));
             gl_FragColor = vec4(result, clamp(source.a * uValues.w, 0.0, 1.0));
             """);
     private static final String HSV_SHADER = fragment("uniform vec3 uValues; uniform vec3 uRange;\n" + HUE,

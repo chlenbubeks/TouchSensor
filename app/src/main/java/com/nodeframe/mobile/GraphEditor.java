@@ -164,6 +164,10 @@ public final class GraphEditor extends View {
     }
 
     public void setDocument(GraphDocument document) {
+        setDocument(document, true);
+    }
+
+    public void setDocument(GraphDocument document, boolean fit) {
         Objects.requireNonNull(document);
         if (this.document == document) {
             return;
@@ -178,7 +182,8 @@ public final class GraphEditor extends View {
         clearGesture();
         this.document = document;
         updateSelection(null);
-        fitGraph();
+        if (fit) fitGraph();
+        else invalidate();
     }
 
     public void selectNode(String nodeId) {
@@ -197,6 +202,24 @@ public final class GraphEditor extends View {
 
     public float centerWorldY() {
         return worldY(getHeight() / 2f);
+    }
+
+    public void revealNode(GraphDocument.Node node, int leftReserve, int topReserve,
+                           int rightReserve, int bottomReserve) {
+        float units = pixelsPerUnit();
+        float margin = 12f * density;
+        float left = leftReserve + margin;
+        float right = Math.max(left, getWidth() - rightReserve - margin);
+        float top = topReserve + margin;
+        float bottom = Math.max(top, getHeight() - bottomReserve - margin);
+        translationX += revealOffset(node.x * units + translationX, NODE_WIDTH * units, left, right);
+        translationY += revealOffset(node.y * units + translationY, NODE_HEIGHT * units, top, bottom);
+        invalidate();
+    }
+
+    private static float revealOffset(float start, float length, float min, float max) {
+        if (length > max - min) return (min + max - length) / 2 - start;
+        return Math.max(min, Math.min(start, max - length)) - start;
     }
 
     public void refresh() {

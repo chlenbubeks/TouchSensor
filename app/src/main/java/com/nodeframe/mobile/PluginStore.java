@@ -26,6 +26,7 @@ import java.util.Map;
 
 /** Packages installed in the app's private plugins directory. */
 public final class PluginStore {
+    private static final Object FILE_LOCK = new Object();
     private static final int MANIFEST_BYTES = NodePlugin.MAX_MANIFEST_LENGTH;
     private static final int FRAGMENT_BYTES = NodePlugin.MAX_FRAGMENT_LENGTH * 4;
     private static final int MAX_TREE_ENTRIES = 512;
@@ -43,14 +44,20 @@ public final class PluginStore {
         directory = new File(context.getFilesDir(), "plugins");
     }
 
-    public synchronized List<NodePlugin> plugins() {
+    public List<NodePlugin> plugins() {
+        synchronized (FILE_LOCK) {
+            return readPlugins();
+        }
+    }
+
+    private List<NodePlugin> readPlugins() {
         Map<String, NodePlugin> installed = new LinkedHashMap<>();
         for (NodePlugin example : NodePlugin.examples()) {
             installed.put(example.id(), example);
             File file = location(example.id());
             if (!file.exists()) {
                 try {
-                    save(example);
+                    saveInstalled(example);
                 } catch (IOException unavailable) {
                     // The bundled examples are available in memory even if storage is full.
                 }
@@ -59,10 +66,10 @@ public final class PluginStore {
         File[] files = directory.listFiles((folder, name) -> name.endsWith(".json"));
         if (files != null) {
             for (File file : files) {
-                try (FileInputStream source = new AtomicFile(file).openRead()) {
-                    NodePlugin spec = NodePlugin.fromJson(read(source, MANIFEST_BYTES));
-                    if (file.equals(location(spec.id()))) installed.put(spec.id(), spec);
-                } catch (IOException | JSONException | IllegalArgumentException invalidExistingFile) {
+                try {
+                    NodePlugin spec = readInstalled(file);
+                    installed.put(spec.id(), spec);
+                } catch (IOException invalidExistingFile) {
                     // One damaged file does not prevent access to the other packages.
                 }
             }
@@ -101,7 +108,56 @@ public final class PluginStore {
         return new ArrayList<>(packages.values());
     }
 
-    public synchronized void save(NodePlugin spec) throws IOException {
+    public void save(NodePlugin spec) throws IOException {
+        synchronized (FILE_LOCK) {
+            saveInstalled(spec);
+        }
+    }
+
+    public boolean isUserPlugin(String id) {
+        return NodePlugin.isValidId(id) && !NodePlugin.isExampleId(id);
+    }
+
+    public NodePlugin rename(String id, String name) throws IOException {
+        requireUserPlugin(id);
+        synchronized (FILE_LOCK) {
+            NodePlugin original = readInstalled(location(id));
+            NodePlugin renamed = original.withName(name);
+            if (renamed != original) saveInstalled(renamed);
+            return renamed;
+        }
+    }
+
+    public boolean delete(String id) throws IOException {
+        requireUserPlugin(id);
+        synchronized (FILE_LOCK) {
+            File path = location(id);
+            if (!hasInstallFiles(path)) return false;
+            new AtomicFile(path).delete();
+            if (hasInstallFiles(path)) throw new IOException("Не удалось удалить плагин");
+            return true;
+        }
+    }
+
+    private NodePlugin readInstalled(File file) throws IOException {
+        try (FileInputStream source = new AtomicFile(file).openRead()) {
+            NodePlugin spec = NodePlugin.fromJson(read(source, MANIFEST_BYTES));
+            if (!file.equals(location(spec.id()))) throw new IOException("Имя файла и id плагина не совпадают");
+            return spec;
+        } catch (JSONException | IllegalArgumentException malformed) {
+            throw new IOException("Не удалось прочитать установленный плагин", malformed);
+        }
+    }
+
+    private void requireUserPlugin(String id) {
+        if (!isUserPlugin(id)) throw new IllegalArgumentException("Выберите пользовательский плагин");
+    }
+
+    private static boolean hasInstallFiles(File path) {
+        return path.exists() || new File(path.getPath() + ".bak").exists() || new File(path.getPath() + ".new").exists();
+    }
+
+    private void saveInstalled(NodePlugin spec) throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
             throw new IOException("Не удалось открыть папку плагинов");
         }

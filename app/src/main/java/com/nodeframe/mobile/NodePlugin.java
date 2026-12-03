@@ -29,6 +29,9 @@ public final class NodePlugin {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
     private static final Pattern UNIFORM = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
     private static final Pattern RESERVED = Pattern.compile("(?:uTexture[0-9]*|uResolution|uTime|gl_.*)");
+    private static final String COLOR_FLOW_ID = "touchsensor-color-flow";
+    private static final String IMAGE_GAIN_ID = "touchsensor-image-gain";
+    private static final String TEXTURE_MIXER_ID = "touchsensor-texture-mixer";
 
     private final String id;
     private final String name;
@@ -65,6 +68,11 @@ public final class NodePlugin {
         return fragment.equals(shader) ? this : new NodePlugin(id, name, inputs, output, uniforms, shader);
     }
 
+    public NodePlugin withName(String title) {
+        String clean = label(title, "Название плагина");
+        return name.equals(clean) ? this : new NodePlugin(id, clean, inputs, output, uniforms, fragment);
+    }
+
     public static NodePlugin template(String name) {
         return template(name, 1);
     }
@@ -74,10 +82,16 @@ public final class NodePlugin {
     }
 
     static List<NodePlugin> examples() {
-        return Arrays.asList(example("touchsensor-color-flow", "Color Flow", 0),
-                example("touchsensor-image-gain", "Image Gain", 1),
-                example("touchsensor-texture-mixer", "Texture Mixer", 2));
+        return Arrays.asList(example(COLOR_FLOW_ID, "Color Flow", 0),
+                example(IMAGE_GAIN_ID, "Image Gain", 1),
+                example(TEXTURE_MIXER_ID, "Texture Mixer", 2));
     }
+
+    static boolean isExampleId(String id) {
+        return COLOR_FLOW_ID.equals(id) || IMAGE_GAIN_ID.equals(id) || TEXTURE_MIXER_ID.equals(id);
+    }
+
+    static boolean isValidId(String id) { return id != null && ID.matcher(id).matches(); }
 
     private static NodePlugin example(String id, String name, int kind) {
         switch (kind) {
@@ -163,7 +177,7 @@ public final class NodePlugin {
     static NodePlugin fromManifest(JSONObject manifest, String externalFragment) throws JSONException {
         if (manifest == null) throw new IllegalArgumentException("Нет описания плагина");
         String id = string(manifest.opt("id"), "id");
-        if (!ID.matcher(id).matches()) {
+        if (!isValidId(id)) {
             throw new IllegalArgumentException("В id допустимы латинские буквы, цифры, точка, дефис и подчёркивание");
         }
         String name = label(string(manifest.opt("name"), "name"), "Название плагина");

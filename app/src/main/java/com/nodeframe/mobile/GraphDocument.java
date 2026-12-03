@@ -394,7 +394,7 @@ public final class GraphDocument {
         }
 
         public boolean isEffect() {
-            return !isSource() && (advanced || !parameters.isEmpty());
+            return this == TRANSFORM || !isSource() && (advanced || !parameters.isEmpty());
         }
 
         public String title() {
@@ -402,6 +402,7 @@ public final class GraphDocument {
         }
 
         public String displayName() {
+            if (this == TRANSFORM) return namePrefix;
             return this == VIDEO || isEffect() ? title : namePrefix;
         }
 
@@ -862,7 +863,7 @@ public final class GraphDocument {
             this.program = program;
             this.sourceType = sourceType;
             this.steps = Collections.unmodifiableList(steps);
-            hasEffects = program != null || steps.stream().anyMatch(step -> step.type.isEffect())
+            hasEffects = program != null || steps.stream().anyMatch(step -> step.type != Type.TRANSFORM && step.type.isEffect())
                     || steps.stream().filter(step -> step.type == Type.TRANSFORM).limit(2).count() == 2;
         }
 
@@ -1258,7 +1259,7 @@ public final class GraphDocument {
                 Collections.reverse(steps);
                 return new RenderPlan(node.uri, node.label, node.type, steps);
             }
-            if (node.type == Type.TRANSFORM || node.type.isEffect()) {
+            if (node.type.isEffect()) {
                 steps.add(new Step(node));
             }
         }
@@ -1338,7 +1339,7 @@ public final class GraphDocument {
                     saved.put("backgroundB", jsonNumber(finite(node.backgroundB, 0f)));
                     saved.put("backgroundA", jsonNumber(finite(node.backgroundA, 0f)));
                 }
-                if (node.type.isEffect() || node.type.isSource() && node.hasEditedParameters()) {
+                if (node.type.isEffect() && node.type != Type.TRANSFORM || node.type.isSource() && node.hasEditedParameters()) {
                     JSONArray values = new JSONArray();
                     for (float value : node.values) {
                         values.put(jsonNumber(value));

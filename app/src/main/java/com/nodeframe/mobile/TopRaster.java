@@ -1547,12 +1547,7 @@ final class TopRaster {
             Bitmap previous = startWithSeed ? seed : frames.get(frames.size() - 1);
             Bitmap prior = previous == null ? null : fit(previous, width, height);
             if (prior != null) {
-                Matrix matrix = new Matrix();
-                float scale = bounded(op.step.value(1), -16f, 16f);
-                matrix.postScale(scale, scale, width * .5f, height * .5f);
-                matrix.postRotate(op.step.value(2) % 360f, width * .5f, height * .5f);
-                matrix.postTranslate(bounded(op.step.value(3), -16f, 16f) * width,
-                        bounded(op.step.value(4), -16f, 16f) * height);
+                Matrix matrix = feedbackTransform(op.step, width, height);
                 Bitmap shifted = prior;
                 if (!matrix.isIdentity()) {
                     shifted = TopProgram.blank(width, height);
@@ -1569,6 +1564,30 @@ final class TopRaster {
         int[] dimensions = historyDimensions(width, height, 1);
         session.remember(key, frames, scale(output, dimensions[0], dimensions[1], true), 1);
         return output;
+    }
+
+    static Bitmap feedbackPrevious(Bitmap previous, GraphDocument.Step step) {
+        int width = previous.getWidth();
+        int height = previous.getHeight();
+        int alpha = unit(step.value(0));
+        if (alpha == 0) return TopProgram.blank(width, height);
+        Matrix matrix = feedbackTransform(step, width, height);
+        if (alpha == 255 && matrix.isIdentity()) return previous;
+        Bitmap output = TopProgram.blank(width, height);
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        paint.setAlpha(alpha);
+        new Canvas(output).drawBitmap(previous, matrix, paint);
+        return output;
+    }
+
+    private static Matrix feedbackTransform(GraphDocument.Step step, int width, int height) {
+        Matrix matrix = new Matrix();
+        float scale = bounded(step.value(1), -16f, 16f);
+        matrix.postScale(scale, scale, width * .5f, height * .5f);
+        matrix.postRotate(step.value(2) % 360f, width * .5f, height * .5f);
+        matrix.postTranslate(bounded(step.value(3), -16f, 16f) * width,
+                bounded(step.value(4), -16f, 16f) * height);
+        return matrix;
     }
 
     private static Bitmap timeMachine(TopProgram.Session session, TopProgram.Operation op, Bitmap[] sources,

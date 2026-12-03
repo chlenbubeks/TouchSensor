@@ -20,6 +20,7 @@ import android.media.ImageReader;
 import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Range;
 import android.util.Rational;
@@ -28,6 +29,9 @@ import android.view.WindowManager;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Foreground-only, explicitly enabled local device sources. */
 final class LiveInputs {
@@ -42,6 +46,14 @@ final class LiveInputs {
 
     private final Context context;
     private final Handler worker;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final CopyOnWriteArraySet<Runnable> cameraObservers = new CopyOnWriteArraySet<>();
+    private final AtomicLong cameraRevision = new AtomicLong();
+    private final AtomicBoolean cameraUpdatePending = new AtomicBoolean();
+    private final Runnable notifyCameraObservers = () -> {
+        cameraUpdatePending.set(false);
+        for (Runnable observer : cameraObservers) observer.run();
+    };
     private volatile boolean foreground;
     private volatile int requestedLens = -1;
     private volatile int requestedFps = 24;
@@ -57,6 +69,7 @@ final class LiveInputs {
     private int generation;
     private int openLens = -1;
     private int openFps;
+    private boolean cameraFailed;
     private ImageReader reader;
     private CameraDevice camera;
     private CameraCaptureSession session;
@@ -104,15 +117,46 @@ final class LiveInputs {
         requestedFps = rate;
         requestedCapture = capture;
         requestedExposure = exposure;
+        cameraChanged(true);
         worker.post(this::configureCamera);
         return true;
     }
 
+    /** Only a user request may retry unchanged settings after a Camera2 failure. */
+    void retryCamera() {
+        worker.post(() -> {
+            if (foreground && requestedLens != -1 && cameraFailed) {
+                closeCamera();
+                configureCamera();
+            }
+        });
+    }
+
     void disableCamera() {
+        if (requestedLens == -1) return;
         requestedLens = -1;
         cameraFrame = null;
         cameraStatus = "Включите камеру в Device In";
+        cameraChanged(true);
         worker.post(this::configureCamera);
+    }
+
+    long cameraRevision() { return cameraRevision.get(); }
+
+    void addCameraObserver(Runnable observer) { cameraObservers.add(observer); }
+
+    void removeCameraObserver(Runnable observer) { cameraObservers.remove(observer); }
+
+    private synchronized void cameraChanged(boolean immediate) {
+        cameraRevision.incrementAndGet();
+        if (cameraObservers.isEmpty()) return;
+        if (immediate) {
+            cameraUpdatePending.set(true);
+            main.removeCallbacks(notifyCameraObservers);
+            main.post(notifyCameraObservers);
+        } else if (cameraUpdatePending.compareAndSet(false, true)) {
+            main.postDelayed(notifyCameraObservers, 150);
+        }
     }
 
     Bitmap cameraFrame(int facing) {
@@ -147,6 +191,8 @@ final class LiveInputs {
         if (lens == -1 || context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
         openLens = lens;
         openFps = fps;
+        cameraStatus = "Открываем камеру…";
+        cameraChanged(true);
         int token = generation;
         try {
             CameraManager manager = context.getSystemService(CameraManager.class);
@@ -189,9 +235,11 @@ final class LiveInputs {
                         if (now - last < 1000 / fps) return;
                         last = now;
                         Bitmap frame = readImage(image, displayAngle(lens, angle));
-                        if (wanted(lens, fps, token)) {
+                        if (wanted(lens, fps, token) && requestedCapture) {
+                            boolean firstFrame = cameraFrame == null;
                             frameLens = lens;
                             cameraFrame = frame;
+                            cameraChanged(firstFrame);
                         }
                     } catch (RuntimeException ignored) {
                         // The ImageReader may close between queued callbacks.
@@ -265,12 +313,15 @@ final class LiveInputs {
         closeCamera();
         openLens = failedLens;
         openFps = failedRate;
+        cameraFailed = true;
         cameraStatus = message;
+        cameraChanged(true);
     }
 
     private void closeCamera() {
         generation++;
         openLens = -1;
+        cameraFailed = false;
         cameraFrame = null;
         repeatingRequest = null;
         exposureRange = null;

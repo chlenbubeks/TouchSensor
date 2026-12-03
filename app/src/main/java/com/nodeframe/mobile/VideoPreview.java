@@ -86,8 +86,10 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     private final Runnable effectsTimeout = this::onEffectsTimeout;
     private final Runnable fallbackTick = this::requestVideoFrame;
     private final Consumer<ScreenFrames.Snapshot> screenObserver = this::screenFrameChanged;
+    private final Runnable cameraObserver = this::cameraFrameChanged;
     private long visibleScreenGeneration;
     private long bitmapScreenGeneration = -1;
+    private boolean sourceRefreshPending;
     private final Runnable timelineLoop = this::onTimelineLoop;
     private final ExecutorService imageWorker = Executors.newSingleThreadExecutor(task -> new Thread(() -> {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
@@ -588,6 +590,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             hostStarted = true;
             visibleScreenGeneration = ScreenFrames.snapshot().generation;
             ScreenFrames.subscribe(screenObserver);
+            LiveInputs.shared(getContext()).addCameraObserver(cameraObserver);
             resumeTimeline();
             openIfReady();
             updateProgress();
@@ -598,6 +601,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         freezeTimeline();
         hostStarted = false;
         ScreenFrames.unsubscribe(screenObserver);
+        LiveInputs.shared(getContext()).removeCameraObserver(cameraObserver);
         if (hasProgram() && renderPlan.program.screenInput) clearImage();
         closePlayer(true);
         cancelImageLoad();
@@ -613,6 +617,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             freezeTimeline();
             released = true;
             ScreenFrames.unsubscribe(screenObserver);
+            LiveInputs.shared(getContext()).removeCameraObserver(cameraObserver);
             closePlayer(false);
             routedAudio.close();
             cancelImageLoad();
@@ -741,8 +746,19 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             showLoading();
             requestVideoFrame();
         } else if (!playRequested && snapshot.bitmap != null) {
-            requestVideoFrame();
+            refreshLiveSource();
         }
+    }
+
+    private void cameraFrameChanged() {
+        if (hostStarted && !playRequested && hasProgram() && renderPlan.program.cameraInput) {
+            refreshLiveSource();
+        }
+    }
+
+    private void refreshLiveSource() {
+        sourceRefreshPending = true;
+        if (imageTask == null) requestVideoFrame();
     }
 
     static Bitmap decodeLocalImage(Context context, Uri uri, int edge) throws IOException {
@@ -937,6 +953,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         if (released || !active || !hostStarted || !rasterPlayback() || imageTask != null || failed) {
             return;
         }
+        sourceRefreshPending = false;
         Uri target = source;
         GraphDocument.RenderPlan plan = renderPlan;
         TopProgram program = plan.program;
@@ -1018,6 +1035,10 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             }
             showBitmap(shown, true);
             refreshTransport();
+        }
+        if (!playRequested && sourceRefreshPending) {
+            requestVideoFrame();
+            return;
         }
         if (playRequested && active && hostStarted && (program == null || program.animated)) {
             long intervalNs = frameRate == 0 ? 0 : 1_000_000_000L / frameRate;

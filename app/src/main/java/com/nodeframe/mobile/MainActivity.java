@@ -1,6 +1,7 @@
 package com.nodeframe.mobile;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.Manifest;
 import android.content.Intent;
@@ -11,7 +12,9 @@ import android.database.Cursor;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -40,7 +43,6 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
-import android.widget.AdapterView;
 import android.widget.AutoCompleteTextView;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
@@ -49,7 +51,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -105,12 +106,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int[] OUTPUT_WIDTHS = {0, 320, 480, 720, 960, 1280};
     private static final int[] CARD_WIDTHS = {0, 96, 160, 240, 320, 480};
     private static final int DEFAULT_RECORDING_RATE = 60;
+    private static final int BOTTOM_RESERVE = 62;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable liveRefresh = this::applyLiveChanges;
     private final Runnable exportProgressTick = this::showExportProgress;
     private final Runnable recordingTick = this::updateRecordingPanel;
     private final Runnable timelineTick = this::updateTimeline;
+    private final Runnable screenStatusListener = this::updateScreenStatuses;
     private GraphDocument document;
     private SharedPreferences preferences;
     private ProjectStore projectStore;
@@ -119,6 +122,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String openProjectId;
     private int homeTab;
     private FrameLayout home;
+    private final Map<View, Integer> editorAccessibility = new HashMap<>();
     private LinearLayout timeline;
     private SeekBar timelineSeek;
     private TextView timelinePosition;
@@ -128,6 +132,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String pendingJsonFile;
     private String pendingScreenProject;
     private String pendingScreenOutput;
+    private String screenOutputId;
+    private boolean screenPreviewRevealed;
     private boolean screenSystemRequest;
     private long observedExportId;
     private Map<String, GraphHistory> histories = new HashMap<>();
@@ -149,6 +155,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String microphoneNodeId;
     private final String[] inspectorIds = new String[2];
     private final ScrollView[] inspectors = new ScrollView[2];
+    private final TextView[] inspectorMediaNames = new TextView[2];
+    private final TextView[] inspectorScreenStatuses = new TextView[2];
     private int nextInspector;
     private TextView undoButton;
     private TextView redoButton;
@@ -217,6 +225,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             pendingJsonFile = state.getString("pending_json");
             pendingScreenProject = state.getString("pending_screen_project");
             pendingScreenOutput = state.getString("pending_screen_output");
+            screenOutputId = state.getString("screen_output");
+            screenPreviewRevealed = state.getBoolean("screen_preview_revealed");
             screenSystemRequest = pendingScreenProject != null;
         }
 
@@ -396,7 +406,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private int outputMaxHeight() {
-        return Math.max(1, workspace.getHeight() - workspace.getPaddingTop() - workspace.getPaddingBottom() - dp(73));
+        return Math.max(1, workspace.getHeight() - workspace.getPaddingTop() - workspace.getPaddingBottom()
+                - dp(61 + BOTTOM_RESERVE));
+    }
+
+    private FrameLayout.LayoutParams bottomCenterArea() {
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        area.setMargins(dp(115), 0, dp(65), dp(12));
+        return area;
     }
 
     private void resizeOutput(int width, int height) {
@@ -458,17 +475,38 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void hideSystemBars() {
+        if (isDestroyed()) return;
+        getWindow().setBackgroundDrawable(new ColorDrawable(light ? 0xFFF4F5F6 : 0xFF242529));
+        hideSystemBars(getWindow());
+    }
+
+    private void hideSystemBars(Window window) {
+        if (window == null) return;
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = getWindow().getInsetsController();
+            WindowInsetsController controller = window.getInsetsController();
             if (controller != null) {
                 controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(light ? lightBars : 0, lightBars);
                 controller.hide(WindowInsets.Type.systemBars());
             }
         } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            if (light) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
         }
     }
 
@@ -478,6 +516,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (focused) {
             hideSystemBars();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemBars();
     }
 
     private void showOutput(boolean visible, boolean animate) {
@@ -567,10 +611,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             preview.setActive(false);
             stopLiveDevices();
             nodePreviews.setDocument(new GraphDocument());
+            for (int index = 0; index < workspace.getChildCount(); index++) {
+                View child = workspace.getChildAt(index);
+                editorAccessibility.put(child, child.getImportantForAccessibility());
+                child.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            }
             home = new FrameLayout(this);
             home.setClickable(true);
+            home.setFocusableInTouchMode(true);
             home.setElevation(dp(20));
             workspace.addView(home, new FrameLayout.LayoutParams(-1, -1));
+            home.requestFocus();
         }
         renderHome();
     }
@@ -620,8 +671,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 () -> openDocument(IMPORT_PROJECT, "application/json", false)), dp(40), 6);
         addRow(content, actions, 10, -2);
         addRow(content, button("Сохранить пример JSON…", false, false, this::saveProjectExample), 6, dp(38));
+        String current = projectStore.current().id;
         for (ProjectStore.Project project : projectStore.projects()) {
-            boolean active = project.id.equals(openProjectId);
+            boolean active = project.id.equals(current);
             LinearLayout item = row();
             TextView open = button(active ? "✓  " + project.name : project.name, false, false, () -> {
                 if (projectStore.select(project.id)) enterEditor();
@@ -651,7 +703,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }), 6, dp(42));
         addRow(content, button("Сохранить .touchsensor.json…", false, false, () ->
                 chooseJsonDestination(SHARE_PROJECT, project.name, projectStore.exportProject(project.id))), 6, dp(42));
-        addRow(content, button("Удалить…", false, true, () -> new android.app.AlertDialog.Builder(this)
+        addRow(content, button("Удалить…", false, true, () -> showImmersive(alertBuilder()
                 .setTitle("Удалить «" + project.name + "»?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить", (dialog, which) -> {
@@ -659,7 +711,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     histories.remove(project.id);
                     dismissSettings();
                     renderHome();
-                }).show()), 6, dp(42));
+                }).create())), 6, dp(42));
         dismissSettings();
         settingsDialog = showDialog(content);
     }
@@ -725,7 +777,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, converted, 4, -2);
         for (EditText field : Arrays.asList(width, height, fps, duration)) watchText(field, text -> update.run());
         update.run();
-        addRow(content, button(create ? "Создать" : "Сохранить", true, false, () -> {
+        TextView saveButton = button(create ? "Создать" : "Сохранить", true, false, () -> {
             try {
                 ProjectSettings value = readProjectSettings(width, height, fps, unit[0], duration, draft[0]);
                 hideKeyboard(duration);
@@ -734,8 +786,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             } catch (IllegalArgumentException invalid) {
                 toast(invalid.getMessage() == null ? "Проверьте настройки проекта" : invalid.getMessage());
             }
-        }), 9, dp(42));
-        settingsDialog = showDialog(content);
+        });
+        settingsDialog = showDialog(content, saveButton);
     }
 
     private ProjectSettings readProjectSettings(EditText width, EditText height, EditText fps,
@@ -756,6 +808,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (home != null) {
             workspace.removeView(home);
             home = null;
+            editorAccessibility.forEach(View::setImportantForAccessibility);
+            editorAccessibility.clear();
         }
         openCurrentProject();
         showOutput(outputVisible, false);
@@ -777,7 +831,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         timeline.addView(timelinePlay, new LinearLayout.LayoutParams(dp(42), dp(32)));
         timelineSeek = new SeekBar(this);
         timelineSeek.setContentDescription("Позиция таймлайна в кадрах");
-        timeline.addView(timelineSeek, new LinearLayout.LayoutParams(dp(114), dp(35)));
+        timeline.addView(timelineSeek, new LinearLayout.LayoutParams(0, dp(35), 1));
         timelineSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {
                 scrubbing = true;
@@ -803,13 +857,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         timelinePosition = label("", 11, true);
         timelinePosition.setGravity(Gravity.CENTER);
         timelinePosition.setMinWidth(dp(61));
+        timelinePosition.setMaxWidth(dp(96));
+        timelinePosition.setSingleLine(true);
+        timelinePosition.setEllipsize(TextUtils.TruncateAt.END);
         timelinePosition.setFocusable(true);
         timelinePosition.setContentDescription("Перейти к кадру таймлайна");
         timelinePosition.setOnClickListener(view -> showTimelinePosition());
         timeline.addView(timelinePosition, new LinearLayout.LayoutParams(-2, dp(32)));
-        FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        size.bottomMargin = dp(12);
-        workspace.addView(timeline, size);
+        workspace.addView(timeline, bottomCenterArea());
     }
 
     private void showTimelinePosition() {
@@ -902,6 +957,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void showPluginForm(NodePlugin plugin) {
         dismissSettings();
         LinearLayout content = dialogContent(plugin.name());
+        boolean userPlugin = pluginStore.isUserPlugin(plugin.id());
+        EditText name = input("Название", plugin.name(), false);
+        if (userPlugin) addField(content, "Название", name);
         EditText shader = new EditText(this);
         shader.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -910,26 +968,40 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         shader.setText(plugin.fragment());
         shader.setGravity(Gravity.TOP);
         styleField(shader);
-        addRow(content, label("GLSL · uTime, uResolution, uTexture0…uTexture3", 11, false), 7, -2);
+        addRow(content, label(pluginShaderGuide(plugin), 11, false), 7, -2);
         addRow(content, shader, 4, dp(145));
-        addRow(content, button("Сохранить GLSL", true, false, () -> {
+        addRow(content, button(userPlugin ? "Сохранить изменения" : "Сохранить GLSL", true, false, () -> {
             try {
-                pluginStore.save(plugin.withFragment(shader.getText().toString()));
+                pluginStore.save(plugin.withName(name.getText().toString()).withFragment(shader.getText().toString()));
                 hideKeyboard(shader);
                 dismissSettings();
                 renderHome();
             } catch (IOException | IllegalArgumentException error) {
-                toast("Не удалось сохранить плагин");
+                toast(error.getMessage() == null ? "Не удалось сохранить плагин" : error.getMessage());
             }
         }), 8, dp(42));
         addRow(content, button("Сохранить JSON…", false, false, () -> {
             try {
-                chooseJsonDestination(SHARE_PLUGIN, plugin.name(),
-                        plugin.withFragment(shader.getText().toString()).toJsonString());
+                NodePlugin draft = plugin.withName(name.getText().toString()).withFragment(shader.getText().toString());
+                chooseJsonDestination(SHARE_PLUGIN, draft.name(), draft.toJsonString());
             } catch (IllegalArgumentException error) {
-                toast("Проверьте GLSL-код");
+                toast("Проверьте название и GLSL-код");
             }
         }), 5, dp(42));
+        if (userPlugin) {
+            addRow(content, button("Удалить плагин…", false, true, () -> showImmersive(alertBuilder()
+                    .setTitle("Удалить «" + plugin.name() + "»?")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Удалить", (dialog, which) -> {
+                        try {
+                            pluginStore.delete(plugin.id());
+                            dismissSettings();
+                            renderHome();
+                        } catch (IOException error) {
+                            toast("Не удалось удалить плагин");
+                        }
+                    }).create())), 5, dp(42));
+        }
         settingsDialog = showDialog(content);
     }
 
@@ -1136,6 +1208,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void showNodeMenu() {
         dismissSettings();
         LinearLayout content = dialogContent("Ноды", this::dismissSettings);
+        View header = content.getChildAt(0);
         GraphDocument.Category[] categories = {GraphDocument.Category.TOP, GraphDocument.Category.MATH,
                 GraphDocument.Category.AUDIO};
         int[] selection = {0};
@@ -1144,12 +1217,33 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, tabs, 5, dp(38));
         EditText search = input("Поиск нод", "", false);
         search.setHint("Название ноды");
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        int searchPadding = content.getPaddingTop();
+        int bottomPadding = content.getPaddingBottom();
         addRow(content, search, 5, dp(42));
-        ScrollView results = new ScrollView(this);
         LinearLayout list = column();
-        results.addView(list, new ScrollView.LayoutParams(-1, -2));
-        int viewportDp = getResources().getConfiguration().screenHeightDp;
-        addRow(content, results, 4, dp(Math.max(75, Math.min(245, (int) (viewportDp * .80f / uiScale) - 153))));
+        ScrollView results = dialogScroll(list);
+        LinearLayout.LayoutParams resultsSize = new LinearLayout.LayoutParams(-1, 0, 1f);
+        resultsSize.topMargin = dp(4);
+        content.addView(results, resultsSize);
+        FrameLayout searchPanel = new FrameLayout(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int height = MeasureSpec.getSize(heightSpec);
+                boolean compact = height < dp(137);
+                header.setVisibility(height >= dp(183) ? View.VISIBLE : View.GONE);
+                tabs.setVisibility(compact ? View.GONE : View.VISIBLE);
+                int paddingTop = compact ? 0 : searchPadding;
+                int paddingBottom = compact ? 0 : bottomPadding;
+                if (content.getPaddingTop() != paddingTop) {
+                    content.setPadding(content.getPaddingLeft(), paddingTop, content.getPaddingRight(), paddingBottom);
+                }
+                search.getLayoutParams().height = compact ? dp(34 / uiScale) : dp(42);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        searchPanel.addView(content, new FrameLayout.LayoutParams(-1, -1));
         Consumer<String> filter = query -> {
             list.removeAllViews();
             String normalized = nodeSearchKey(query).replace("blocktrack", "blobtrack");
@@ -1198,8 +1292,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addWeighted(tabs, choice, -1, index == 0 ? 0 : 5);
         }
         watchText(search, filter);
+        search.setOnEditorActionListener((field, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
+            if (list.getChildCount() == 1 && list.getChildAt(0).isClickable()) list.getChildAt(0).performClick();
+            else hideKeyboard(search);
+            return true;
+        });
         filter.accept("");
-        settingsDialog = showDialog(content);
+        settingsDialog = showPanelDialog(searchPanel, true);
     }
 
     private static String nodeSearchKey(String source) {
@@ -1237,12 +1337,33 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             document.setPreview(node.id);
         }
         onGraphChanged();
-        editor.fitGraph();
+        if (type == GraphDocument.Type.DEVICE_IN || type == GraphDocument.Type.AUDIO_IN) startLiveDevice(node);
+        revealNewNode(node);
         if (type.isMediaFile()) {
             pickMedia(node);
-        } else if (type == GraphDocument.Type.DEVICE_IN || type == GraphDocument.Type.AUDIO_IN) {
-            startLiveDevice(node);
         }
+    }
+
+    private void revealNewNode(GraphDocument.Node node) {
+        int end = editor.getRight();
+        int left = inspectors[0] == null ? 0 : Math.max(0, inspectors[0].getRight() - editor.getLeft());
+        int rightInspector = inspectors[1] == null ? 0 : Math.max(0, end - inspectors[1].getLeft());
+        int outputWidth = outputVisible ? ((FrameLayout.LayoutParams) outputPanel.getLayoutParams()).width + dp(12) : 0;
+        int right = Math.max(rightInspector, outputWidth);
+        int minimum = Math.min(dp(128), editor.getWidth() / 3);
+        if (editor.getWidth() - left - right < minimum && inspectors[1] != null) {
+            closeInspector(1);
+            right = outputWidth;
+        }
+        if (editor.getWidth() - left - right < minimum && inspectors[0] != null) {
+            closeInspector(0);
+            left = 0;
+        }
+        if (editor.getWidth() - left - right < minimum && outputVisible && !recorder.isRunning()) {
+            resizeOutput(Math.max(dp(200), editor.getWidth() / 2), outputPanel.getHeight());
+            right = ((FrameLayout.LayoutParams) outputPanel.getLayoutParams()).width + dp(12);
+        }
+        editor.revealNode(node, left, dp(55), right, dp(BOTTOM_RESERVE));
     }
 
     @Override
@@ -1294,7 +1415,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String[] opened = inspectorIds.clone();
         switchingProject = true;
         document = GraphDocument.fromJson(revision);
-        editor.setDocument(document);
+        editor.setDocument(document, false);
         editor.selectNode(selected);
         switchingProject = false;
         restoreInspectorIds(opened);
@@ -1365,6 +1486,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (inspectors[slot] != null) workspace.removeView(inspectors[slot]);
         inspectors[slot] = null;
         inspectorIds[slot] = null;
+        inspectorMediaNames[slot] = null;
+        inspectorScreenStatuses[slot] = null;
         editor.setInspectedNodes(inspectorIds[0], inspectorIds[1]);
     }
 
@@ -1393,8 +1516,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
             String error = document.renameError(node.id, value);
             name.setError(error);
-            if (error == null && !node.name().equals(value.trim())) {
-                document.renameNode(node.id, value);
+            if (error == null && !node.name().equals(value.trim()) && document.renameNode(node.id, value)) {
+                for (ScrollView inspector : inspectors) syncBindingFields(inspector);
                 scheduleLiveChange(node.id + ":name");
             }
         });
@@ -1415,7 +1538,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }), 7, dp(40));
         }
         if (node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT) {
-            addScreenActions(content, node);
+            addScreenActions(content, node, panel);
         }
         if (node.type == GraphDocument.Type.SELECT || node.type == GraphDocument.Type.FEEDBACK) {
             addSelectSource(content, node);
@@ -1508,13 +1631,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
 
         if (node.type.isMediaFile()) {
-            if (node.label != null) {
-                TextView file = label(node.label, 13, false);
-                file.setTextColor(mutedColor());
-                file.setSingleLine(true);
-                file.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-                addRow(content, file, 8, -2);
-            }
+            TextView file = label(node.label, 13, false);
+            file.setTextColor(mutedColor());
+            file.setSingleLine(true);
+            file.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            file.setVisibility(node.label == null ? View.GONE : View.VISIBLE);
+            inspectorMediaNames[panel] = file;
+            addRow(content, file, 8, -2);
             String browse = node.type == GraphDocument.Type.VIDEO ? "Выбрать MP4 или MOV"
                     : node.type == GraphDocument.Type.IMAGE ? "Выбрать PNG или JPG" : "Выбрать аудио или видео";
             TextView choose = button(browse, false, false, () -> pickMedia(node));
@@ -1734,20 +1857,33 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void addBindingEditor(LinearLayout expanded, GraphDocument.Node node, int index) {
         EditText expression = input("Формула", node.binding(index) == null ? "" : node.binding(index), false);
+        String[] lastAccepted = {expression.getText().toString().trim()};
+        expression.setTag((Runnable) () -> {
+            // Leave an incomplete draft in place while another inspector renames the source.
+            if (!expression.getText().toString().trim().equals(lastAccepted[0])) return;
+            String current = Objects.toString(node.binding(index), "");
+            if (current.equals(lastAccepted[0])) return;
+            lastAccepted[0] = current;
+            expression.setText(current);
+        });
         expression.setHint("AudioAnalyze1.rms");
         TextView sources = button("Выбрать канал…", false, false, () -> {
-            ContextThemeWrapper theme = new ContextThemeWrapper(this,
-                    light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material);
-            BindingChannelMenu.show(theme, document, node.id,
-                    (source, channel) -> expression.setText(channelReference(source.name(), channel)));
+            hideKeyboard(expression);
+            showImmersive(BindingChannelMenu.create(alertBuilder(), document, node.id,
+                    (source, channel) -> expression.setText(channelReference(source.name(), channel))));
         });
         addRow(expanded, sources, 6, dp(38));
         addField(expanded, "Формула", expression);
         watchText(expression, source -> {
             String value = source.trim();
             String old = node.binding(index);
-            if (Objects.equals(old, value.isEmpty() ? null : value)) return;
+            if (Objects.equals(old, value.isEmpty() ? null : value)) {
+                lastAccepted[0] = value;
+                expression.setError(null);
+                return;
+            }
             if (document.setBinding(node.id, index, value)) {
+                lastAccepted[0] = value;
                 expression.setError(null);
                 scheduleLiveChange(node.id + ":binding:" + index);
             } else {
@@ -1767,6 +1903,16 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         TextView guide = label("Значение формулы × усиление + смещение", 12, false);
         guide.setTextColor(mutedColor());
         addRow(expanded, guide, 6, -2);
+    }
+
+    private void syncBindingFields(View view) {
+        if (view == null) return;
+        if (view instanceof EditText && view.getTag() instanceof Runnable) {
+            ((Runnable) view.getTag()).run();
+        } else if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) syncBindingFields(group.getChildAt(index));
+        }
     }
 
     private void addBindingAdjustment(LinearLayout content, String title, float value,
@@ -1791,19 +1937,23 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void addChoiceProperty(LinearLayout content, String title, String[] choices, int selected,
                                    Consumer<Integer> update) {
         addRow(content, label(title, 12, false), 8, -2);
-        ContextThemeWrapper theme = new ContextThemeWrapper(this,
-                light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material);
-        Spinner selector = new Spinner(theme, Spinner.MODE_DROPDOWN);
-        selector.setContentDescription(title);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(theme, android.R.layout.simple_spinner_item, choices);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        selector.setAdapter(adapter);
-        selector.setSelection(Math.max(0, Math.min(choices.length - 1, selected)));
-        selector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                update.accept(position);
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        int[] choice = {Math.max(0, Math.min(choices.length - 1, selected))};
+        TextView selector = button(choices[choice[0]] + "  ▾", false, false, () -> { });
+        selector.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        selector.setMaxLines(2);
+        selector.setEllipsize(TextUtils.TruncateAt.END);
+        selector.setContentDescription(title + " · " + choices[choice[0]]);
+        selector.setOnClickListener(view -> {
+            hideKeyboard(view);
+            showImmersive(alertBuilder().setTitle(title)
+                    .setSingleChoiceItems(choices, choice[0], (dialog, position) -> {
+                        dialog.dismiss();
+                        if (choice[0] == position) return;
+                        choice[0] = position;
+                        selector.setText(choices[position] + "  ▾");
+                        selector.setContentDescription(title + " · " + choices[position]);
+                        update.accept(position);
+                    }).setNegativeButton("Отмена", null).create());
         });
         addRow(content, selector, 2, dp(42));
     }
@@ -1848,9 +1998,16 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             scheduleLiveChange(node.id + ":text");
         });
         addRow(content, value, 3, dp(shader ? 176 : 87));
-        if (shader) {
-            addRow(content, label("GLSL ES 1.00 · vUv, uTexture, uResolution, uTime, uValue", 11, false), 6, -2);
-        }
+        if (shader) addRow(content, label(node.plugin() == null
+                ? "GLSL ES 1.00 · vUv, uTexture, uResolution, uTime, uValue"
+                : pluginShaderGuide(node.plugin()), 11, false), 6, -2);
+    }
+
+    private static String pluginShaderGuide(NodePlugin plugin) {
+        StringBuilder guide = new StringBuilder("GLSL ES 1.00 · vUv, uResolution, uTime");
+        for (int port = 0; port < plugin.inputCount(); port++) guide.append(", uTexture").append(port);
+        for (int slot = 0; slot < plugin.parameters().size(); slot++) guide.append(", ").append(plugin.uniform(slot));
+        return guide.toString();
     }
 
     private void updateParameter(GraphDocument.Node node, int index, float value) {
@@ -1913,7 +2070,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         Intent picker = new Intent(tree ? Intent.ACTION_OPEN_DOCUMENT_TREE : Intent.ACTION_OPEN_DOCUMENT);
         if (!tree) {
             picker.addCategory(Intent.CATEGORY_OPENABLE);
-            if (request == IMPORT_PROJECT) {
+            if (request == IMPORT_PROJECT || request == IMPORT_PLUGIN) {
                 picker.setType("*/*");
             } else {
                 picker.setType(mime);
@@ -1927,20 +2084,65 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
-    private void addScreenActions(LinearLayout content, GraphDocument.Node node) {
+    private void addScreenActions(LinearLayout content, GraphDocument.Node node, int panel) {
         boolean input = node.type == GraphDocument.Type.SCREEN_IN;
-        addRow(content, button(input ? "Начать захват экрана" : "Показать поверх приложений",
-                true, false, () -> requestScreen(input ? null : node.id)), 7, dp(42));
+        String action;
+        String guidance;
+        TopProgram program = input ? null : TopProgram.compile(document, node.id);
+        if (input) {
+            action = "Начать захват экрана";
+            guidance = "Android попросит разрешение на захват всего экрана. Защищённые окна могут быть скрыты.";
+        } else if (program == null || !program.screenInput) {
+            action = "Показать поверх приложений";
+            guidance = "Слой пропускает касания и обновляется в реальном времени.";
+        } else if (ScreenSessionService.supportsLiveAppOverlay()) {
+            action = "Живой эффект поверх приложения";
+            guidance = "Выбери приложение в окне Android. Слой пропускает касания.";
+        } else if (Build.VERSION.SDK_INT >= 34) {
+            action = "Живой эффект в предпросмотре";
+            guidance = "Выбери источник в окне Android. Если приложение скрыто, его кадр может остановиться.";
+        } else {
+            action = "Показать обработанный снимок";
+            guidance = "После разрешения есть 3 секунды, чтобы открыть экран для снимка.";
+        }
+        addRow(content, button(action, true, false, () -> requestScreen(input ? null : node.id)), 7, -2);
         addRow(content, button("Остановить экранную сессию", false, false,
                 () -> ScreenSessionService.stop(this)), 6, dp(40));
-        String guidance = input
-                ? "Android попросит разрешение на захват всего экрана. Защищённые окна могут быть скрыты."
-                : "Слой пропускает касания. С подключённым Screen In он показывает обработанный снимок экрана.";
-        String session = ScreenSessionService.status();
-        if (session != null && !session.isEmpty() && ScreenSessionService.isRunning()) {
-            addRow(content, label(session, 12, false), 6, -2);
-        }
+        TextView status = label("", 12, false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        inspectorScreenStatuses[panel] = status;
+        addRow(content, status, 6, -2);
+        updateScreenStatuses();
         addRow(content, label(guidance, 12, false), 6, -2);
+    }
+
+    private void updateScreenStatuses() {
+        boolean running = ScreenSessionService.isRunning();
+        if (running && ScreenSessionService.isPreviewOnly()) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (!screenPreviewRevealed && home == null && document.find(screenOutputId) != null) {
+                screenPreviewRevealed = true;
+                if (inspectors[1] != null) closeInspector(1);
+                if (!screenOutputId.equals(document.previewId())) {
+                    document.setPreview(screenOutputId);
+                    onGraphChanged();
+                }
+                showOutput(true, !outputVisible);
+            }
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (!running) {
+                screenOutputId = null;
+                screenPreviewRevealed = false;
+            }
+        }
+        String status = ScreenSessionService.status();
+        boolean visible = running && !status.isEmpty();
+        for (TextView row : inspectorScreenStatuses) {
+            if (row == null) continue;
+            row.setText(visible ? status : "");
+            row.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void requestScreen(String outputId) {
@@ -1973,7 +2175,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void checkOverlayPermission() {
-        if (pendingScreenOutput != null && !Settings.canDrawOverlays(this)) {
+        boolean inApp = pendingScreenOutput != null && Build.VERSION.SDK_INT >= 34
+                && !ScreenSessionService.supportsLiveAppOverlay()
+                && ScreenSessionService.needsCapture(document, pendingScreenOutput);
+        if (pendingScreenOutput != null && !inApp && !Settings.canDrawOverlays(this)) {
             screenSystemRequest = true;
             startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())), OVERLAY_PERMISSION);
@@ -1984,10 +2189,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void advanceScreenRequest() {
         if (pendingScreenOutput == null || ScreenSessionService.needsCapture(document, pendingScreenOutput)) {
-            if (pendingScreenOutput == null) {
+            if (pendingScreenOutput == null || Build.VERSION.SDK_INT >= 34) {
                 openScreenConsent();
             } else {
-                new android.app.AlertDialog.Builder(this)
+                showImmersive(alertBuilder()
                         .setTitle("Снимок всего экрана")
                         .setMessage("После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. TouchSensor покажет обработанный кадр поверх приложений.")
                         .setNegativeButton("Отмена", (dialog, which) -> clearScreenRequest())
@@ -1998,7 +2203,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                             } catch (RuntimeException error) {
                                 screenRequestError(error);
                             }
-                        }).show();
+                        }).create());
             }
         } else {
             ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, 0, null);
@@ -2029,9 +2234,21 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 clearScreenRequest();
                 toast("Захват экрана запущен");
             } else {
-                ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, result, data);
+                String output = pendingScreenOutput;
+                boolean live = Build.VERSION.SDK_INT >= 34;
+                boolean appOverlay = ScreenSessionService.supportsLiveAppOverlay();
+                if (live && !appOverlay) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                ScreenSessionService.startOutput(this, document, output, projectSettings, result, data, live);
+                screenOutputId = live ? output : null;
                 clearScreenRequest();
-                toast("Через 3 секунды будет сделан снимок. Открой нужный экран.");
+                if (!live) {
+                    toast("Через 3 секунды будет сделан снимок. Открой нужный экран.");
+                } else if (appOverlay) {
+                    toast("Запускаю живой эффект поверх выбранного приложения");
+                } else {
+                    updateScreenStatuses();
+                    toast("Живой эффект появится в панели вывода TouchSensor");
+                }
             }
         } catch (RuntimeException error) {
             screenRequestError(error);
@@ -2046,11 +2263,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openScreenConsent() {
         screenSystemRequest = true;
-        startActivityForResult(ScreenSessionService.captureIntent(this), SCREEN_CONSENT);
+        boolean selectedApp = pendingScreenOutput != null && Build.VERSION.SDK_INT >= 34;
+        startActivityForResult(ScreenSessionService.captureIntent(this, selectedApp), SCREEN_CONSENT);
     }
 
     private void screenRequestError(RuntimeException error) {
         clearScreenRequest();
+        updateScreenStatuses();
         toast(error.getMessage() == null ? "Не удалось запустить экранную сессию" : error.getMessage());
     }
 
@@ -2100,9 +2319,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         }
         if (names.isEmpty()) return;
-        new android.app.AlertDialog.Builder(this).setTitle("Выбрать медиафайлы заново")
+        showImmersive(alertBuilder().setTitle("Выбрать медиафайлы заново")
                 .setItems(names.toArray(new String[0]), (dialog, index) -> pickMedia(nodes.get(index)))
-                .setNegativeButton("Позже", null).show();
+                .setNegativeButton("Позже", null).create());
     }
 
     private void chooseJsonDestination(int request, String name, String json) {
@@ -2188,8 +2407,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         } catch (Exception error) {
             String message = error.getMessage() == null ? "Не удалось обработать JSON" : error.getMessage();
             if (code == IMPORT_PROJECT) {
-                new android.app.AlertDialog.Builder(this).setTitle("Не удалось открыть проект")
-                        .setMessage(message).setPositiveButton("Закрыть", null).show();
+                showImmersive(alertBuilder().setTitle("Не удалось открыть проект")
+                        .setMessage(message).setPositiveButton("Закрыть", null).create());
             } else {
                 toast(message);
             }
@@ -2254,6 +2473,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
         node.uri = uri.toString();
         node.label = file;
+        for (int panel = 0; panel < inspectors.length; panel++) {
+            TextView name = inspectorMediaNames[panel];
+            if (name != null && node.id.equals(inspectorIds[panel])) {
+                name.setText(file);
+                name.setVisibility(View.VISIBLE);
+            }
+        }
         editor.selectNode(node.id);
         if (document.previewId() == null) {
             document.setPreview(node.id);
@@ -2307,6 +2533,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             requestPermissions(new String[]{permission}, camera ? CAMERA_REQUEST : MICROPHONE_REQUEST);
         } else {
             reconcileLiveDevices();
+            if (camera && node.value(4) >= .5f) liveInputs.retryCamera();
         }
         if (camera) {
             document.setPreview(node.id);
@@ -2404,7 +2631,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             toast("Сначала укажите ноду с результатом");
             return;
         }
+        if (!canExport(plan)) return;
         showExportOptions(false);
+    }
+
+    private boolean canExport(GraphDocument.RenderPlan plan) {
+        if (plan.program == null || !plan.program.liveInput) return true;
+        String source = plan.program.screenInput ? "захват экрана" : "камера или микрофон";
+        toast("В графе используется " + source + ". Открой запись предпросмотра");
+        return false;
     }
 
     private void showExportOptions(boolean recording) {
@@ -2458,8 +2693,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, label("Кодек", 12, false), 9, -2);
         addRow(content, codecs, 4, -2);
 
-        CheckBox audio = setting(content, "Сохранить отдельную аудиодорожку", last.includeAudio, null);
-        addRow(content, button(recording ? "Сохранить" : "Выбрать файл", true, false, () -> {
+        CheckBox audio = setting(content, "Включить звук в MP4", last.includeAudio, null);
+        TextView saveButton = button(recording ? "Сохранить" : "Выбрать файл", true, false, () -> {
             ExportSettings settings;
             try {
                 int rate = optionalInteger(fps);
@@ -2478,8 +2713,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             dismissSettings();
             if (recording) updateRecordingPanel();
             else chooseExportDestination();
-        }), 8, dp(44));
-        settingsDialog = showDialog(content);
+        });
+        settingsDialog = showDialog(content, saveButton);
     }
 
     private void addExportPreset(LinearLayout row, String title, EditText width, EditText height,
@@ -2545,6 +2780,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void chooseExportDestination() {
+        if (!canExport(document.resolvePreview())) return;
         pendingExportId = document.previewId();
         String nodeName = document.previewName();
         String filename = nodeName == null ? getString(R.string.app_name)
@@ -2572,26 +2808,28 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
             recordingClock = label("Запись", 12, true);
             recordingClock.setGravity(Gravity.CENTER);
-            recordingClock.setMinWidth(dp(73));
             recordingClock.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
-            recordingPanel.addView(recordingClock, new LinearLayout.LayoutParams(-2, dp(36)));
+            recordingPanel.addView(recordingClock, new LinearLayout.LayoutParams(0, dp(36), .8f));
             recordingAction = button("Начать", true, false, () -> {
                 if (recorder.isRunning()) stopRecording();
                 else chooseRecordingDestination();
             });
-            recordingOptions = button("Настройки", false, false, () -> showExportOptions(true));
+            recordingOptions = button("⚙", false, false, () -> showExportOptions(true));
+            recordingOptions.setContentDescription("Настройки записи MP4");
             recordingClose = button("×", false, false, this::closeRecordingPanel);
             recordingClose.setContentDescription("Закрыть панель записи");
             for (TextView control : Arrays.asList(recordingAction, recordingOptions, recordingClose)) {
-                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, dp(36));
+                boolean action = control == recordingAction;
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(action ? 0 : dp(38), dp(36),
+                        action ? 1.2f : 0);
+                control.setPadding(dp(3), 0, dp(3), 0);
+                control.setSingleLine(true);
+                control.setEllipsize(TextUtils.TruncateAt.END);
                 size.leftMargin = dp(4);
                 recordingPanel.addView(control, size);
             }
-
-            FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-2, -2,
-                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            area.bottomMargin = dp(12);
-            workspace.addView(recordingPanel, area);
+            workspace.addView(recordingPanel, bottomCenterArea());
+            timeline.setVisibility(View.GONE);
         }
         updateRecordingPanel();
     }
@@ -2600,6 +2838,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (recordingPanel == null || recorder.isRunning() || awaitingRecordingFile || finishingRecording) return;
         handler.removeCallbacks(recordingTick);
         workspace.removeView(recordingPanel);
+        timeline.setVisibility(View.VISIBLE);
         recordingPanel = null;
         recordingClock = null;
         recordingAction = null;
@@ -2758,51 +2997,110 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private Dialog showDialog(LinearLayout content) {
-        return showDialog(content, false);
+        return showDialog(content, null);
     }
 
-    private Dialog showDialog(LinearLayout content, boolean inspector) {
-        Dialog dialog = new Dialog(this);
+    private Dialog showDialog(LinearLayout content, View footer) {
+        ScrollView body = dialogScroll(content);
+        if (footer == null) return showPanelDialog(body, false);
+        LinearLayout panel = column();
+        panel.addView(body, new LinearLayout.LayoutParams(-1, -2, 1f));
+        LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-1, dp(44));
+        action.setMargins(dp(12), dp(2), dp(12), dp(11));
+        panel.addView(footer, action);
+        return showPanelDialog(panel, false);
+    }
+
+    private ScrollView dialogScroll(View content) {
+        ScrollView scroll = new ScrollView(new ContextThemeWrapper(this,
+                light ? android.R.style.Theme_Material_Light : android.R.style.Theme_Material));
+        scroll.setScrollbarFadingEnabled(false);
+        scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        return scroll;
+    }
+
+    private AlertDialog.Builder alertBuilder() {
+        return new AlertDialog.Builder(this, light ? android.R.style.Theme_Material_Light_Dialog_Alert
+                : android.R.style.Theme_Material_Dialog_Alert);
+    }
+
+    private Dialog showPanelDialog(View panel, boolean fillHeight) {
+        Dialog dialog = new Dialog(this, light ? android.R.style.Theme_Material_Light_Dialog
+                : android.R.style.Theme_Material_Dialog);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        ScrollView box = new ScrollView(this) {
-            @Override
-            protected void onMeasure(int widthSpec, int heightSpec) {
-                int limit = (int) (getResources().getDisplayMetrics().heightPixels * 0.86f);
-                if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
-                    limit = Math.min(limit, MeasureSpec.getSize(heightSpec));
-                }
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
-            }
-        };
-        box.setFillViewport(false);
-        box.setBackground(card());
-        box.setClipToOutline(true);
-        box.addView(content, new ScrollView.LayoutParams(-1, -2));
-        dialog.setContentView(box);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
+        FrameLayout area = new FrameLayout(this);
+        area.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        area.setOnClickListener(view -> dialog.cancel());
+        panel.setClickable(true);
+        panel.setBackground(card());
+        panel.setClipToOutline(true);
+        int displayWidth = workspace.getWidth() > 0 ? workspace.getWidth()
+                : getResources().getDisplayMetrics().widthPixels;
+        int edge = Math.min(dp(63), displayWidth / 7);
+        int safeWidth = displayWidth - workspace.getPaddingLeft() - workspace.getPaddingRight();
+        int panelWidth = Math.max(1, Math.min(dp(318), safeWidth - edge - dp(10)));
+        FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(panelWidth, fillHeight ? -1 : -2,
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        size.setMargins(dp(10), dp(8), edge, dp(8));
+        area.addView(panel, size);
+        dialog.setContentView(area);
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                     | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-            window.setGravity((inspector ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.x = dp(inspector ? 12 : 63);
-            window.setAttributes(params);
-            int width = getResources().getConfiguration().screenWidthDp;
-            int panelWidth = inspector ? Math.min(318, Math.max(213, width / 2 - 18)) : 318;
-            window.setLayout(dp(panelWidth), ViewGroup.LayoutParams.WRAP_CONTENT);
-            window.setDimAmount(inspector ? .06f : .16f);
-            if (Build.VERSION.SDK_INT >= 30 && window.getInsetsController() != null) {
-                window.getInsetsController().hide(WindowInsets.Type.systemBars());
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setDimAmount(.16f);
+            if (Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false);
+                area.setOnApplyWindowInsetsListener((view, insets) -> {
+                    android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.displayCutout()
+                            | WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                    area.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                    return insets;
+                });
             } else {
-                window.getDecorView().setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                resizeLegacyDialogAroundIme(area);
             }
         }
+        showImmersive(dialog);
+        area.requestApplyInsets();
         return dialog;
+    }
+
+    private void resizeLegacyDialogAroundIme(View area) {
+        Rect visible = new Rect();
+        int[] origin = new int[2];
+        area.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            area.getWindowVisibleDisplayFrame(visible);
+            if (visible.isEmpty()) return;
+            area.getLocationOnScreen(origin);
+            int left = Math.max(0, visible.left - origin[0]);
+            int top = Math.max(0, visible.top - origin[1]);
+            int right = Math.max(0, origin[0] + area.getWidth() - visible.right);
+            int bottom = Math.max(0, origin[1] + area.getHeight() - visible.bottom);
+            if (left != area.getPaddingLeft() || top != area.getPaddingTop()
+                    || right != area.getPaddingRight() || bottom != area.getPaddingBottom()) {
+                area.setPadding(left, top, right, bottom);
+            }
+        });
+    }
+
+    private void showImmersive(Dialog dialog) {
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            hideSystemBars(window);
+            window.getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+                if (focused) hideSystemBars(window);
+            });
+        }
+        dialog.setOnDismissListener(ignored -> hideSystemBars());
+        dialog.show();
+        if (window == null) return;
+        hideSystemBars(window);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
     }
 
     private LinearLayout dialogContent(String title) {
@@ -2960,6 +3258,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     @Override
     protected void onStart() {
         super.onStart();
+        ScreenSessionService.addStatusListener(screenStatusListener);
+        updateScreenStatuses();
         liveInputs.onHostStart();
         reconcileLiveDevices();
         nodePreviews.onHostStart();
@@ -2970,6 +3270,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     @Override
     protected void onStop() {
+        ScreenSessionService.removeStatusListener(screenStatusListener);
         flushLiveChanges();
         liveInputs.onHostStop();
         nodePreviews.onHostStop();
@@ -2994,6 +3295,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         state.putBoolean("home_open", home != null);
         state.putInt("home_tab", homeTab);
         state.putString("pending_json", pendingJsonFile);
+        state.putString("screen_output", screenOutputId);
+        state.putBoolean("screen_preview_revealed", screenPreviewRevealed);
         if (screenSystemRequest) {
             state.putString("pending_screen_project", pendingScreenProject);
             state.putString("pending_screen_output", pendingScreenOutput);
@@ -3066,7 +3369,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             super.onDraw(canvas);
             canvas.save();
             canvas.translate(getWidth() * .5f, getHeight() * .5f);
-            float density = getResources().getDisplayMetrics().density;
+            float density = getResources().getDisplayMetrics().density * uiScale;
             canvas.scale(density, density);
             paint.setColor(textColor());
             if (kind == MENU) {

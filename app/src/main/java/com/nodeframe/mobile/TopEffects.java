@@ -343,7 +343,6 @@ public final class TopEffects {
         float outputBlack = clamp(parameter(step, 6, 0f));
         float outputWhite = clamp(parameter(step, 7, 1f));
         boolean invert = choice(step, 8, 1, 0) == 1;
-        float low = Math.min(outputBlack, outputWhite), high = Math.max(outputBlack, outputWhite);
         int[] curve = new int[256];
         for (int i = 0; i < curve.length; i++) {
             float input = (invert ? 255 - i : i) / 255f;
@@ -351,7 +350,7 @@ public final class TopEffects {
             float leveled = (float) Math.pow(clamp(adjusted), 1f / gamma);
             float mapped = inputBlack == inputWhite ? (leveled >= inputWhite ? 1f : 0f)
                     : (leveled - inputBlack) / (inputWhite - inputBlack);
-            curve[i] = channel(Math.max(low, Math.min(high, mapped)));
+            curve[i] = channel(outputBlack + clamp(mapped) * (outputWhite - outputBlack));
         }
         for (int i = 0; i < pixels.length; i++) {
             int color = pixels[i];

@@ -47,10 +47,10 @@ final class BindingChannelMenu {
     private BindingChannelMenu() {
     }
 
-    static void show(Context context, GraphDocument document, String targetNodeId,
-                     BiConsumer<GraphDocument.Node, String> listener) {
+    static AlertDialog create(AlertDialog.Builder builder, GraphDocument document, String targetNodeId,
+                              BiConsumer<GraphDocument.Node, String> listener) {
         List<Row> rows = collectRows(document, targetNodeId);
-        AlertDialog.Builder builder = new AlertDialog.Builder(context).setTitle("Выбрать канал");
+        builder.setTitle("Выбрать канал");
         if (rows.isEmpty()) {
             builder.setMessage("Добавьте ноду из MATH или AUDIO с числовым выходом для этой привязки.")
                     .setPositiveButton(android.R.string.ok, null);
@@ -67,7 +67,7 @@ final class BindingChannelMenu {
         if (window != null) {
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         }
-        dialog.show();
+        return dialog;
     }
 
     private static List<Row> collectRows(GraphDocument document, String targetNodeId) {
