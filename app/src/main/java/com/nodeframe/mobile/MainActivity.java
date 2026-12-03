@@ -1486,6 +1486,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void refreshGraph() {
+        GraphDocument.Node screenOutput = document.find(ScreenSessionService.overlayOutputId());
+        if (screenOutput != null && screenOutput.type == GraphDocument.Type.SCREEN_OUT) {
+            ScreenSessionService.updateOverlayOpacity(screenOutput.id, screenOutput.value(0));
+        }
         editor.refresh();
         if (showThumbnails) nodePreviews.setDocument(document);
         preview.setRenderPlan(document.resolvePreview());
@@ -1578,6 +1582,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 showOutput(true, !outputVisible);
             }), 7, dp(40));
         }
+        if (node.type == GraphDocument.Type.SCREEN_OUT) {
+            float percent = Math.max(0f, Math.min(1f, node.value(0))) * 100f;
+            addNumericProperty(content, "Непрозрачность слоя, %", Math.round(percent), 0, 100, 1,
+                    value -> updateParameter(node, 0, Math.max(0f, Math.min(100f, value)) / 100f), null, 0);
+        }
         if (node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT) {
             addScreenActions(content, node, panel);
         }
@@ -1659,7 +1668,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 addNumericProperty(content, colors[index], background[index], 0, 1, .01f,
                         value -> updateParameter(node, slot, value), node, slot);
             }
-        } else if (!node.parameters().isEmpty()) {
+        } else if (node.type != GraphDocument.Type.SCREEN_OUT && !node.parameters().isEmpty()) {
             List<GraphDocument.Parameter> parameters = node.parameters();
             for (int index = 0; index < parameters.size(); index++) {
                 int slot = node.type == GraphDocument.Type.BLOB_TRACK && index < BLOB_SETTINGS_ORDER.length
@@ -2075,7 +2084,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 default: throw new IllegalArgumentException("Unknown transform parameter");
             }
         } else {
+            if (node.type == GraphDocument.Type.SCREEN_OUT && node.value(index) == value) return;
             node.setValue(index, value);
+            if (node.type == GraphDocument.Type.SCREEN_OUT) ScreenSessionService.updateOverlayOpacity(node.id, value);
         }
         scheduleLiveChange(node.id + ":parameter:" + index);
     }

@@ -190,11 +190,31 @@ public final class ScreenSessionService extends Service {
         if (program.deviceInput) {
             throw new IllegalArgumentException("Вывод поверх приложений не поддерживает графы с камерой или микрофоном");
         }
-        if (program.root.step.value(0) <= 0) {
-            throw new IllegalArgumentException("У Screen Out нулевая непрозрачность слоя");
-        }
         Intent consent = program.screenInput ? checkedConsent(resultCode, resultData) : null;
         enqueue(context, program, settings == null ? ProjectSettings.DEFAULT : settings, consent, mode);
+    }
+
+    /** Applies an inspector change on the main thread without rebuilding the captured graph. */
+    public static synchronized void updateOverlayOpacity(String nodeId, float opacity) {
+        if (nodeId == null || !Float.isFinite(opacity)) return;
+        ScreenSessionService service = currentService.get();
+        Request request = overlayRequest(service);
+        if (request == null || !nodeId.equals(request.program.root.id)) return;
+        request.opacity = Math.min(1f, Math.max(0f, opacity));
+        if (service != null && service.overlay != null && service.overlay.request == request) {
+            service.overlay.updateOpacity();
+        }
+    }
+
+    static synchronized String overlayOutputId() {
+        Request request = overlayRequest(currentService.get());
+        return request == null ? null : request.program.root.id;
+    }
+
+    private static Request overlayRequest(ScreenSessionService service) {
+        Request request = pending;
+        if (request == null && service != null) request = service.active;
+        return request == null || request.cancelled || request.program == null ? null : request;
     }
 
     private static Mode outputMode(boolean hasScreenInput, boolean selectedApp) {
@@ -525,7 +545,7 @@ public final class ScreenSessionService extends Service {
     }
 
     @android.annotation.TargetApi(26)
-    private void attachOverlayView(View view, int width, int height, float opacity) {
+    private WindowManager.LayoutParams attachOverlayView(View view, int width, int height, float opacity) {
         requireOverlayPermission(this);
         if (windows == null || !displayIsInteractive()) {
             throw new IllegalStateException("Разблокируй экран перед началом вывода");
@@ -536,13 +556,18 @@ public final class ScreenSessionService extends Service {
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.CENTER;
         params.setTitle("TouchSensor Screen Out");
+        params.alpha = touchThroughOpacity(opacity);
+        windows.addView(view, params);
+        return params;
+    }
+
+    private float touchThroughOpacity(float opacity) {
         float limit = 1f;
         if (Build.VERSION.SDK_INT >= 31) {
             InputManager input = getSystemService(InputManager.class);
-            limit = Math.max(0, (input == null ? .8f : input.getMaximumObscuringOpacityForTouch()) - .01f);
+            limit = Math.max(0f, (input == null ? .8f : input.getMaximumObscuringOpacityForTouch()) - .01f);
         }
-        params.alpha = Math.min(limit, Math.max(0, opacity));
-        windows.addView(view, params);
+        return Float.isFinite(opacity) ? Math.min(limit, Math.max(0f, opacity)) : 0f;
     }
 
     private boolean displayIsInteractive() {
@@ -687,6 +712,7 @@ public final class ScreenSessionService extends Service {
         final Mode mode;
         volatile boolean cancelled;
         Intent consent;
+        float opacity;
 
         Request(long id, TopProgram program, ProjectSettings settings, Intent consent, Mode mode) {
             this.id = id;
@@ -694,6 +720,7 @@ public final class ScreenSessionService extends Service {
             this.settings = settings;
             this.consent = consent;
             this.mode = mode;
+            opacity = program == null ? 0f : program.root.step.value(0);
         }
 
         boolean snapshot() {
@@ -929,9 +956,10 @@ public final class ScreenSessionService extends Service {
         volatile long visibilityEpoch;
         TopProgram.Session session;
         ImageView view;
+        WindowManager.LayoutParams layout;
         long interval;
         long loopMs;
-        boolean attached;
+        boolean framePresented;
 
         Overlay(Request request) {
             this.request = request;
@@ -946,8 +974,32 @@ public final class ScreenSessionService extends Service {
             view.setScaleType(ImageView.ScaleType.CENTER_CROP);
             view.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                     setGeometry(right - left, bottom - top));
-            attachOverlayView(view, -1, -1, request.program.root.step.value(0));
-            attached = true;
+            layout = attachOverlayView(view, -1, -1, request.opacity);
+        }
+
+        void updateOpacity() {
+            if (closed || layout == null) return;
+            try {
+                float opacity = touchThroughOpacity(request.opacity);
+                if (layout.alpha == opacity) return;
+                layout.alpha = opacity;
+                windows.updateViewLayout(view, layout);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Overlay opacity update failed", error);
+                finish("Android не разрешил обновить слой Screen Out", true);
+                return;
+            }
+            if (framePresented) publishFrameStatus();
+        }
+
+        private void publishFrameStatus() {
+            if (layout.alpha == 0f) {
+                publishStatus("Слой Screen Out полностью прозрачный");
+            } else if (request.snapshot()) {
+                publishStatus("Обработанный снимок отрисован");
+            } else {
+                publishStatus("Живой слой Screen Out отрисован");
+            }
         }
 
         private void setGeometry(int width, int height) {
@@ -964,6 +1016,7 @@ public final class ScreenSessionService extends Service {
             visibilityEpoch++;
             this.visible = visible;
             if (!visible) {
+                framePresented = false;
                 view.setImageDrawable(null);
                 view.setVisibility(View.INVISIBLE);
                 worker.removeCallbacks(render);
@@ -991,8 +1044,8 @@ public final class ScreenSessionService extends Service {
                 main.post(() -> {
                     if (closed || overlay != this || !visible || visibilityEpoch != epoch || geometry != target) return;
                     view.setImageBitmap(frame);
-                    publishStatus(request.snapshot() ? "Обработанный снимок отрисован"
-                            : "Живой слой Screen Out отрисован");
+                    framePresented = true;
+                    publishFrameStatus();
                     if (animated) {
                         worker.postDelayed(render, Math.max(0, interval - (SystemClock.elapsedRealtime() - started)));
                     }
@@ -1009,9 +1062,9 @@ public final class ScreenSessionService extends Service {
             closed = true;
             if (view != null) {
                 view.setImageDrawable(null);
-                if (attached) {
+                if (layout != null) {
                     removeOverlayView(view);
-                    attached = false;
+                    layout = null;
                 }
                 view = null;
             }

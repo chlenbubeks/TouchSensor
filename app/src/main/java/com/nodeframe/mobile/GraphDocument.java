@@ -360,7 +360,7 @@ public final class GraphDocument {
         AUDIO_LFO("AudioLFO", "LFO", 2, lfoParameters()),
         PLUGIN("Plugin", "Плагин", 0),
         SCREEN_IN("ScreenIn", "Screen In", 0),
-        SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", .75f, .05f, 1f, .01f));
+        SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", .75f, 0f, 1f, .01f));
 
         private final String namePrefix;
         private final String title;
