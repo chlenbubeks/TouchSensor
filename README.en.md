@@ -1,0 +1,88 @@
+# TouchSensor
+
+[Русский](README.md) · **English**
+
+TouchSensor is a node-based Android editor for video, images, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
+
+**[Download APKs and source archives](RELEASES.md)** · **[GitHub Releases](../../releases)** · **[Node and project guide (Russian)](SKILL.md)**
+
+## Features
+
+TouchSensor includes 61 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+
+| Category | Includes |
+| --- | --- |
+| TOP · 49 types | Video, image, camera, and screen sources. Shapes, generators, transforms, compositing, color effects, masks, frame history, GLSL plugins, and output. |
+| MATH · 5 types | Constants, pass-through channels, math operations, range remapping, and LFOs. |
+| AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
+
+MATH and AUDIO nodes can drive image parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
+
+## Quick start
+
+1. Download an APK from [Releases](../../releases) and install it on a phone running Android 7.0 or later. Each release lists download links in its description.
+2. Open **Projects** (Проекты), create a project, and set the resolution, frame rate, and duration.
+3. Tap **+**, add `Movie File In`, `Transform`, and `Output`, and choose a video in the first node. Connect them in that order.
+4. Open the `Output` inspector and tap **На вывод** to show the result. Change the scale or rotation in `Transform`. Preview settings let you set separate render resolutions and frame-rate limits for node cards and the output window.
+
+To hear a soundtrack, choose the media file in `Audio File In` and connect it to `Audio Out`. To drive a parameter with sound, connect the same source to `Audio Analyze` and select a channel such as `rms`, `peak`, or a frequency band via the parameter’s **ƒ** button. `Movie File In` provides the picture. `Audio File In` can read a separate audio file or a track from a supported video file.
+
+## Projects and GLSL plugins
+
+Save projects as `.touchsensor.json` from the project menu. You can edit the UTF-8 file or generate it in a script and import it through **Projects → Open JSON project** (Проекты → Открыть проект JSON…). It stores resolution, frame rate, duration, node positions, wires, values, and expressions.
+
+- The outer format is `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-каталог-нод-и-параметров).
+- Wires in `graph.connections` use `from`, `to`, and the zero-based `input` port. Expressions refer to node names. Wires refer to node IDs.
+- Media is referenced by Android file links. You may need to select the media again on another device.
+
+### Examples
+
+- [Gradient and circle](examples/gradient-composite.touchsensor.json) demonstrates image compositing.
+- [LFO-driven transform](examples/audio-reactive-touchsensor.touchsensor.json) demonstrates parameter bindings and runs without external media.
+- [Luma Tint](examples/luma-tint.plugin.json) is a GLSL plugin that tints by luminance while preserving alpha. Import the JSON from the **Plugins** (Плагины) tab.
+
+The **Plugins** tab includes templates for a generator, a one-input effect, and a two-input mixer. The JSON manifest defines ports and parameters, and the shader receives parameter values as uniforms. [SKILL.md](SKILL.md) covers the project and plugin formats, node parameters, and how to add a Java node.
+
+## Export, recording, and screen output
+
+- **MP4 export** renders the project timeline at the chosen resolution, frame rate, and duration. You can select H.264 or H.265, set a bitrate, and include audio. Codec support depends on the device.
+- **Optimized export** reuses static parts of the graph and reduces repeated reads when the source format supports it. Both optimization and pausing node-card previews are enabled by default. The export panel shows the current frame and the latest rendered preview. The background notification shows progress and offers cancellation when notifications are allowed.
+- **Live output recording** saves the preview between **Start** and **Stop**. It supports graphs that use a camera, microphone, or `Screen In`. Recording has independent resolution and frame-rate settings. Its MP4 audio track comes from the active file-based audio route.
+
+`Screen In` captures the display after you approve Android’s capture prompt. `Screen Out` draws a touch-through overlay on Android 8.0 or later after you grant permission to display over other apps. The inspector’s opacity slider updates the active overlay.
+
+For `Screen In → effect → Screen Out`, a live overlay uses **single-app capture** on compatible Android versions. Start it in the `Screen Out` inspector. On Android 14 QPR2 through Android 16, open the selected app, return briefly to TouchSensor, then reopen the selected app so TouchSensor can verify the capture scope. To process a frame of the **whole display**, choose **Показать обработанный снимок**. You have three seconds after approval to open the desired screen. Some protected windows block capture or overlays. Stop the session from the inspector, menu, or notification. [Android screen capture documentation](https://developer.android.com/media/grow/media-projection)
+
+## Build from source
+
+The project uses Java 17, Android Gradle Plugin 8.8.2, Gradle Wrapper 8.11.1, and AndroidX Media3. Open the repository root in Android Studio, select JDK 17 for Gradle, and install Android SDK Platform 35 and Build-Tools 35.0.0. For a command-line build, point `ANDROID_HOME` to the SDK. Gradle downloads dependencies on its first run.
+
+Linux and macOS
+
+```sh
+./gradlew assembleDebug lintDebug
+```
+
+Windows PowerShell
+
+```powershell
+.\gradlew.bat assembleDebug lintDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A physical phone is needed to verify device-specific camera, capture, and overlay behavior.
+
+## Source layout
+
+The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/src/main/java/com/nodeframe/mobile/).
+
+| Subsystem | Main classes |
+| --- | --- |
+| Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
+| Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
+| Preview and MP4 | `VideoPreview`, `NodePreviews`, `VideoExporter`, `AdvancedExport`, `ExportService`, `LiveRecording` |
+| Plugins | `NodePlugin`, `PluginStore`, `TopShader` |
+| Capture and overlay | `LiveInputs`, `ScreenFrames`, `ScreenSessionService` |
+
+## License
+
+The TouchSensor source code is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
