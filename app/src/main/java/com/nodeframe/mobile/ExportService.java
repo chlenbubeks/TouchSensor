@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -28,12 +29,25 @@ public final class ExportService extends Service {
         public final int progress;
         public final State state;
         public final String message;
+        public final long frame;
+        public final long totalFrames;
+        public final long previewFrame;
+        public final Bitmap preview;
+        public final ExportProgress.Phase phase;
+        public final boolean suspendNodePreviews;
 
-        Snapshot(long jobId, int progress, State state, String message) {
+        Snapshot(long jobId, int progress, State state, String message, ExportProgress.Snapshot frames,
+                 boolean suspendNodePreviews) {
             this.jobId = jobId;
             this.progress = progress;
             this.state = state;
             this.message = message;
+            frame = frames.frame;
+            totalFrames = frames.totalFrames;
+            previewFrame = frames.previewFrame;
+            preview = frames.preview;
+            phase = frames.phase;
+            this.suspendNodePreviews = suspendNodePreviews;
         }
     }
 
@@ -44,7 +58,8 @@ public final class ExportService extends Service {
     private static final String JOB_ID = "export_job";
     private static final int NOTIFICATION_ID = 1707;
     private static final long WORK_TIMEOUT_MS = 6 * 60 * 60 * 1_000L;
-    private static volatile Snapshot status = new Snapshot(0, -1, State.IDLE, null);
+    private static volatile Snapshot status = new Snapshot(0, -1, State.IDLE, null,
+            new ExportProgress().snapshot(), false);
     private static long sequence;
     private static Request pending;
 
@@ -78,7 +93,7 @@ public final class ExportService extends Service {
         long id = ++sequence;
         Request task = new Request(id, plan, program, document.resolveAudioRoute(), destination, options, project);
         pending = task;
-        status = new Snapshot(id, -1, State.RUNNING, null);
+        status = task.snapshot(-1, State.RUNNING, null);
         Intent intent = new Intent(context, ExportService.class).setAction(ACTION_START)
                 .putExtra(JOB_ID, id).setData(destination).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         try {
@@ -91,7 +106,7 @@ public final class ExportService extends Service {
             Log.w(TAG, "Could not start the foreground service", error);
             pending = null;
             String message = "Android не разрешил запустить экспорт в фоне";
-            status = new Snapshot(id, -1, State.FAILED, message);
+            status = task.snapshot(-1, State.FAILED, message);
             discardDocument(context, destination);
             throw new IllegalStateException(message, error);
         }
@@ -151,7 +166,7 @@ public final class ExportService extends Service {
             exporter = new VideoExporter(this);
             Request task = request;
             exporter.startProject(task.plan, task.program, task.destination, task.options, task.project,
-                    task.audio, new VideoExporter.Listener() {
+                    task.audio, task.progress, new VideoExporter.Listener() {
                 @Override public void onCompleted() {
                     if (request == task) finish(State.COMPLETED, "Видео сохранено");
                 }
@@ -171,7 +186,7 @@ public final class ExportService extends Service {
     }
 
     private void promote() {
-        Notification update = notification(-1, State.RUNNING, null);
+        Notification update = notification(status);
         if (Build.VERSION.SDK_INT >= 35) {
             startForeground(NOTIFICATION_ID, update, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING);
         } else if (Build.VERSION.SDK_INT >= 29) {
@@ -211,16 +226,19 @@ public final class ExportService extends Service {
 
     private void publishProgress() {
         if (request == null || cancelling || exporter == null) return;
-        int progress = exporter.getProgress();
-        if (status.progress != progress) {
-            status = new Snapshot(request.id, progress, State.RUNNING, null);
+        ExportProgress.Snapshot frames = request.progress.snapshot();
+        int progress = exporter.getProgress(frames);
+        if (status.progress != progress || status.frame != frames.frame || status.totalFrames != frames.totalFrames
+                || status.phase != frames.phase || status.previewFrame != frames.previewFrame) {
+            status = new Snapshot(request.id, progress, State.RUNNING, null, frames,
+                    request.options.suspendNodePreviews);
             getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,
-                    notification(progress, State.RUNNING, null));
+                    notification(status));
         }
         main.postDelayed(updateProgress, 500L);
     }
 
-    private Notification notification(int progress, State state, String message) {
+    private Notification notification(Snapshot snapshot) {
         NotificationManager notifications = getSystemService(NotificationManager.class);
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -235,22 +253,33 @@ public final class ExportService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         builder.setSmallIcon(android.R.drawable.stat_sys_upload).setContentIntent(open)
                 .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
-        if (state == State.RUNNING) {
-            PendingIntent cancel = PendingIntent.getService(this, (int) request.id, cancelIntent(this, request.id),
+        if (snapshot.state == State.RUNNING) {
+            PendingIntent cancel = PendingIntent.getService(this, (int) snapshot.jobId, cancelIntent(this, snapshot.jobId),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             return builder.setContentTitle("TouchSensor · Экспорт видео")
-                    .setContentText(progress < 0 ? "Подготовка…" : progress + "%")
-                    .setProgress(100, Math.max(0, progress), progress < 0).setOngoing(true)
+                    .setContentText(frameStatus(snapshot))
+                    .setProgress(100, Math.max(0, snapshot.progress), snapshot.progress < 0).setOngoing(true)
                     .addAction(new Notification.Action.Builder(null, "Отменить", cancel).build()).build();
         }
         return builder.setContentTitle("TouchSensor · Экспорт видео")
-                .setContentText(message).setAutoCancel(true).build();
+                .setContentText(snapshot.message).setAutoCancel(true).build();
+    }
+
+    private static String frameStatus(Snapshot snapshot) {
+        if (snapshot.phase == ExportProgress.Phase.SAVING) return "Сохранение MP4…";
+        if (snapshot.frame > 0) {
+            String frames = "Кадр " + snapshot.frame;
+            if (snapshot.totalFrames > 0) frames += " / " + snapshot.totalFrames;
+            return snapshot.progress < 0 ? frames : frames + " · " + snapshot.progress + "%";
+        }
+        if (snapshot.phase == ExportProgress.Phase.PREPARING) return "Подготовка…";
+        return snapshot.progress < 0 ? "Кодирование…" : "Кодирование · " + snapshot.progress + "%";
     }
 
     private void finish(State state, String message) {
         Request task = request;
         if (task == null) return;
-        status = new Snapshot(task.id, state == State.COMPLETED ? 100 : status.progress, state, message);
+        status = task.snapshot(state == State.COMPLETED ? 100 : status.progress, state, message);
         request = null;
         exporter = null;
         main.removeCallbacks(updateProgress);
@@ -261,7 +290,7 @@ public final class ExportService extends Service {
         }
         if (state == State.COMPLETED || state == State.FAILED) {
             getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,
-                    notification(status.progress, state, message));
+                    notification(status));
         }
         stopSelf();
     }
@@ -287,7 +316,7 @@ public final class ExportService extends Service {
         main.removeCallbacks(updateProgress);
         if (request != null) {
             if (exporter != null) exporter.cancel();
-            status = new Snapshot(request.id, status.progress, State.FAILED, "Экспорт прерван");
+            status = request.snapshot(status.progress, State.FAILED, "Экспорт прерван");
             releaseResources(request);
             request = null;
         }
@@ -314,6 +343,7 @@ public final class ExportService extends Service {
         final Uri destination;
         final ExportSettings options;
         final ProjectSettings project;
+        final ExportProgress progress;
 
         Request(long id, GraphDocument.RenderPlan plan, TopProgram program, GraphDocument.AudioRoute audio,
                 Uri destination, ExportSettings options, ProjectSettings project) {
@@ -324,6 +354,11 @@ public final class ExportService extends Service {
             this.destination = destination;
             this.options = options;
             this.project = project;
+            progress = new ExportProgress(project.durationFrames());
+        }
+
+        Snapshot snapshot(int percent, State state, String message) {
+            return new Snapshot(id, percent, state, message, progress.snapshot(), options.suspendNodePreviews);
         }
     }
 }

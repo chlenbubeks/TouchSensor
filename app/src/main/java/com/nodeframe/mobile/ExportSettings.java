@@ -28,9 +28,16 @@ public final class ExportSettings {
     public final int bitrateBitsPerSecond;
     public final boolean includeAudio;
     public final long stillDurationMs;
+    public final boolean optimized;
+    public final boolean suspendNodePreviews;
 
     public ExportSettings(int width, int height, int frameRate, Codec codec,
                           int bitrateBitsPerSecond, boolean includeAudio, long stillDurationMs) {
+        this(width, height, frameRate, codec, bitrateBitsPerSecond, includeAudio, stillDurationMs, true, true);
+    }
+
+    public ExportSettings(int width, int height, int frameRate, Codec codec, int bitrateBitsPerSecond,
+                          boolean includeAudio, long stillDurationMs, boolean optimized, boolean suspendNodePreviews) {
         if ((width != 0 || height != 0)
                 && (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0)) {
             throw new IllegalArgumentException("Ширина и высота должны быть положительными чётными числами");
@@ -48,6 +55,8 @@ public final class ExportSettings {
         this.bitrateBitsPerSecond = bitrateBitsPerSecond;
         this.includeAudio = includeAudio;
         this.stillDurationMs = stillDurationMs;
+        this.optimized = optimized;
+        this.suspendNodePreviews = suspendNodePreviews;
     }
 
     public boolean hasCustomSize() {

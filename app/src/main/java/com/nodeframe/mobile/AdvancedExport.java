@@ -47,6 +47,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -63,16 +64,20 @@ final class AdvancedExport implements AutoCloseable {
     private final ExportSettings settings;
     private final ProjectSettings project;
     private final GraphDocument.AudioRoute audioRoute;
+    private final ExportProgress exportProgress;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             work -> new Thread(work, "touchsensor-export-frames"));
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Semaphore frameCapacity = new Semaphore(2);
     private final Paint picturePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final RectF outputBounds = new RectF();
 
     // Session rendering, history, and shader resources all live on the frame worker.
     private TopProgram.Session session;
+    private IndexedExportVideo indexedVideo;
     private volatile int progress = -1;
     private long durationUs;
+    private long totalFrames;
     private float frameRate;
     private boolean hasAudio;
     private AudioTrack projectAudio;
@@ -82,19 +87,28 @@ final class AdvancedExport implements AutoCloseable {
     private int sceneHeight;
 
     AdvancedExport(Context context, TopProgram program, ExportSettings settings,
-                   ProjectSettings project, GraphDocument.AudioRoute audioRoute) {
+                   ProjectSettings project, GraphDocument.AudioRoute audioRoute, ExportProgress exportProgress) {
         this.context = context.getApplicationContext();
         this.program = program;
         this.settings = settings;
         this.project = project;
         this.audioRoute = audioRoute;
+        this.exportProgress = exportProgress;
     }
 
     void prepare(Runnable onReady, Consumer<String> onError) {
         worker.execute(() -> {
             try {
-                session = new TopProgram.Session(context, VideoExporter.GraphFrame.fillsFrame(settings.width, settings.height));
+                if (settings.optimized && program.firstVideo != null) {
+                    indexedVideo = new IndexedExportVideo(context, closed::get);
+                }
+                session = new TopProgram.Session(context,
+                        VideoExporter.GraphFrame.fillsFrame(settings.width, settings.height), indexedVideo,
+                        settings.optimized);
                 prepareTimeline();
+                totalFrames = project == null ? Math.max(1, Math.round(frameRate * (durationUs / 1_000_000f)))
+                        : project.durationFrames();
+                outputBounds.set(0, 0, width, height);
                 if (!closed.get()) {
                     progress = 0;
                     onReady.run();
@@ -242,22 +256,28 @@ final class AdvancedExport implements AutoCloseable {
                 .setMimeType(MimeTypes.IMAGE_RAW).build();
         EditedMediaItem.Builder frames = new EditedMediaItem.Builder(item)
                 .setDurationUs(durationUs).setFrameRate(Math.max(1, Math.round(frameRate))).setRemoveAudio(true);
-        if (program.animated) {
-            // The callback runs after the input bitmap was uploaded and recycled by Media3.
-            Matrix identity = new Matrix();
-            MatrixTransformation frameConsumed = new MatrixTransformation() {
-                private long lastTimestampUs = Long.MIN_VALUE;
+        // Media3 calls this after uploading the bitmap. A static graph uploads one bitmap, then
+        // sends it through the effect chain at every output timestamp.
+        Matrix identity = new Matrix();
+        MatrixTransformation frameConsumed = new MatrixTransformation() {
+            private long lastTimestampUs = Long.MIN_VALUE;
+            private long framesConsumed;
 
-                @Override public Matrix getMatrix(long timestampUs) {
-                    if (timestampUs > lastTimestampUs) {
-                        lastTimestampUs = timestampUs;
+            @Override public Matrix getMatrix(long timestampUs) {
+                if (!closed.get() && timestampUs > lastTimestampUs) {
+                    lastTimestampUs = timestampUs;
+                    if (program.animated) {
                         frameCapacity.release();
+                    } else {
+                        long count = Math.min(totalFrames, ++framesConsumed);
+                        exportProgress.rendering(count, totalFrames);
+                        progress = (int) Math.min(99, count * 100d / totalFrames);
                     }
-                    return identity;
                 }
-            };
-            frames.setEffects(new Effects(Collections.emptyList(), Collections.singletonList(frameConsumed)));
-        }
+                return identity;
+            }
+        };
+        frames.setEffects(new Effects(Collections.emptyList(), Collections.singletonList(frameConsumed)));
         EditedMediaItemSequence video = new EditedMediaItemSequence.Builder(frames.build()).build();
         if (project != null) {
             return projectAudio == null ? new Composition.Builder(video).build()
@@ -331,9 +351,20 @@ final class AdvancedExport implements AutoCloseable {
 
     private Bitmap frame(long timestampUs) throws IOException {
         Bitmap source = session.render(program, sceneWidth, sceneHeight, timestampUs / 1_000L);
+        boolean matches = source.getWidth() == width && source.getHeight() == height;
+        if (settings.optimized && matches && source.getConfig() == Bitmap.Config.ARGB_8888 && !source.hasAlpha()
+                && (Build.VERSION.SDK_INT < 26 || source.getColorSpace() != null && source.getColorSpace().isSrgb())) {
+            // Media3 recycles queued inputs. A copy leaves the render session's cache intact.
+            Bitmap copy = source.copy(Bitmap.Config.ARGB_8888, false);
+            if (copy != null) return copy;
+        }
         Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
         canvas.drawColor(Color.BLACK);
+        if (matches) {
+            canvas.drawBitmap(source, null, outputBounds, picturePaint);
+            return result;
+        }
         float scale = Math.min(sceneWidth / (float) source.getWidth(), sceneHeight / (float) source.getHeight());
         float contentWidth = source.getWidth() * scale;
         float contentHeight = source.getHeight() * scale;
@@ -346,9 +377,12 @@ final class AdvancedExport implements AutoCloseable {
     @Override public void close() {
         if (closed.compareAndSet(false, true)) {
             worker.execute(() -> {
-                if (session != null) {
-                    session.close();
+                try {
+                    if (session != null) session.close();
+                } finally {
                     session = null;
+                    if (indexedVideo != null) indexedVideo.close();
+                    indexedVideo = null;
                 }
             });
             worker.shutdown();
@@ -365,8 +399,11 @@ final class AdvancedExport implements AutoCloseable {
         @Override public void start() {
             listener.onDurationUs(durationUs);
             listener.onTrackCount(1);
-            if (!closed.get()) {
+            if (closed.get()) return;
+            try {
                 worker.execute(this::queueFrames);
+            } catch (RejectedExecutionException stopped) {
+                if (!closed.get()) throw stopped;
             }
         }
 
@@ -401,19 +438,21 @@ final class AdvancedExport implements AutoCloseable {
                 }
                 if (program.animated) {
                     TimestampIterator times = timeline();
+                    long frameIndex = 0;
                     while (times.hasNext() && waitForFrameCapacity()) {
                         long timestampUs = times.next();
                         if (timestampUs >= durationUs) {
                             break;
                         }
-                        if (!queueFrame(consumer, timestampUs, true)) return;
-                        progress = (int) Math.min(99, timestampUs * 100d / durationUs);
+                        if (!queueFrame(consumer, timestampUs, ++frameIndex, true)) return;
+                        progress = (int) Math.min(99, frameIndex * 100d / totalFrames);
                     }
                 } else {
-                    if (!queueFrame(consumer, 0, false)) return;
+                    if (!queueFrame(consumer, 0, 1, false)) return;
                 }
                 if (!closed.get()) {
-                    progress = 99;
+                    if (program.animated) progress = 99;
+                    exportProgress.phase(ExportProgress.Phase.ENCODING);
                     consumer.signalEndOfVideoInput();
                 }
             } catch (ExportException error) {
@@ -436,14 +475,17 @@ final class AdvancedExport implements AutoCloseable {
             return false;
         }
 
-        private boolean queueFrame(SampleConsumer consumer, long timestampUs, boolean individual)
+        private boolean queueFrame(SampleConsumer consumer, long timestampUs, long frameIndex, boolean individual)
                 throws IOException, InterruptedException {
+            if (closed.get()) return false;
+            exportProgress.rendering(frameIndex, totalFrames);
             Bitmap bitmap = frame(timestampUs);
             TimestampIterator times = individual
                     ? new ConstantRateTimestampIterator(timestampUs, timestampUs + 1, 1f)
                     : timeline();
             boolean handedOff = false;
             try {
+                if (!closed.get()) exportProgress.rendered(frameIndex, bitmap);
                 while (!closed.get()) {
                     int result = consumer.queueInputBitmap(bitmap, times);
                     if (result != SampleConsumer.INPUT_RESULT_TRY_AGAIN_LATER) {

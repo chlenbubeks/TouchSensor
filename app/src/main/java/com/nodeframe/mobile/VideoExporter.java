@@ -68,20 +68,22 @@ public final class VideoExporter {
     /** Call from the main thread. The destination must come from ACTION_CREATE_DOCUMENT. */
     public void start(GraphDocument.RenderPlan plan, Uri destination, ExportSettings settings,
                       Listener listener) {
-        start(plan, plan == null ? null : plan.program, destination, settings, null, null, listener);
+        start(plan, plan == null ? null : plan.program, destination, settings, null, null,
+                new ExportProgress(), listener);
     }
 
     void startProject(GraphDocument.RenderPlan plan, TopProgram program, Uri destination,
                       ExportSettings options, ProjectSettings project, GraphDocument.AudioRoute audio,
-                      Listener listener) {
+                      ExportProgress exportProgress, Listener listener) {
         ExportSettings settings = new ExportSettings(project.width, project.height, project.frameRate,
-                options.codec, options.bitrateBitsPerSecond, options.includeAudio, options.stillDurationMs);
-        start(plan, program, destination, settings, project, audio, listener);
+                options.codec, options.bitrateBitsPerSecond, options.includeAudio, options.stillDurationMs,
+                options.optimized, options.suspendNodePreviews);
+        start(plan, program, destination, settings, project, audio, exportProgress, listener);
     }
 
     private void start(GraphDocument.RenderPlan plan, TopProgram program, Uri destination,
                        ExportSettings settings, ProjectSettings project, GraphDocument.AudioRoute audio,
-                       Listener listener) {
+                       ExportProgress exportProgress, Listener listener) {
         if (active != null) {
             listener.onError("Подожди завершения текущего экспорта");
             return;
@@ -123,10 +125,11 @@ public final class VideoExporter {
                     () -> listener.onError("Не удалось подготовить временный файл для экспорта"));
             return;
         }
-        Job job = new Job(temporary, destination, listener, project == null ? 0 : project.durationFrames());
+        Job job = new Job(temporary, destination, listener, project == null ? 0 : project.durationFrames(),
+                exportProgress);
         active = job;
         if (program != null) {
-            job.advanced = new AdvancedExport(context, program, settings, project, audio);
+            job.advanced = new AdvancedExport(context, program, settings, project, audio, exportProgress);
             job.advanced.prepare(
                     () -> mainHandler.post(() -> {
                         if (active == job) {
@@ -172,6 +175,7 @@ public final class VideoExporter {
                                 return;
                             }
                             job.transformer = null;
+                            job.exportProgress.saving(result.videoFrameCount);
                             closeAdvanced(job);
                             copyToDestination(job);
                         }
@@ -188,6 +192,7 @@ public final class VideoExporter {
                 job.transformer = builder.build();
                 job.transformer.start(job.advanced.composition(), job.file.getAbsolutePath());
             } else {
+                job.exportProgress.phase(ExportProgress.Phase.ENCODING);
                 job.transformer = builder.build();
                 job.transformer.start(editedSource(plan, source, settings), job.file.getAbsolutePath());
             }
@@ -297,6 +302,15 @@ public final class VideoExporter {
         if (active == null) {
             return -1;
         }
+        return getProgress(active.exportProgress.snapshot());
+    }
+
+    int getProgress(ExportProgress.Snapshot frames) {
+        if (active == null) return -1;
+        if (frames.phase == ExportProgress.Phase.SAVING) return 99;
+        if (frames.frame > 0 && frames.totalFrames > 0) {
+            return (int) Math.min(99, frames.frame * 100d / frames.totalFrames);
+        }
         if (active.advanced != null) {
             return active.advanced.getProgress();
         }
@@ -319,6 +333,7 @@ public final class VideoExporter {
         }
         active = null;
         job.cancelled = true;
+        job.exportProgress.stop();
         job.cancelCompletion = completion;
         boolean encoding = job.transformer != null || job.advanced != null;
         closeAdvanced(job);
@@ -417,6 +432,7 @@ public final class VideoExporter {
         }
         active = null;
         if (failure == null) {
+            job.exportProgress.phase(ExportProgress.Phase.COMPLETE);
             job.listener.onCompleted();
         } else {
             discardDestination(job.destination, () -> job.listener.onError(failure));
@@ -428,6 +444,7 @@ public final class VideoExporter {
             return;
         }
         active = null;
+        job.exportProgress.stop();
         closeAdvanced(job);
         deleteTemporary(job.file);
         discardDestination(job.destination, () -> job.listener.onError(message));
@@ -465,16 +482,18 @@ public final class VideoExporter {
         private final Uri destination;
         private final Listener listener;
         private final long expectedFrames;
+        private final ExportProgress exportProgress;
         private volatile boolean cancelled;
         private Runnable cancelCompletion;
         private Transformer transformer;
         private AdvancedExport advanced;
 
-        private Job(File file, Uri destination, Listener listener, long expectedFrames) {
+        private Job(File file, Uri destination, Listener listener, long expectedFrames, ExportProgress exportProgress) {
             this.file = file;
             this.destination = destination;
             this.listener = listener;
             this.expectedFrames = expectedFrames;
+            this.exportProgress = exportProgress;
         }
     }
 

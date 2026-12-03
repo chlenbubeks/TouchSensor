@@ -119,11 +119,14 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private int renderWidth;
     private int revision;
     private int workerRevision = -1;
+    private volatile int renderGeneration;
+    private int batchGeneration;
     private long visibleScreenGeneration;
     private long workerScreenGeneration;
     private boolean hasScreenSources;
     private boolean hasCameraSources;
     private boolean started;
+    private boolean exportSuspended;
     private boolean released;
     private boolean requested;
     private boolean rendering;
@@ -213,26 +216,50 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     }
 
     public void onHostStart() {
-        if (!released) {
+        if (!released && !started) {
             started = true;
-            ScreenFrames.subscribe(screenObserver);
-            LiveInputs.shared(context).addCameraObserver(cameraObserver);
-            screenFrameChanged(ScreenFrames.snapshot());
-            requestWithVideoWarmup();
+            if (canRender()) startRendering();
         }
     }
 
     public void onHostStop() {
-        started = false;
-        ScreenFrames.unsubscribe(screenObserver);
-        LiveInputs.shared(context).removeCameraObserver(cameraObserver);
-        discardScreenPreviews();
-        revision++;
+        if (started) {
+            boolean wasRendering = canRender();
+            started = false;
+            if (wasRendering) stopRendering();
+        }
+    }
+
+    /** Call on the main thread. Keeps existing cards while releasing thumbnail render resources. */
+    public void setExportSuspended(boolean suspended) {
+        if (released || exportSuspended == suspended) return;
+        exportSuspended = suspended;
+        if (started) {
+            if (suspended) stopRendering();
+            else startRendering();
+        }
+    }
+
+    private void startRendering() {
+        ScreenFrames.subscribe(screenObserver);
+        LiveInputs.shared(context).addCameraObserver(cameraObserver);
+        screenFrameChanged(ScreenFrames.snapshot());
+        requestWithVideoWarmup();
+    }
+
+    private void stopRendering() {
+        renderGeneration++;
         main.removeCallbacks(tick);
         requested = false;
-        if (!released) {
-            worker.execute(this::closeWorker);
-        }
+        sourceRefreshPending = false;
+        ScreenFrames.unsubscribe(screenObserver);
+        LiveInputs.shared(context).removeCameraObserver(cameraObserver);
+        worker.execute(this::closeWorker);
+        discardScreenPreviews();
+    }
+
+    private boolean canRender() {
+        return started && !exportSuspended && !released;
     }
 
     public void release() {
@@ -259,7 +286,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private void screenFrameChanged(ScreenFrames.Snapshot snapshot) {
         boolean generationChanged = visibleScreenGeneration != snapshot.generation;
         visibleScreenGeneration = snapshot.generation;
-        if (!started || !hasScreenSources) return;
+        if (!canRender() || !hasScreenSources) return;
         if (generationChanged) {
             revision++;
             discardScreenPreviews();
@@ -283,14 +310,14 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     }
 
     private void cameraFrameChanged() {
-        if (started && hasCameraSources && timelinePlaying != null && !timelinePlaying.getAsBoolean()) {
+        if (canRender() && hasCameraSources && timelinePlaying != null && !timelinePlaying.getAsBoolean()) {
             sourceRefreshPending = true;
             requestNow();
         }
     }
 
     private void schedule(long delay) {
-        if (started && !released && !rendering && !requested && !plans.isEmpty()
+        if (canRender() && !rendering && !requested && !plans.isEmpty()
                 && (visibleIds == null || !visibleIds.isEmpty())) {
             requested = true;
             main.postDelayed(tick, delay);
@@ -299,7 +326,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
 
     private void renderNext() {
         requested = false;
-        if (!started || released || plans.isEmpty()) {
+        if (!canRender() || plans.isEmpty()) {
             return;
         }
         Map<String, GraphDocument.RenderPlan> snapshot = visibleIds == null ? plans : new LinkedHashMap<>();
@@ -314,6 +341,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             return;
         }
         int version = revision;
+        int generation = renderGeneration;
         long captureGeneration = ScreenFrames.snapshot().generation;
         int width = renderWidth == 0 ? DEFAULT_WIDTH : renderWidth;
         long clock = SystemClock.elapsedRealtime();
@@ -326,6 +354,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             boolean moving = false;
             boolean videoPending = false;
             try {
+                batchGeneration = generation;
+                if (!isBatchActive()) return;
                 renderingPaused = paused;
                 if (workerScreenGeneration != captureGeneration) {
                     rendered.keySet().removeIf(NodePreviews::usesScreen);
@@ -345,6 +375,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 }
                 Map<GraphDocument.RenderPlan, Frame> batch = new HashMap<>();
                 for (Map.Entry<String, GraphDocument.RenderPlan> item : snapshot.entrySet()) {
+                    if (!isBatchActive()) break;
                     GraphDocument.RenderPlan plan = item.getValue();
                     moving |= moving(plan);
                     Frame frame = batch.computeIfAbsent(plan, key -> render(key, elapsed, width, height));
@@ -356,11 +387,17 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 }
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // Retain the previous result for a card whose source is temporarily unavailable.
+            } finally {
+                boolean animated = moving;
+                boolean waitingForVideo = videoPending || videoBatch.containsValue(null);
+                main.post(() -> accept(version, generation, snapshot, clock, result, animated, waitingForVideo,
+                        captureGeneration));
             }
-            boolean animated = moving;
-            boolean waitingForVideo = videoPending || videoBatch.containsValue(null);
-            main.post(() -> accept(version, snapshot, clock, result, animated, waitingForVideo, captureGeneration));
         });
+    }
+
+    private boolean isBatchActive() {
+        return batchGeneration == renderGeneration;
     }
 
     private static boolean moving(GraphDocument.RenderPlan plan) {
@@ -416,6 +453,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     }
 
     private Bitmap videoFrame(String source, long timeMs, int width, int height) {
+        if (!isBatchActive()) return null;
         if (videoBatch.containsKey(source)) {
             return videoBatch.get(source);
         }
@@ -429,18 +467,18 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         }
         boolean mayStream = reader.stream != null || videos.values().stream()
                 .filter(readerItem -> readerItem.stream != null).count() < MAX_SEQUENTIAL_READERS;
-        Bitmap frame = reader.frame(timeMs, Math.max(width, height), renderingPaused, mayStream);
+        Bitmap frame = reader.frame(timeMs, Math.max(width, height), renderingPaused, mayStream, this::isBatchActive);
         videoBatch.put(source, frame);
         return frame;
     }
 
-    private void accept(int version, Map<String, GraphDocument.RenderPlan> snapshot, long elapsed,
+    private void accept(int version, int generation, Map<String, GraphDocument.RenderPlan> snapshot, long elapsed,
                         Map<String, Frame> result, boolean moving, boolean waitingForVideo, long captureGeneration) {
         rendering = false;
-        if (released || !started) {
+        if (!canRender()) {
             return;
         }
-        if (version != revision) {
+        if (version != revision || generation != renderGeneration) {
             schedule(0);
             return;
         }
@@ -545,14 +583,15 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             this.uri = uri;
         }
 
-        Bitmap frame(long timeMs, int edge, boolean paused, boolean mayStream) {
+        Bitmap frame(long timeMs, int edge, boolean paused, boolean mayStream, BooleanSupplier active) {
             if (paused) {
-                Bitmap still = retrieve(timeMs, edge, true);
+                Bitmap still = retrieve(timeMs, edge, true, active);
                 if (still != null) {
                     frame = still;
                     return still;
                 }
             }
+            if (!active.getAsBoolean()) return null;
             if (!streamAttempted && mayStream) {
                 streamAttempted = true;
                 try {
@@ -561,6 +600,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                     // Try Android's thumbnail retriever for unsupported codecs or devices.
                 }
             }
+            if (!active.getAsBoolean()) return null;
             if (stream != null) {
                 long now = SystemClock.elapsedRealtime();
                 if (firstAttempt == 0) firstAttempt = now;
@@ -577,19 +617,20 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 stream.close();
                 stream = null;
             }
-            Bitmap thumbnail = retrieve(timeMs, edge, false);
+            Bitmap thumbnail = retrieve(timeMs, edge, false, active);
             if (thumbnail != null) frame = thumbnail;
             return frame;
         }
 
-        private Bitmap retrieve(long timeMs, int edge, boolean paused) {
-            if (unavailable) {
+        private Bitmap retrieve(long timeMs, int edge, boolean paused, BooleanSupplier active) {
+            if (unavailable || !active.getAsBoolean()) {
                 return null;
             }
             if (fallback == null) {
                 try {
                     fallback = new MediaMetadataRetriever();
                     fallback.setDataSource(context, uri);
+                    if (!active.getAsBoolean()) return null;
                     String value = fallback.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
                     durationMs = value == null ? 0 : Long.parseLong(value);
                 } catch (RuntimeException error) {
@@ -617,7 +658,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                         // Some device extractors only implement key-frame extraction for a container.
                     }
                 }
-                if (next == null && (paused || Build.VERSION.SDK_INT < 27)) {
+                if (next == null && (paused || Build.VERSION.SDK_INT < 27) && active.getAsBoolean()) {
                     next = VideoPreview.limitBitmap(
                             fallback.getFrameAtTime(pts, MediaMetadataRetriever.OPTION_CLOSEST_SYNC), edge);
                 }

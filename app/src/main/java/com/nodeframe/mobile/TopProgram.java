@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ final class TopProgram {
         final float[] bindingGains;
         final float[] bindingOffsets;
         final Map<String, Operation> channels;
+        final boolean frameInvariant;
         private final int hash;
 
         Operation(GraphDocument.Node node, List<Operation> inputs, Map<String, Operation> channels) {
@@ -58,6 +60,7 @@ final class TopProgram {
             }
             bindings = Collections.unmodifiableMap(parsed);
             this.channels = Collections.unmodifiableMap(channels);
+            frameInvariant = hasInvariantOutput();
             hash = Objects.hash(id, step, uri, text, feedbackTarget, inputs, bindingSource, channels,
                     Arrays.hashCode(common), Arrays.hashCode(bindingGains), Arrays.hashCode(bindingOffsets));
         }
@@ -75,7 +78,46 @@ final class TopProgram {
             bindingGains = source.bindingGains;
             bindingOffsets = source.bindingOffsets;
             channels = source.channels;
+            frameInvariant = source.frameInvariant;
             hash = source.hash;
+        }
+
+        private boolean hasInvariantOutput() {
+            switch (step.type) {
+                case VIDEO:
+                    // A fixed media index is independent of the export clock.
+                    if (Math.round(step.safeValue(0)) != 2 || !bindings.isEmpty()) return false;
+                    break;
+                case NOISE:
+                    if (step.value(2) != 0f || bindings.containsKey(2)) return false;
+                    break;
+                case GLSL:
+                    if ((step.value(2) >= .5f || bindings.containsKey(2))
+                            && (step.value(1) != 0f || bindings.containsKey(1)) && mightReadShaderTime()) {
+                        return false;
+                    }
+                    break;
+                case PLUGIN:
+                    if (mightReadShaderTime()) return false;
+                    break;
+                case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
+                case LFO: case AUDIO_LFO: case AUDIO_COUNT: case BLOB_TRACK:
+                case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
+                    return false;
+                default:
+                    break;
+            }
+            for (Operation input : inputs) {
+                if (input != null && !input.frameInvariant) return false;
+            }
+            for (Operation channel : channels.values()) {
+                if (!channel.frameInvariant) return false;
+            }
+            return true;
+        }
+
+        private boolean mightReadShaderTime() {
+            return text != null && (text.contains("uTime") || text.contains("##") || text.indexOf('\\') >= 0);
         }
 
         @Override public boolean equals(Object object) {
@@ -271,6 +313,8 @@ final class TopProgram {
         private final Context context;
         private final boolean fillSources;
         private final VideoFrameProvider videoProvider;
+        private final BitmapCache<Operation> staticFrames;
+        private final BitmapCache<String> retainedVideoFrames;
         private final LiveInputs devices;
         private final ValueSignals signals;
         private final Map<Operation, float[]> numeric = new HashMap<>();
@@ -298,21 +342,29 @@ final class TopProgram {
         private long cameraRevision = Long.MIN_VALUE;
         private final TopShader shader = new TopShader();
 
-        Session(Context context) { this(context, false, null); }
+        Session(Context context) { this(context, false, null, false); }
 
-        Session(Context context, boolean fillSources) { this(context, fillSources, null); }
+        Session(Context context, boolean fillSources) { this(context, fillSources, null, false); }
 
-        Session(Context context, VideoFrameProvider provider) { this(context, false, provider); }
+        Session(Context context, VideoFrameProvider provider) { this(context, false, provider, false); }
 
-        private Session(Context context, boolean fillSources, VideoFrameProvider provider) {
+        Session(Context context, boolean fillSources, VideoFrameProvider provider, boolean cacheStaticOperations) {
             this.context = context.getApplicationContext();
             this.fillSources = fillSources;
             videoProvider = provider;
+            long heap = Runtime.getRuntime().maxMemory();
+            // Hold static boundaries, rather than every intermediate in an immutable subgraph.
+            staticFrames = cacheStaticOperations ? new BitmapCache<>(128, Math.min(48L << 20, heap / 8)) : null;
+            retainedVideoFrames = cacheStaticOperations ? new BitmapCache<>(4, Math.min(16L << 20, heap / 16)) : null;
             devices = LiveInputs.shared(this.context);
             signals = new ValueSignals(this.context, devices);
         }
 
         Bitmap render(TopProgram program, int width, int height, long timeMs) throws IOException {
+            if (staticFrames != null && (frameWidth != width || frameHeight != height)) {
+                staticFrames.clear();
+                retainedVideoFrames.clear();
+            }
             if (timeMs < frameTime) resetHistory();
             if (program.screenInput || screenGeneration != Long.MIN_VALUE) {
                 ScreenFrames.Snapshot screen = ScreenFrames.snapshot();
@@ -379,15 +431,32 @@ final class TopProgram {
 
         private Bitmap evaluate(Operation op, int width, int height, long ms)
                 throws IOException {
+            return evaluate(op, width, height, ms, true);
+        }
+
+        private Bitmap evaluate(Operation op, int width, int height, long ms, boolean cacheOutput)
+                throws IOException {
             if (op == null) return null;
-            if (frame.containsKey(op)) return frame.get(op);
+            boolean invariant = staticFrames != null && op.frameInvariant;
+            if (frame.containsKey(op)) {
+                Bitmap cached = frame.get(op);
+                if (invariant && cacheOutput) staticFrames.remember(op, cached);
+                return cached;
+            }
+            if (invariant) {
+                Bitmap cached = staticFrames.get(op);
+                if (cached != null) {
+                    frame.put(op, cached);
+                    return cached;
+                }
+            }
             Bitmap result;
             if (op.step.type.category() != GraphDocument.Category.TOP) {
                 result = ValueSignals.draw(evaluateSignal(op, ms),
                         op.step.type.hasSpectrumChannels(), width, height);
             } else if (op.common[0] >= .5f) {
                 if (op.feedbackTarget != null) feedback.remove(op.id);
-                result = op.inputs.isEmpty() ? null : evaluate(op.inputs.get(0), width, height, ms);
+                result = op.inputs.isEmpty() ? null : evaluate(op.inputs.get(0), width, height, ms, !invariant);
             } else if (op.step.type == GraphDocument.Type.FEEDBACK && op.feedbackTarget != null) {
                 result = feedbackFrame(op, width, height, ms);
             } else if (op.step.type == GraphDocument.Type.IMAGE) {
@@ -414,7 +483,7 @@ final class TopProgram {
                 for (int i = 0; i < sources.length; i++) {
                     if (op.step.type == GraphDocument.Type.SWITCH && !usesSwitchInput(resolved, i, sources.length)) continue;
                     if (op.step.type == GraphDocument.Type.COMPOSITE && !usesCompositeInput(resolved, i, sources.length)) continue;
-                    sources[i] = evaluate(op.inputs.get(i), width, height, ms);
+                    sources[i] = evaluate(op.inputs.get(i), width, height, ms, !invariant);
                 }
                 if (op.step.type == GraphDocument.Type.TEXTURE_3D) {
                     result = texture3d(op, resolved, sources[0], ms);
@@ -432,6 +501,7 @@ final class TopProgram {
             }
             result = applyOutput(op.common, result, Math.max(width, height));
             frame.put(op, result);
+            if (invariant && cacheOutput) staticFrames.remember(op, result);
             return result;
         }
 
@@ -628,34 +698,39 @@ final class TopProgram {
             if (time < 0) return blank(width, height);
 
             Bitmap bitmap = null;
-            if (step.safeValue(12) >= .5f) {
+            boolean interpolate = step.safeValue(12) >= .5f;
+            boolean retain = interpolate || (Math.round(step.safeValue(0)) == 1
+                    && (step.safeValue(1) < .5f || step.safeValue(2) == 0f || step.safeValue(5) >= .5f));
+            if (interpolate) {
                 double sample = time * clip.frameRate / 1_000;
                 long first = (long) Math.floor(sample);
                 double weight = sample - first;
                 if (weight > .015 && weight < .985) {
                     long start = clip.clamp(state.clampToTrim(Math.round(first * 1_000d / clip.frameRate)));
                     long end = clip.clamp(state.clampToTrim(Math.round((first + 1) * 1_000d / clip.frameRate)));
-                    Bitmap previous = readVideoFrame(operation.uri, start, width, height);
-                    Bitmap next = start == end ? previous : readVideoFrame(operation.uri, end, width, height);
+                    Bitmap previous = readVideoFrame(operation.uri, start, width, height, retain);
+                    Bitmap next = start == end ? previous : readVideoFrame(operation.uri, end, width, height, retain);
                     bitmap = MediaTop.blend(previous, next, weight);
                 }
             }
             if (bitmap == null) {
-                bitmap = readVideoFrame(operation.uri, clip.clamp(state.clampToTrim(Math.round(time))), width, height);
+                bitmap = readVideoFrame(operation.uri, clip.clamp(state.clampToTrim(Math.round(time))), width, height, retain);
             }
             if (bitmap == null) throw new IOException("Не удалось прочитать кадр видео");
             return step.safeValue(13) >= .5f ? MediaTop.bottomHalfAlpha(bitmap) : bitmap;
         }
 
-        private Bitmap readVideoFrame(String uri, long ms, int width, int height) {
+        private Bitmap readVideoFrame(String uri, long ms, int width, int height, boolean retain) {
             String key = width + ":" + height + ":" + ms + ":" + uri;
             Bitmap bitmap = videoFrames.get(key);
             if (bitmap != null) return bitmap;
-            if (videoProvider != null) bitmap = videoProvider.frame(uri, ms, width, height);
+            if (retainedVideoFrames != null) bitmap = retainedVideoFrames.get(key);
+            if (bitmap == null && videoProvider != null) bitmap = videoProvider.frame(uri, ms, width, height);
             if (bitmap == null) bitmap = clip(uri).read(ms, width, height);
             if (bitmap != null) {
                 videoFrames.put(key, bitmap);
                 if (videoFrames.size() > 8) videoFrames.remove(videoFrames.keySet().iterator().next());
+                if (retain && retainedVideoFrames != null) retainedVideoFrames.remember(key, bitmap);
             }
             return bitmap;
         }
@@ -768,9 +843,58 @@ final class TopProgram {
             for (Clip clip : clips.values()) clip.close();
             clips.clear();
             stills.clear();
+            if (staticFrames != null) {
+                staticFrames.clear();
+                retainedVideoFrames.clear();
+            }
             resetHistory();
             signals.close();
             shader.close();
+        }
+
+        private static final class BitmapCache<Key> {
+            private final int maxEntries;
+            private final long limit;
+            private final Map<Key, Bitmap> frames = new LinkedHashMap<>(8, .75f, true);
+            private final Map<Bitmap, Integer> references = new IdentityHashMap<>();
+            private long bytes;
+
+            BitmapCache(int maxEntries, long limit) {
+                this.maxEntries = maxEntries;
+                this.limit = limit;
+            }
+
+            Bitmap get(Key key) { return frames.get(key); }
+
+            void remember(Key key, Bitmap bitmap) {
+                if (bitmap == null || frames.get(key) != null) return;
+                Integer previous = references.get(bitmap);
+                if (previous == null) {
+                    int size = bitmap.getAllocationByteCount();
+                    if (size > limit) return;
+                    bytes += size;
+                    references.put(bitmap, 1);
+                } else {
+                    references.put(bitmap, previous + 1);
+                }
+                frames.put(key, bitmap);
+                while (bytes > limit || frames.size() > maxEntries) {
+                    Bitmap oldest = frames.remove(frames.keySet().iterator().next());
+                    int count = references.get(oldest);
+                    if (count == 1) {
+                        references.remove(oldest);
+                        bytes -= oldest.getAllocationByteCount();
+                    } else {
+                        references.put(oldest, count - 1);
+                    }
+                }
+            }
+
+            void clear() {
+                frames.clear();
+                references.clear();
+                bytes = 0;
+            }
         }
 
         private static final class HistoryClock {

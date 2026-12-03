@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -50,6 +51,7 @@ import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -178,6 +180,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private Dialog settingsDialog;
     private Dialog exportDialog;
     private TextView exportProgress;
+    private TextView exportBadge;
+    private TextView homeExportBadge;
+    private ImageView exportPreview;
+    private TextView exportPreviewFrame;
+    private Bitmap shownExportPreview;
     private String pendingMediaId;
     private String pendingExportId;
     private boolean light;
@@ -186,6 +193,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private boolean switchingProject;
     private boolean liveRefreshPending;
     private boolean showThumbnails;
+    private boolean exportCardsSuspended;
     private float uiScale = 1;
     private int renderMode;
     private int previewRate;
@@ -374,6 +382,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addButton = corner(ADD, "Добавить ноду", Gravity.BOTTOM | Gravity.RIGHT, this::showNodeMenu);
         addHistoryButtons();
         buildTimeline();
+        exportBadge = button("", false, false, this::openExportProgress);
+        exportBadge.setVisibility(View.GONE);
+        exportBadge.setElevation(dp(9));
+        exportBadge.setSingleLine(true);
+        FrameLayout.LayoutParams exportBadgeSize = new FrameLayout.LayoutParams(-2, dp(36),
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        exportBadgeSize.topMargin = dp(12);
+        workspace.addView(exportBadge, exportBadgeSize);
 
         recorder = new LiveRecording(this);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -459,6 +475,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         outputResize.setTextColor(mutedColor());
         outputName.setDropDownBackgroundDrawable(card());
         styleButton(outputApply, true, false);
+        styleButton(exportBadge, false, false);
         if (recordingPanel != null) {
             recordingPanel.setBackground(card());
             recordingClock.setTextColor(textColor());
@@ -690,6 +707,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }), dp(38), index == 0 ? 0 : 6);
         }
         addRow(content, tabs, 8, -2);
+        homeExportBadge = button("", false, false, this::openExportProgress);
+        homeExportBadge.setVisibility(View.GONE);
+        addRow(content, homeExportBadge, 6, dp(36));
+        updateExportBadge(homeExportBadge, ExportService.snapshot());
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = column();
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
@@ -849,6 +870,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (home != null) {
             workspace.removeView(home);
             home = null;
+            homeExportBadge = null;
             editorAccessibility.forEach(View::setImportantForAccessibility);
             editorAccessibility.clear();
         }
@@ -1144,7 +1166,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         setting(content, "Превью на карточках нод", showThumbnails, (button, checked) -> {
             showThumbnails = checked;
             preferences.edit().putBoolean("show_thumbnails", checked).apply();
-            editor.setPreviewProvider(checked ? nodePreviews : null);
+            editor.setPreviewProvider(checked && !exportCardsSuspended ? nodePreviews : null);
             nodePreviews.setDocument(checked ? document : new GraphDocument());
         });
         addPreviewChoice(content, "Ограничитель FPS карточек", PREVIEW_RATES, cardRate,
@@ -2795,6 +2817,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, codecs, 4, -2);
 
         CheckBox audio = setting(content, "Включить звук в MP4", last.includeAudio, null);
+        CheckBox optimized = recording ? null : setting(content, "Оптимизированный экспорт", last.optimized, null);
+        CheckBox suspendCards = recording ? null : setting(content,
+                "Отключать превью карточек на время экспорта", last.suspendNodePreviews, null);
         TextView saveButton = button(recording ? "Сохранить" : "Выбрать файл", true, false, () -> {
             ExportSettings settings;
             try {
@@ -2802,7 +2827,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 String bits = normalizedNumber(bitrate.getText().toString());
                 int bitrateBps = bits.isEmpty() ? 0 : new BigDecimal(bits).movePointRight(6).intValueExact();
                 settings = new ExportSettings(optionalInteger(width), optionalInteger(height), rate,
-                        selectedCodec[0], bitrateBps, audio.isChecked(), last.stillDurationMs);
+                        selectedCodec[0], bitrateBps, audio.isChecked(), last.stillDurationMs,
+                        optimized == null || optimized.isChecked(), suspendCards == null || suspendCards.isChecked());
             } catch (NumberFormatException | ArithmeticException error) {
                 toast("Проверьте разрешение, FPS, битрейт и длительность");
                 return;
@@ -2866,7 +2892,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     preferences.getInt(key + "height", 0), preferences.getInt(key + "fps", 0),
                     ExportSettings.Codec.valueOf(preferences.getString(key + "codec", "H264")),
                     preferences.getInt(key + "bitrate", 0), preferences.getBoolean(key + "audio", true),
-                    preferences.getLong(key + "still_ms", ExportSettings.DEFAULT_STILL_DURATION_MS));
+                    preferences.getLong(key + "still_ms", ExportSettings.DEFAULT_STILL_DURATION_MS),
+                    preferences.getBoolean(key + "optimized", true), preferences.getBoolean(key + "suspend_cards", true));
         } catch (IllegalArgumentException invalidSettings) {
             return ExportSettings.DEFAULT;
         }
@@ -2877,6 +2904,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 .putInt(key + "fps", settings.frameRate).putString(key + "codec", settings.codec.name())
                 .putInt(key + "bitrate", settings.bitrateBitsPerSecond)
                 .putBoolean(key + "audio", settings.includeAudio)
+                .putBoolean(key + "optimized", settings.optimized)
+                .putBoolean(key + "suspend_cards", settings.suspendNodePreviews)
                 .putLong(key + "still_ms", settings.stillDurationMs).apply();
     }
 
@@ -3068,20 +3097,60 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         LinearLayout panel = dialogContent("Экспорт видео");
         exportProgress = label("Подготовка…", 14, false);
         addRow(panel, exportProgress, 9, -2);
-        addRow(panel, button("Свернуть", true, false, this::closeExport), 8, dp(42));
-        addRow(panel, button("Отмена", false, true, () -> ExportService.cancel(this)), 6, dp(42));
+        exportPreview = new ImageView(this);
+        exportPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        exportPreview.setBackgroundColor(0xFF17191B);
+        exportPreview.setContentDescription("Кадр из рендера экспорта");
+        exportPreview.setVisibility(View.GONE);
+        addRow(panel, exportPreview, 8, dp(122));
+        exportPreviewFrame = label("", 11, false);
+        exportPreviewFrame.setTextColor(mutedColor());
+        exportPreviewFrame.setVisibility(View.GONE);
+        addRow(panel, exportPreviewFrame, 4, -2);
+        LinearLayout actions = row();
+        addWeighted(actions, button("Свернуть", true, false, this::closeExport), dp(40), 0);
+        addWeighted(actions, button("Отмена", false, true, () -> ExportService.cancel(this)), dp(40), 6);
         observedExportId = ExportService.snapshot().jobId;
-        exportDialog = showDialog(panel);
+        exportDialog = showDialog(panel, actions);
+        exportDialog.setOnDismissListener(dismissed -> {
+            if (exportDialog == dismissed) clearExportDialog();
+            hideSystemBars();
+        });
         showExportProgress();
     }
 
     private void showExportProgress() {
         handler.removeCallbacks(exportProgressTick);
         ExportService.Snapshot snapshot = ExportService.snapshot();
+        boolean suspend = snapshot.state == ExportService.State.RUNNING && snapshot.suspendNodePreviews;
+        if (exportCardsSuspended != suspend) {
+            exportCardsSuspended = suspend;
+            nodePreviews.setExportSuspended(suspend);
+            editor.setPreviewProvider(showThumbnails && !suspend ? nodePreviews : null);
+        }
+        updateExportBadge(exportBadge, snapshot);
+        updateExportBadge(homeExportBadge, snapshot);
         if (snapshot.state == ExportService.State.RUNNING) {
             observedExportId = snapshot.jobId;
-            if (exportDialog != null) exportProgress.setText(snapshot.progress < 0
-                    ? "Подготовка…" : snapshot.progress + "%");
+            if (exportDialog != null) {
+                String phase = switch (snapshot.phase) {
+                    case PREPARING -> "Подготовка";
+                    case RENDERING -> "Рендер";
+                    case ENCODING -> "Кодирование";
+                    case SAVING -> "Сохранение";
+                    case COMPLETE -> "Завершение";
+                };
+                String status = phase + " · " + exportFrameText(snapshot);
+                if (snapshot.progress >= 0) status += " · " + snapshot.progress + "%";
+                if (!status.contentEquals(exportProgress.getText())) exportProgress.setText(status);
+                if (snapshot.preview != null && snapshot.preview != shownExportPreview) {
+                    shownExportPreview = snapshot.preview;
+                    exportPreview.setImageBitmap(snapshot.preview);
+                    exportPreview.setVisibility(View.VISIBLE);
+                    exportPreviewFrame.setText(String.format(Locale.getDefault(), "Превью кадра %,d", snapshot.previewFrame));
+                    exportPreviewFrame.setVisibility(View.VISIBLE);
+                }
+            }
             handler.postDelayed(exportProgressTick, 250);
         } else if (observedExportId != 0 && snapshot.jobId == observedExportId) {
             observedExportId = 0;
@@ -3090,11 +3159,37 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
+    private void updateExportBadge(TextView badge, ExportService.Snapshot snapshot) {
+        if (badge == null) return;
+        boolean running = snapshot.state == ExportService.State.RUNNING;
+        badge.setVisibility(running ? View.VISIBLE : View.GONE);
+        if (running) {
+            String text = "Экспорт · " + exportFrameText(snapshot);
+            if (!text.contentEquals(badge.getText())) badge.setText(text);
+        }
+    }
+
+    private String exportFrameText(ExportService.Snapshot snapshot) {
+        if (snapshot.totalFrames > 0) {
+            return String.format(Locale.getDefault(), "кадр %,d / %,d", snapshot.frame, snapshot.totalFrames);
+        }
+        return snapshot.frame > 0 ? String.format(Locale.getDefault(), "кадр %,d", snapshot.frame) : "ожидание кадра";
+    }
+
     private void closeExport() {
         if (exportDialog != null) {
-            exportDialog.dismiss();
-            exportDialog = null;
+            Dialog dialog = exportDialog;
+            clearExportDialog();
+            dialog.dismiss();
         }
+    }
+
+    private void clearExportDialog() {
+        exportDialog = null;
+        exportProgress = null;
+        exportPreview = null;
+        exportPreviewFrame = null;
+        shownExportPreview = null;
     }
 
     private Dialog showDialog(LinearLayout content) {
@@ -3376,10 +3471,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         updateScreenStatuses();
         liveInputs.onHostStart();
         reconcileLiveDevices();
+        showExportProgress();
         nodePreviews.onHostStart();
         preview.onHostStart();
         updateTimeline();
-        showExportProgress();
     }
 
     @Override
