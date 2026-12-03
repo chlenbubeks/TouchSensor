@@ -1,0 +1,94 @@
+# Файлы релизов TouchSensor
+
+В архиве 15 оригинальных APK, семь ZIP с исходниками и шесть версий SKILL.md.
+
+[Исходники текущей версии](https://github.com/chlenbubeks/TouchSensor/tree/main) · [Каталог версий](https://github.com/chlenbubeks/TouchSensor/blob/main/RELEASES.md)
+
+## [v0.654](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.654)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.654/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.654-SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.654/TouchSensor-0.654-SKILL.md?raw=1)
+- [TouchSensor-0.654-source.zip](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.654/TouchSensor-0.654-source.zip?raw=1)
+- [TouchSensor-0.654.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.654/TouchSensor-0.654.apk?raw=1)
+
+## [v0.653](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.653)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.653/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.653-SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.653/TouchSensor-0.653-SKILL.md?raw=1)
+- [TouchSensor-0.653-source.zip](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.653/TouchSensor-0.653-source.zip?raw=1)
+- [TouchSensor-0.653.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.653/TouchSensor-0.653.apk?raw=1)
+
+## [v0.652](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.652)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.652/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.652-SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.652/TouchSensor-0.652-SKILL.md?raw=1)
+- [TouchSensor-0.652-source.zip](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.652/TouchSensor-0.652-source.zip?raw=1)
+- [TouchSensor-0.652.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.652/TouchSensor-0.652.apk?raw=1)
+
+## [v0.651](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.651)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.651/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.651-SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.651/TouchSensor-0.651-SKILL.md?raw=1)
+- [TouchSensor-0.651-source.zip](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.651/TouchSensor-0.651-source.zip?raw=1)
+- [TouchSensor-0.651.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.651/TouchSensor-0.651.apk?raw=1)
+
+## [v0.65](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.65)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.65/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.65-SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.65/TouchSensor-0.65-SKILL.md?raw=1)
+- [TouchSensor-0.65-source.zip](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.65/TouchSensor-0.65-source.zip?raw=1)
+- [TouchSensor-0.65.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.65/TouchSensor-0.65.apk?raw=1)
+
+## [v0.64](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.64)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.64/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.64-SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.64/TouchSensor-0.64-SKILL.md?raw=1)
+- [TouchSensor-0.64-source.zip](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.64/TouchSensor-0.64-source.zip?raw=1)
+- [TouchSensor-0.64.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.64/TouchSensor-0.64.apk?raw=1)
+
+## [v0.63](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.63)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.63/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.63-node-audit.html](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.63/TouchSensor-0.63-node-audit.html?raw=1)
+- [TouchSensor-0.63-source.zip](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.63/TouchSensor-0.63-source.zip?raw=1)
+- [TouchSensor-0.63.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.63/TouchSensor-0.63.apk?raw=1)
+
+## [v0.62](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.62)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.62/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.62.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.62/TouchSensor-0.62.apk?raw=1)
+
+## [v0.61](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.61)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.61/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.61.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.61/TouchSensor-0.61.apk?raw=1)
+
+## [v0.6.0](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.6.0)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.6.0/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.6.0.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.6.0/TouchSensor-0.6.0.apk?raw=1)
+
+## [v0.5.0](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.5.0)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.5.0/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.5.0.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.5.0/TouchSensor-0.5.0.apk?raw=1)
+
+## [v0.4.0](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.4.0)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.4.0/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.4.0.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.4.0/TouchSensor-0.4.0.apk?raw=1)
+
+## [v0.3.0](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.3.0)
+
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.3.0/SHA256SUMS.txt?raw=1)
+- [TouchSensor-0.3.0.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.3.0/TouchSensor-0.3.0.apk?raw=1)
+
+## [v0.2.0](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.2.0)
+
+- [Nodeframe-0.2.0.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.2.0/Nodeframe-0.2.0.apk?raw=1)
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.2.0/SHA256SUMS.txt?raw=1)
+
+## [v0.1.0](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.1.0)
+
+- [Nodeframe-0.1.0.apk](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.1.0/Nodeframe-0.1.0.apk?raw=1)
+- [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.1.0/SHA256SUMS.txt?raw=1)

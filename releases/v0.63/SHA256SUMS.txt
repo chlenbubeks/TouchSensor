@@ -1,0 +1,3 @@
+9e90785791bbf082ae22733f634046e6c42dee0056833edbbf83df6193eabbb3  TouchSensor-0.63-node-audit.html
+e03d40acd1e33fd00e35d3b31e76b4e0c121ad111daf560e4575cdf837d2f04c  TouchSensor-0.63-source.zip
+bfee5943e10bc4ee496a9bb921866c9b178655e0a0bb4e97fcac7e8ade129b8a  TouchSensor-0.63.apk
