@@ -10,8 +10,8 @@ android {
         applicationId 'com.nodeframe.mobile'
         minSdk 24
         targetSdk 35
-        versionCode 66
-        versionName '0.651'
+        versionCode 67
+        versionName '0.652'
     }
 
     sourceSets {

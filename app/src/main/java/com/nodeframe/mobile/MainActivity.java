@@ -32,6 +32,7 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.method.DigitsKeyListener;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ContextThemeWrapper;
@@ -497,8 +498,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             window.setStatusBarContrastEnforced(false);
             window.setNavigationBarContrastEnforced(false);
         }
+        View decor = window.peekDecorView();
+        if (decor == null) return;
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = window.getInsetsController();
+            if (!decor.isAttachedToWindow()) return;
+            WindowInsetsController controller = decor.getWindowInsetsController();
             if (controller != null) {
                 controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -514,7 +518,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                 if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
-            window.getDecorView().setSystemUiVisibility(flags);
+            decor.setSystemUiVisibility(flags);
         }
     }
 
@@ -2127,8 +2131,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 ? null : TopProgram.compile(document, node.id);
         String guidance;
         if (input) {
-            addScreenAction(content, "Начать захват экрана", ScreenRequest.CAPTURE, null, true);
-            guidance = "Android попросит разрешение на захват всего экрана. Защищённые окна могут быть скрыты.";
+            addScreenAction(content, "Захватить весь экран", ScreenRequest.CAPTURE, null, true);
+            guidance = "Для слоя поверх приложения запускай захват и вывод одной кнопкой в Screen Out.";
         } else {
             if (program == null) {
                 guidance = "Подключи изображение или цепочку нод ко входу Screen Out.";
@@ -2138,7 +2142,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     addScreenAction(content, "Живой эффект поверх приложения", ScreenRequest.LIVE_APP, node.id, true);
                 }
                 addScreenAction(content, "Показать обработанный снимок", ScreenRequest.SNAPSHOT, node.id, !canGoLive);
-                guidance = canGoLive ? "Для живого эффекта выбери одно приложение в окне Android."
+                guidance = canGoLive ? "Если выбор приложения в Android недоступен, используй обработанный снимок."
                         : "После разрешения есть 3 секунды, чтобы открыть экран для снимка.";
             } else {
                 addScreenAction(content, "Показать поверх приложений", ScreenRequest.OUTPUT, node.id, true);
@@ -2252,17 +2256,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 toast("Запускаю слой поверх приложений");
                 break;
             case SNAPSHOT:
-                confirmScreenRequest("Снимок всего экрана",
-                        "После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. "
-                                + "TouchSensor покажет обработанный снимок поверх приложений.");
+                confirmScreenSnapshot();
                 break;
             case LIVE_APP:
-                String instructions = "В окне Android выбери захват одного приложения, затем укажи нужное приложение.";
-                if (ScreenSessionService.requiresLiveScopeCheck()) {
-                    instructions += " Когда откроется выбранное приложение, вернись на секунду в TouchSensor "
-                            + "и снова открой это приложение. Так TouchSensor проверит режим захвата.";
-                }
-                confirmScreenRequest("Живой эффект поверх приложения", instructions);
+                confirmLiveScreenOutput();
                 break;
             case CAPTURE:
                 openScreenConsent();
@@ -2270,8 +2267,29 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
-    private void confirmScreenRequest(String title, String instructions) {
-        showImmersive(alertBuilder().setTitle(title).setMessage(instructions)
+    private void confirmScreenSnapshot() {
+        showImmersive(screenConsentDialog("Снимок всего экрана",
+                "После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. "
+                        + "TouchSensor покажет обработанный снимок поверх приложений.").create());
+    }
+
+    private void confirmLiveScreenOutput() {
+        String instructions = "В окне Android выбери «Показать приложение». "
+                + "Если пункт серый, нажми «Отмена» в окне Android и выбери обработанный снимок в Screen Out.";
+        if (ScreenSessionService.requiresLiveScopeCheck()) {
+            instructions += " Когда откроется выбранное приложение, вернись в TouchSensor и снова открой его. "
+                    + "Так TouchSensor проверит режим захвата.";
+        }
+        showImmersive(screenConsentDialog("Живой эффект поверх приложения", instructions)
+                .setNeutralButton("Снимок экрана", (dialog, which) -> {
+                    dialog.dismiss();
+                    pendingScreenAction = ScreenRequest.SNAPSHOT;
+                    confirmScreenSnapshot();
+                }).create());
+    }
+
+    private AlertDialog.Builder screenConsentDialog(String title, String instructions) {
+        return alertBuilder().setTitle(title).setMessage(instructions)
                 .setNegativeButton("Отмена", (dialog, which) -> clearScreenRequest())
                 .setOnCancelListener(dialog -> clearScreenRequest())
                 .setPositiveButton("Далее", (dialog, which) -> {
@@ -2280,7 +2298,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     } catch (RuntimeException error) {
                         screenRequestError(error);
                     }
-                }).create());
+                });
     }
 
     private void finishScreenRequest(int request, int result, Intent data) {
@@ -2336,9 +2354,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void screenRequestError(RuntimeException error) {
+        Log.w("TouchSensorScreen", "Screen request failed: " + pendingScreenAction, error);
         clearScreenRequest();
         updateScreenStatuses();
-        toast(error.getMessage() == null ? "Не удалось запустить экранную сессию" : error.getMessage());
+        String message = error instanceof IllegalArgumentException || error instanceof IllegalStateException
+                ? error.getMessage() : null;
+        toast(message == null ? "Не удалось открыть режим захвата или вывода экрана" : message);
     }
 
     private void saveProjectExample() {
@@ -3158,18 +3179,31 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showImmersive(Dialog dialog) {
         Window window = dialog.getWindow();
+        View decor = window == null ? null : window.getDecorView();
         if (window != null) {
             window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
             hideSystemBars(window);
-            window.getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+            decor.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
                 if (focused) hideSystemBars(window);
             });
+            if (!decor.isAttachedToWindow()) {
+                decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View view) {
+                        view.removeOnAttachStateChangeListener(this);
+                        hideSystemBars(window);
+                    }
+
+                    @Override public void onViewDetachedFromWindow(View view) { }
+                });
+            }
         }
         dialog.setOnDismissListener(ignored -> hideSystemBars());
-        dialog.show();
-        if (window == null) return;
-        hideSystemBars(window);
-        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        try {
+            dialog.show();
+            hideSystemBars(window);
+        } finally {
+            if (window != null) window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        }
     }
 
     private LinearLayout dialogContent(String title) {
