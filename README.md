@@ -4,6 +4,7 @@
 
 [Исходники текущей версии](https://github.com/chlenbubeks/TouchSensor/tree/main) · [Каталог версий](https://github.com/chlenbubeks/TouchSensor/blob/main/RELEASES.md)
 
+- [TouchSensor 0.7](releases/v0.7/)
 ## [v0.654](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases/v0.654)
 
 - [SHA256SUMS.txt](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.654/SHA256SUMS.txt?raw=1)
