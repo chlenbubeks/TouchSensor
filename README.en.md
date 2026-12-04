@@ -4,7 +4,7 @@
 
 TouchSensor is a node-based Android editor for video, images, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
+**[Download TouchSensor 0.7](../../releases/tag/v0.7)** · **[Release archive](RELEASES.md)** · **[Node and project guide (Russian)](SKILL.md)**
 
 The app defaults to English. To switch to Russian, go to **Settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
