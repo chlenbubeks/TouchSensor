@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.Notification;
@@ -64,21 +66,48 @@ public final class ScreenSessionService extends Service {
     private static final int APP_CHECK_TIMEOUT_MS = 30_000;
     private static final int APP_FRAME_TIMEOUT_MS = 7_000;
     private static final int OVERLAY_TEST_DURATION_MS = 7_000;
-    private static final String CHECK_APP = "Для проверки открой TouchSensor, затем выбранное приложение";
-    private static final String WAIT_FOR_APP = "Открой выбранное приложение";
-    private static final String WAIT_FOR_FRAME = "Ожидание кадра для Screen Out";
-    private static final String OFF = "";
+    private static final StatusMessage CHECK_APP = new StatusMessage(
+            "To confirm the capture, open TouchSensor, then return to the selected app",
+            "Для проверки открой TouchSensor, затем выбранное приложение");
+    private static final StatusMessage WAIT_FOR_APP = new StatusMessage(
+            "Open the selected app", "Открой выбранное приложение");
+    private static final StatusMessage WAIT_FOR_FRAME = new StatusMessage(
+            "Waiting for a Screen Out frame", "Ожидание кадра для Screen Out");
+    private static final StatusMessage STOPPING = new StatusMessage(
+            "Stopping screen session…", "Остановка экранной сессии…");
+    private static final StatusMessage STOPPED_ON_RESIZE = new StatusMessage(
+            "Screen capture stopped after the resolution changed", "Захват экрана остановлен при смене разрешения");
+    private static final StatusMessage TRANSPARENT_FRAME = new StatusMessage(
+            "The Screen Out overlay is fully transparent", "Слой Screen Out полностью прозрачный");
+    private static final StatusMessage LIVE_FRAME = new StatusMessage(
+            "The live Screen Out overlay is ready", "Живой слой Screen Out отрисован");
+    private static final StatusMessage SNAPSHOT_FRAME = new StatusMessage(
+            "The processed snapshot is ready", "Обработанный снимок отрисован");
+    private static final StatusMessage OFF = new StatusMessage("", "");
 
     private static Request pending;
     private static long nextId;
     private static volatile boolean running;
-    private static volatile String status = OFF;
+    private static volatile StatusMessage status = OFF;
     private static volatile boolean previewOnly;
     private static final CopyOnWriteArraySet<Runnable> statusListeners = new CopyOnWriteArraySet<>();
     private static WeakReference<ScreenSessionService> currentService = new WeakReference<>(null);
     private static boolean editorForeground;
 
     private enum Mode { DISPLAY, SNAPSHOT, APP_OVERLAY, OVERLAY_ONLY, TEST }
+
+    private record StatusMessage(String english, String russian) {
+        String text() { return tr(english, russian); }
+    }
+
+    private static final class SessionException extends IllegalStateException {
+        final StatusMessage status;
+
+        SessionException(String english, String russian) {
+            super(tr(english, russian));
+            status = new StatusMessage(english, russian);
+        }
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
@@ -104,8 +133,8 @@ public final class ScreenSessionService extends Service {
     private Request active;
     private Capture capture;
     private Overlay overlay;
-    private View testView;
-    private final Runnable endOverlayTest = () -> finish("Проверка слоя завершена", false);
+    private TextView testView;
+    private final Runnable endOverlayTest = () -> finish(new StatusMessage("Overlay test finished", "Проверка слоя завершена"), false);
 
     public static Intent captureIntent(Context context) {
         return captureIntent(context, false);
@@ -113,7 +142,7 @@ public final class ScreenSessionService extends Service {
 
     public static Intent captureIntent(Context context, boolean selectedApp) {
         MediaProjectionManager manager = context.getSystemService(MediaProjectionManager.class);
-        if (manager == null) throw new IllegalStateException("Захват экрана недоступен");
+        if (manager == null) throw new IllegalStateException(tr("Screen capture is unavailable", "Захват экрана недоступен"));
         if (Build.VERSION.SDK_INT < 34) return manager.createScreenCaptureIntent();
         if (!selectedApp) {
             return manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay());
@@ -188,7 +217,7 @@ public final class ScreenSessionService extends Service {
         Mode mode = outputMode(program.screenInput, selectedApp);
         requireOverlayPermission(context);
         if (program.deviceInput) {
-            throw new IllegalArgumentException("Вывод поверх приложений не поддерживает графы с камерой или микрофоном");
+            throw new IllegalArgumentException(tr("Overlay output does not support graphs with a camera or microphone", "Вывод поверх приложений не поддерживает графы с камерой или микрофоном"));
         }
         Intent consent = program.screenInput ? checkedConsent(resultCode, resultData) : null;
         enqueue(context, program, settings == null ? ProjectSettings.DEFAULT : settings, consent, mode);
@@ -229,9 +258,11 @@ public final class ScreenSessionService extends Service {
 
     private static void requireOverlayPermission(Context context) {
         if (Build.VERSION.SDK_INT < 26) {
-            throw new IllegalStateException("Вывод поверх приложений доступен с Android 8");
+            throw new IllegalStateException(tr("Overlay output requires Android 8 or later", "Вывод поверх приложений доступен с Android 8"));
         }
-        if (!Settings.canDrawOverlays(context)) throw new IllegalStateException("Разреши показ поверх приложений");
+        if (!Settings.canDrawOverlays(context)) {
+            throw new SessionException("Allow TouchSensor to display over other apps", "Разреши показ поверх приложений");
+        }
     }
 
     public static boolean isRunning() {
@@ -239,7 +270,7 @@ public final class ScreenSessionService extends Service {
     }
 
     public static String status() {
-        return status;
+        return status.text();
     }
 
     public static boolean isPreviewOnly() {
@@ -254,7 +285,7 @@ public final class ScreenSessionService extends Service {
         statusListeners.remove(listener);
     }
 
-    private static void updateStatus(String message, boolean active, boolean preview) {
+    private static void updateStatus(StatusMessage message, boolean active, boolean preview) {
         if (running == active && previewOnly == preview && status.equals(message)) return;
         status = message;
         previewOnly = preview;
@@ -277,7 +308,7 @@ public final class ScreenSessionService extends Service {
         if (pending == null) return false;
         // A service started by startForegroundService must promote before it is stopped.
         pending.cancelled = true;
-        updateStatus("Остановка экранной сессии…", true, previewOnly);
+        updateStatus(STOPPING, true, previewOnly);
         return true;
     }
 
@@ -288,28 +319,28 @@ public final class ScreenSessionService extends Service {
     private static TopProgram outputProgram(GraphDocument document, String nodeId) {
         GraphDocument.Node node = document.find(nodeId);
         if (node == null || node.type != GraphDocument.Type.SCREEN_OUT || document.find(node.input(0)) == null) {
-            throw new IllegalArgumentException("Подключи изображение к входу Screen Out");
+            throw new IllegalArgumentException(tr("Connect an image to the Screen Out input", "Подключи изображение к входу Screen Out"));
         }
         TopProgram program = TopProgram.compile(document, nodeId);
         if (program == null || program.root.step.type != GraphDocument.Type.SCREEN_OUT) {
-            throw new IllegalArgumentException("Проверь цепочку изображения до Screen Out");
+            throw new IllegalArgumentException(tr("Check the image connections leading to Screen Out", "Проверь цепочку изображения до Screen Out"));
         }
         return program;
     }
 
     private static Intent checkedConsent(int resultCode, Intent data) {
         if (resultCode != Activity.RESULT_OK || data == null) {
-            throw new IllegalArgumentException("Разрешение на захват экрана не выдано");
+            throw new IllegalArgumentException(tr("Screen capture permission was not granted", "Разрешение на захват экрана не выдано"));
         }
         return data;
     }
 
     private static synchronized void enqueue(Context context, TopProgram program,
                                              ProjectSettings settings, Intent consent, Mode mode) {
-        if (running) throw new IllegalStateException("Сначала остановите текущую экранную сессию");
+        if (running) throw new IllegalStateException(tr("Stop the current screen session first", "Сначала остановите текущую экранную сессию"));
         long id = ++nextId;
         pending = new Request(id, program, settings, consent, mode);
-        updateStatus("Запуск экранной сессии…", true, false);
+        updateStatus(new StatusMessage("Starting screen session…", "Запуск экранной сессии…"), true, false);
         Intent start = new Intent(context, ScreenSessionService.class).setAction(ACTION_START)
                 .putExtra(JOB_ID, id);
         try {
@@ -317,8 +348,8 @@ public final class ScreenSessionService extends Service {
             else context.startService(start);
         } catch (RuntimeException error) {
             pending = null;
-            updateStatus("Android не разрешил запустить экранную сессию", false, false);
-            throw new IllegalStateException(status, error);
+            updateStatus(new StatusMessage("Android did not allow the screen session to start", "Android не разрешил запустить экранную сессию"), false, false);
+            throw new IllegalStateException(status(), error);
         }
     }
 
@@ -374,12 +405,12 @@ public final class ScreenSessionService extends Service {
         boolean promoted = false;
         try {
             boolean projection = request.consent != null && !request.cancelled;
-            String message = request.cancelled ? "Остановка экранной сессии…" : switch (request.mode) {
-                case SNAPSHOT -> "Снимок через 3 секунды";
+            StatusMessage message = request.cancelled ? STOPPING : switch (request.mode) {
+                case SNAPSHOT -> new StatusMessage("Snapshot in 3 seconds", "Снимок через 3 секунды");
                 case APP_OVERLAY -> requiresLiveScopeCheck() ? CHECK_APP : WAIT_FOR_APP;
-                case DISPLAY -> "Захват всего экрана";
+                case DISPLAY -> new StatusMessage("Entire screen capture", "Захват всего экрана");
                 case OVERLAY_ONLY -> WAIT_FOR_FRAME;
-                case TEST -> "Запуск проверки плавающего слоя";
+                case TEST -> new StatusMessage("Starting overlay test", "Запуск проверки плавающего слоя");
             };
             announce(message, projection);
             promoted = true;
@@ -389,7 +420,7 @@ public final class ScreenSessionService extends Service {
             }
             KeyguardManager keyguard = getSystemService(KeyguardManager.class);
             if (keyguard != null && keyguard.isKeyguardLocked()) {
-                finish("Экран заблокирован", true);
+                finish(new StatusMessage("The screen is locked", "Экран заблокирован"), true);
                 return START_NOT_STICKY;
             }
             if (request.consent != null) {
@@ -403,14 +434,16 @@ public final class ScreenSessionService extends Service {
             Log.w(TAG, "Screen session could not start", error);
             if (!promoted && request.consent != null) {
                 try {
-                    announce("Остановка экранной сессии…", false);
+                    announce(STOPPING, false);
                 } catch (RuntimeException promotionFailed) {
                     Log.w(TAG, "Could not finish foreground start", promotionFailed);
                 }
             }
             boolean cancelled = !completeStart(request);
-            String message = error instanceof IllegalStateException && error.getMessage() != null
-                    ? error.getMessage() : "Android не разрешил открыть экранную сессию";
+            StatusMessage message = error instanceof SessionException failure
+                    ? failure.status
+                    : new StatusMessage("Android did not allow the screen session",
+                            "Android не разрешил открыть экранную сессию");
             finish(cancelled ? OFF : message, !cancelled);
         }
         return START_NOT_STICKY;
@@ -420,9 +453,9 @@ public final class ScreenSessionService extends Service {
         return pending != null;
     }
 
-    private void announce(String message, boolean projection) {
+    private void announce(StatusMessage message, boolean projection) {
         updateStatus(message, true, capture != null && capture.isPreviewOnly());
-        Notification notification = buildNotification(message);
+        Notification notification = buildNotification(message.text());
         if (Build.VERSION.SDK_INT >= 29) {
             int type = projection ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                     : Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -437,7 +470,7 @@ public final class ScreenSessionService extends Service {
         Notification.Builder notice;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Захват и вывод экрана",
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL, tr("Screen capture and overlay", "Захват и вывод экрана"),
                     NotificationManager.IMPORTANCE_LOW));
             notice = new Notification.Builder(this, CHANNEL);
         } else {
@@ -457,16 +490,18 @@ public final class ScreenSessionService extends Service {
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setShowWhen(false)
-                .addAction(new Notification.Action.Builder(null, "Стоп", stop).build())
+                .addAction(new Notification.Action.Builder(null, tr("Stop", "Стоп"), stop).build())
                 .build();
     }
 
     private void beginCapture(Request request) {
         MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
-        if (manager == null) throw new IllegalStateException("Захват экрана недоступен");
+        if (manager == null) throw new SessionException("Screen capture is unavailable", "Захват экрана недоступен");
         MediaProjection projection = manager.getMediaProjection(Activity.RESULT_OK, request.consent);
         request.consent = null;
-        if (projection == null) throw new IllegalStateException("Системное разрешение на захват отозвано");
+        if (projection == null) {
+            throw new SessionException("The system revoked screen capture permission", "Системное разрешение на захват отозвано");
+        }
         capture = new Capture(request, projection);
         projection.registerCallback(capture.callback, main);
         DisplayMetrics metrics = displayMetrics();
@@ -475,7 +510,9 @@ public final class ScreenSessionService extends Service {
         creation.makeReader(size[0], size[1]);
         creation.display = projection.createVirtualDisplay("TouchSensor", size[0], size[1], metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, creation.reader.getSurface(), null, main);
-        if (creation.display == null) throw new IllegalStateException("Не удалось открыть захват экрана");
+        if (creation.display == null) {
+            throw new SessionException("Could not open screen capture", "Не удалось открыть захват экрана");
+        }
         if (request.snapshot()) {
             worker.postDelayed(creation.freeze, SNAPSHOT_DELAY_MS);
             main.postDelayed(creation.timeout, SNAPSHOT_TIMEOUT_MS);
@@ -486,14 +523,14 @@ public final class ScreenSessionService extends Service {
 
     private DisplayMetrics displayMetrics() {
         Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
-        if (display == null) throw new IllegalStateException("Основной дисплей недоступен");
+        if (display == null) throw new SessionException("The primary display is unavailable", "Основной дисплей недоступен");
         DisplayMetrics metrics = new DisplayMetrics();
         display.getRealMetrics(metrics);
         return metrics;
     }
 
     private static int[] frameSize(int width, int height) {
-        if (width <= 0 || height <= 0) throw new IllegalArgumentException("Некорректные размеры экрана");
+        if (width <= 0 || height <= 0) throw new IllegalArgumentException(tr("Invalid screen dimensions", "Некорректные размеры экрана"));
         float scale = Math.min(1, MAX_EDGE / (float) Math.max(width, height));
         return new int[] { Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)) };
     }
@@ -506,7 +543,7 @@ public final class ScreenSessionService extends Service {
             resizeCapture(session, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi);
         } catch (RuntimeException error) {
             Log.w(TAG, "Could not resize screen capture", error);
-            finish("Захват экрана остановлен при смене разрешения", true);
+            finish(STOPPED_ON_RESIZE, true);
         }
     }
 
@@ -516,7 +553,7 @@ public final class ScreenSessionService extends Service {
             session.resize(width, height, density);
         } catch (RuntimeException error) {
             Log.w(TAG, "Could not resize screen capture", error);
-            finish("Захват экрана остановлен при смене разрешения", true);
+            finish(STOPPED_ON_RESIZE, true);
         }
     }
 
@@ -529,7 +566,7 @@ public final class ScreenSessionService extends Service {
         float density = getResources().getDisplayMetrics().density;
         int padding = Math.round(18 * density);
         TextView label = new TextView(this);
-        label.setText("TouchSensor · проверка слоя");
+        label.setText(tr("TouchSensor · Overlay test", "TouchSensor · проверка слоя"));
         label.setTextSize(18);
         label.setTextColor(Color.BLACK);
         label.setPadding(padding, padding, padding, padding);
@@ -540,7 +577,7 @@ public final class ScreenSessionService extends Service {
         label.setBackground(background);
         attachOverlayView(label, -2, -2, 1f);
         testView = label;
-        publishStatus("Проверочный слой открыт на 7 секунд");
+        publishStatus(new StatusMessage("The test overlay is visible for 7 seconds", "Проверочный слой открыт на 7 секунд"));
         main.postDelayed(endOverlayTest, OVERLAY_TEST_DURATION_MS);
     }
 
@@ -548,7 +585,7 @@ public final class ScreenSessionService extends Service {
     private WindowManager.LayoutParams attachOverlayView(View view, int width, int height, float opacity) {
         requireOverlayPermission(this);
         if (windows == null || !displayIsInteractive()) {
-            throw new IllegalStateException("Разблокируй экран перед началом вывода");
+            throw new SessionException("Unlock the screen to start overlay output", "Разблокируй экран перед началом вывода");
         }
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, height,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -595,17 +632,30 @@ public final class ScreenSessionService extends Service {
                 overlay.close();
                 overlay = null;
             }
-            fallbackToPreview(session, "Android не открыл слой. Эффект доступен в предпросмотре");
+            fallbackToPreview(session, new StatusMessage("Android could not open the overlay. The effect is available in the preview", "Android не открыл слой. Эффект доступен в предпросмотре"));
         }
     }
 
-    private void publishStatus(String message) {
+    private void publishStatus(StatusMessage message) {
         if (active == null) return;
         boolean preview = capture != null && capture.isPreviewOnly();
         if (status.equals(message) && previewOnly == preview) return;
         updateStatus(message, true, preview);
+        publishNotification();
+    }
+
+    static void refreshLanguage() {
+        ScreenSessionService service = currentService.get();
+        if (service == null || service.active == null) return;
+        if (service.testView != null) {
+            service.testView.setText(tr("TouchSensor · Overlay test", "TouchSensor · проверка слоя"));
+        }
+        service.publishNotification();
+    }
+
+    private void publishNotification() {
         NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(message));
+        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(status()));
     }
 
     private void setCapturedVisibility(Capture session, boolean visible) {
@@ -637,7 +687,7 @@ public final class ScreenSessionService extends Service {
         if (!confirmed && session.scope.isSelectionConfirmed()) publishStatus(WAIT_FOR_APP);
     }
 
-    private void fallbackToPreview(Capture session, String message) {
+    private void fallbackToPreview(Capture session, StatusMessage message) {
         if (capture != session) return;
         session.previewOnly();
         publishStatus(message);
@@ -653,15 +703,15 @@ public final class ScreenSessionService extends Service {
             beginOverlay(source.request);
         } catch (RuntimeException error) {
             Log.w(TAG, "Screen snapshot output could not start", error);
-            finish("Не удалось показать снимок поверх приложений", true);
+            finish(new StatusMessage("Could not show the snapshot over other apps", "Не удалось показать снимок поверх приложений"), true);
         }
     }
 
-    private void finish(String message, boolean showError) {
+    private void finish(StatusMessage message, boolean showError) {
         clearSession();
         updateStatus(message, false, false);
         stopForeground(STOP_FOREGROUND_REMOVE);
-        if (showError) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        if (showError) Toast.makeText(this, message.text(), Toast.LENGTH_LONG).show();
         stopSelf();
     }
 
@@ -847,15 +897,15 @@ public final class ScreenSessionService extends Service {
                     publish(source, pixels, epoch);
                 }
             } catch (IllegalStateException error) {
-                if (!closed && reader == source) fail("Не удалось получить кадр экрана", error);
+                if (!closed && reader == source) fail(new StatusMessage("Could not get a screen frame", "Не удалось получить кадр экрана"), error);
             } catch (RuntimeException | OutOfMemoryError error) {
-                fail("Не удалось обработать кадр экрана", error);
+                fail(new StatusMessage("Could not process a screen frame", "Не удалось обработать кадр экрана"), error);
             }
         }
 
         Bitmap readPixels(Image image) {
             Image.Plane plane = image.getPlanes()[0];
-            if (plane.getPixelStride() != 4) throw new IllegalArgumentException("Неподдерживаемый формат кадра");
+            if (plane.getPixelStride() != 4) throw new IllegalArgumentException(tr("Unsupported frame format", "Неподдерживаемый формат кадра"));
             int width = image.getWidth();
             int height = image.getHeight();
             int rowSize = width * 4;
@@ -901,23 +951,23 @@ public final class ScreenSessionService extends Service {
         }
 
         void captureTimedOut() {
-            if (capture == this) finish("Не удалось получить снимок экрана", true);
+            if (capture == this) finish(new StatusMessage("Could not capture a screen snapshot", "Не удалось получить снимок экрана"), true);
         }
 
         void scopeTimedOut() {
             if (!isPreviewOnly() && (!scope.isSelectionConfirmed() || !visibilityObserved)) {
-                fallbackToPreview(this, "Захват одного приложения не подтверждён. Эффект открыт в предпросмотре. Для слоя можно запустить снимок");
+                fallbackToPreview(this, new StatusMessage("Single-app capture could not be confirmed. The effect is available in the preview. Try a snapshot to show an overlay", "Захват одного приложения не подтверждён. Эффект открыт в предпросмотре. Для слоя можно запустить снимок"));
             }
         }
 
         void firstAppFrameTimedOut() {
             if (overlayAllowed && ScreenFrames.current() == null) {
-                fallbackToPreview(this, "Android не передал кадр выбранного приложения. Можно запустить снимок");
+                fallbackToPreview(this, new StatusMessage("Android did not provide a frame from the selected app. Try a snapshot", "Android не передал кадр выбранного приложения. Можно запустить снимок"));
             }
         }
 
-        void fail(String message, Throwable error) {
-            Log.w(TAG, message, error);
+        void fail(StatusMessage message, Throwable error) {
+            Log.w(TAG, message.english(), error);
             main.post(() -> {
                 if (capture == this) finish(message, true);
             });
@@ -986,7 +1036,7 @@ public final class ScreenSessionService extends Service {
                 windows.updateViewLayout(view, layout);
             } catch (RuntimeException error) {
                 Log.w(TAG, "Overlay opacity update failed", error);
-                finish("Android не разрешил обновить слой Screen Out", true);
+                finish(new StatusMessage("Android did not allow the Screen Out overlay to update", "Android не разрешил обновить слой Screen Out"), true);
                 return;
             }
             if (framePresented) publishFrameStatus();
@@ -994,11 +1044,11 @@ public final class ScreenSessionService extends Service {
 
         private void publishFrameStatus() {
             if (layout.alpha == 0f) {
-                publishStatus("Слой Screen Out полностью прозрачный");
+                publishStatus(TRANSPARENT_FRAME);
             } else if (request.snapshot()) {
-                publishStatus("Обработанный снимок отрисован");
+                publishStatus(SNAPSHOT_FRAME);
             } else {
-                publishStatus("Живой слой Screen Out отрисован");
+                publishStatus(LIVE_FRAME);
             }
         }
 
@@ -1053,7 +1103,7 @@ public final class ScreenSessionService extends Service {
             } catch (IOException | RuntimeException | OutOfMemoryError error) {
                 Log.w(TAG, "Overlay render failed", error);
                 main.post(() -> {
-                    if (overlay == this) finish("Не удалось отрисовать Screen Out", true);
+                    if (overlay == this) finish(new StatusMessage("Could not render Screen Out", "Не удалось отрисовать Screen Out"), true);
                 });
             }
         }

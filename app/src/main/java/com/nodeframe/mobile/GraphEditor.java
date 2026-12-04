@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -128,7 +130,7 @@ public final class GraphEditor extends View {
         textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         setClickable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        setContentDescription("Поле редактора нод");
+        setContentDescription(tr("Node editor canvas", "Поле редактора нод"));
     }
 
     public void setAppearance(boolean light, boolean showGrid) {
@@ -202,6 +204,19 @@ public final class GraphEditor extends View {
 
     public float centerWorldY() {
         return worldY(getHeight() / 2f);
+    }
+
+    float[] savedViewport() {
+        return new float[]{zoom, centerWorldX(), centerWorldY()};
+    }
+
+    void restoreViewport(float[] viewport) {
+        if (viewport.length != 3 || !(viewport[0] > 0f) || !Float.isFinite(viewport[0])
+                || !Float.isFinite(viewport[1]) || !Float.isFinite(viewport[2])) return;
+        zoom = viewport[0];
+        translationX = getWidth() / 2f - viewport[1] * pixelsPerUnit();
+        translationY = getHeight() / 2f - viewport[2] * pixelsPerUnit();
+        invalidate();
     }
 
     public void revealNode(GraphDocument.Node node, int leftReserve, int topReserve,

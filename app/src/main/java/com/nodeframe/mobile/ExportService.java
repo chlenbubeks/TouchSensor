@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -19,6 +21,7 @@ import android.provider.DocumentsContract;
 import android.util.Log;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 
 /** Owns an explicitly requested export independently of the editor activity. */
 public final class ExportService extends Service {
@@ -62,6 +65,7 @@ public final class ExportService extends Service {
             new ExportProgress().snapshot(), false);
     private static long sequence;
     private static Request pending;
+    private static WeakReference<ExportService> currentService = new WeakReference<>(null);
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable updateProgress = this::publishProgress;
@@ -76,19 +80,22 @@ public final class ExportService extends Service {
     public static long start(Context context, GraphDocument document, String nodeId, Uri destination,
                              ExportSettings options, ProjectSettings project) {
         if (isRunning()) {
-            throw new IllegalStateException("Экспорт уже выполняется");
+            throw new IllegalStateException(tr("An export is already running", "Экспорт уже выполняется"));
         }
         String target = nodeId != null ? nodeId : document.previewId();
         GraphDocument.RenderPlan plan = document.resolve(target);
         TopProgram program = plan.program != null ? plan.program : TopProgram.compile(document, target);
         if (destination == null || options == null || project == null || !plan.available() || program == null) {
             discardDocument(context, destination);
-            throw new IllegalArgumentException("Укажи ноду с результатом и файл для экспорта");
+            throw new IllegalArgumentException(tr("Choose an output node and a destination file", "Укажи ноду с результатом и файл для экспорта"));
         }
         if (program.liveInput) {
             discardDocument(context, destination);
-            String source = program.screenInput ? "захват экрана" : "камера или микрофон";
-            throw new IllegalArgumentException("В графе используется " + source + ". Открой запись предпросмотра");
+            throw new IllegalArgumentException(program.screenInput
+                    ? tr("This graph uses screen capture. Use output recording to save it",
+                            "В графе используется захват экрана. Открой запись предпросмотра")
+                    : tr("This graph uses a camera or microphone. Use output recording to save it",
+                            "В графе используется камера или микрофон. Открой запись предпросмотра"));
         }
         long id = ++sequence;
         Request task = new Request(id, plan, program, document.resolveAudioRoute(), destination, options, project);
@@ -105,7 +112,7 @@ public final class ExportService extends Service {
         } catch (RuntimeException error) {
             Log.w(TAG, "Could not start the foreground service", error);
             pending = null;
-            String message = "Android не разрешил запустить экспорт в фоне";
+            String message = tr("Android did not allow the background export to start", "Android не разрешил запустить экспорт в фоне");
             status = task.snapshot(-1, State.FAILED, message);
             discardDocument(context, destination);
             throw new IllegalStateException(message, error);
@@ -125,6 +132,11 @@ public final class ExportService extends Service {
         return status.progress;
     }
 
+    static void refreshLanguage() {
+        ExportService service = currentService.get();
+        if (service != null && service.foreground) service.publishNotification();
+    }
+
     public static void cancel(Context context) {
         Snapshot job = status;
         if (job.state == State.RUNNING) {
@@ -138,6 +150,11 @@ public final class ExportService extends Service {
 
     @Override public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        currentService = new WeakReference<>(this);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -168,7 +185,7 @@ public final class ExportService extends Service {
             exporter.startProject(task.plan, task.program, task.destination, task.options, task.project,
                     task.audio, task.progress, new VideoExporter.Listener() {
                 @Override public void onCompleted() {
-                    if (request == task) finish(State.COMPLETED, "Видео сохранено");
+                    if (request == task) finish(State.COMPLETED, tr("Video saved", "Видео сохранено"));
                 }
 
                 @Override public void onError(String message) {
@@ -180,7 +197,7 @@ public final class ExportService extends Service {
             Log.w(TAG, "Foreground export could not start", error);
             if (exporter != null) exporter.cancel();
             discardDocument(this, request.destination);
-            finish(State.FAILED, "Не удалось запустить экспорт в фоне");
+            finish(State.FAILED, tr("Could not start the background export", "Не удалось запустить экспорт в фоне"));
         }
         return START_NOT_STICKY;
     }
@@ -219,8 +236,8 @@ public final class ExportService extends Service {
         if (!cancelling) {
             cancelling = true;
             main.removeCallbacks(updateProgress);
-            if (exporter == null) finish(State.CANCELLED, "Экспорт отменён");
-            else exporter.cancel(() -> finish(State.CANCELLED, "Экспорт отменён"));
+            if (exporter == null) finish(State.CANCELLED, tr("Export canceled", "Экспорт отменён"));
+            else exporter.cancel(() -> finish(State.CANCELLED, tr("Export canceled", "Экспорт отменён")));
         }
     }
 
@@ -232,10 +249,14 @@ public final class ExportService extends Service {
                 || status.phase != frames.phase || status.previewFrame != frames.previewFrame) {
             status = new Snapshot(request.id, progress, State.RUNNING, null, frames,
                     request.options.suspendNodePreviews);
-            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,
-                    notification(status));
+            publishNotification();
         }
         main.postDelayed(updateProgress, 500L);
+    }
+
+    private void publishNotification() {
+        NotificationManager notifications = getSystemService(NotificationManager.class);
+        if (notifications != null) notifications.notify(NOTIFICATION_ID, notification(status));
     }
 
     private Notification notification(Snapshot snapshot) {
@@ -243,7 +264,7 @@ public final class ExportService extends Service {
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= 26) {
             notifications.createNotificationChannel(new NotificationChannel(
-                    CHANNEL_ID, "Экспорт видео", NotificationManager.IMPORTANCE_LOW));
+                    CHANNEL_ID, tr("Video export", "Экспорт видео"), NotificationManager.IMPORTANCE_LOW));
             builder = new Notification.Builder(this, CHANNEL_ID);
         } else {
             builder = new Notification.Builder(this).setPriority(Notification.PRIORITY_LOW);
@@ -256,24 +277,24 @@ public final class ExportService extends Service {
         if (snapshot.state == State.RUNNING) {
             PendingIntent cancel = PendingIntent.getService(this, (int) snapshot.jobId, cancelIntent(this, snapshot.jobId),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            return builder.setContentTitle("TouchSensor · Экспорт видео")
+            return builder.setContentTitle(tr("TouchSensor · Video export", "TouchSensor · Экспорт видео"))
                     .setContentText(frameStatus(snapshot))
                     .setProgress(100, Math.max(0, snapshot.progress), snapshot.progress < 0).setOngoing(true)
-                    .addAction(new Notification.Action.Builder(null, "Отменить", cancel).build()).build();
+                    .addAction(new Notification.Action.Builder(null, tr("Cancel", "Отменить"), cancel).build()).build();
         }
-        return builder.setContentTitle("TouchSensor · Экспорт видео")
+        return builder.setContentTitle(tr("TouchSensor · Video export", "TouchSensor · Экспорт видео"))
                 .setContentText(snapshot.message).setAutoCancel(true).build();
     }
 
     private static String frameStatus(Snapshot snapshot) {
-        if (snapshot.phase == ExportProgress.Phase.SAVING) return "Сохранение MP4…";
+        if (snapshot.phase == ExportProgress.Phase.SAVING) return tr("Saving MP4…", "Сохранение MP4…");
         if (snapshot.frame > 0) {
-            String frames = "Кадр " + snapshot.frame;
+            String frames = tr("Frame ", "Кадр ") + snapshot.frame;
             if (snapshot.totalFrames > 0) frames += " / " + snapshot.totalFrames;
             return snapshot.progress < 0 ? frames : frames + " · " + snapshot.progress + "%";
         }
-        if (snapshot.phase == ExportProgress.Phase.PREPARING) return "Подготовка…";
-        return snapshot.progress < 0 ? "Кодирование…" : "Кодирование · " + snapshot.progress + "%";
+        if (snapshot.phase == ExportProgress.Phase.PREPARING) return tr("Preparing…", "Подготовка…");
+        return snapshot.progress < 0 ? tr("Encoding…", "Кодирование…") : tr("Encoding · ", "Кодирование · ") + snapshot.progress + "%";
     }
 
     private void finish(State state, String message) {
@@ -309,14 +330,15 @@ public final class ExportService extends Service {
 
     @Override public void onTimeout(int startId, int type) {
         if (exporter != null) exporter.cancel();
-        finish(State.FAILED, "Android остановил слишком долгий фоновый экспорт");
+        finish(State.FAILED, tr("Android stopped the export because it ran too long in the background", "Android остановил слишком долгий фоновый экспорт"));
     }
 
     @Override public void onDestroy() {
+        if (currentService.get() == this) currentService.clear();
         main.removeCallbacks(updateProgress);
         if (request != null) {
             if (exporter != null) exporter.cancel();
-            status = request.snapshot(status.progress, State.FAILED, "Экспорт прерван");
+            status = request.snapshot(status.progress, State.FAILED, tr("Export interrupted", "Экспорт прерван"));
             releaseResources(request);
             request = null;
         }

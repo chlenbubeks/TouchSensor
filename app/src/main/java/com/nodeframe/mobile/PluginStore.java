@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
@@ -82,7 +84,8 @@ public final class PluginStore {
     public NodePlugin importSpec(Uri uri) throws IOException {
         JSONObject manifest = readManifest(uri);
         if (!manifest.has("fragment") && manifest.has("fragmentFile")) {
-            throw new IOException("Для отдельного файла GLSL импортируйте всю папку плагина");
+            throw new IOException(tr("Import the whole plugin folder when the GLSL file is separate",
+                    "Для отдельного файла GLSL импортируйте всю папку плагина"));
         }
         NodePlugin spec = parse(manifest, null);
         save(spec);
@@ -94,7 +97,8 @@ public final class PluginStore {
         try {
             rootId = DocumentsContract.getTreeDocumentId(treeUri);
         } catch (IllegalArgumentException invalidUri) {
-            throw new IOException("Не удалось открыть папку плагинов", invalidUri);
+            throw new IOException(tr("Could not open the plugin folder", "Не удалось открыть папку плагинов"),
+                    invalidUri);
         }
         Map<String, NodePlugin> packages = new LinkedHashMap<>();
         TreeBudget budget = new TreeBudget();
@@ -103,7 +107,10 @@ public final class PluginStore {
         for (String child : root.folders) {
             readPackages(children(treeUri, child, budget).files, packages);
         }
-        if (packages.isEmpty()) throw new IOException("В папке нет JSON-описаний плагинов");
+        if (packages.isEmpty()) {
+            throw new IOException(tr("No plugin JSON manifests were found in the folder",
+                    "В папке нет JSON-описаний плагинов"));
+        }
         for (NodePlugin spec : packages.values()) save(spec);
         return new ArrayList<>(packages.values());
     }
@@ -134,7 +141,7 @@ public final class PluginStore {
             File path = location(id);
             if (!hasInstallFiles(path)) return false;
             new AtomicFile(path).delete();
-            if (hasInstallFiles(path)) throw new IOException("Не удалось удалить плагин");
+            if (hasInstallFiles(path)) throw new IOException(tr("Could not remove the plugin", "Не удалось удалить плагин"));
             return true;
         }
     }
@@ -142,15 +149,19 @@ public final class PluginStore {
     private NodePlugin readInstalled(File file) throws IOException {
         try (FileInputStream source = new AtomicFile(file).openRead()) {
             NodePlugin spec = NodePlugin.fromJson(read(source, MANIFEST_BYTES));
-            if (!file.equals(location(spec.id()))) throw new IOException("Имя файла и id плагина не совпадают");
+            if (!file.equals(location(spec.id()))) {
+                throw new IOException(tr("The filename and plugin ID differ", "Имя файла и id плагина не совпадают"));
+            }
             return spec;
         } catch (JSONException | IllegalArgumentException malformed) {
-            throw new IOException("Не удалось прочитать установленный плагин", malformed);
+            throw new IOException(tr("Could not read the installed plugin", "Не удалось прочитать установленный плагин"),
+                    malformed);
         }
     }
 
     private void requireUserPlugin(String id) {
-        if (!isUserPlugin(id)) throw new IllegalArgumentException("Выберите пользовательский плагин");
+        if (!isUserPlugin(id)) throw new IllegalArgumentException(tr("Choose a custom plugin",
+                "Выберите пользовательский плагин"));
     }
 
     private static boolean hasInstallFiles(File path) {
@@ -159,10 +170,11 @@ public final class PluginStore {
 
     private void saveInstalled(NodePlugin spec) throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
-            throw new IOException("Не удалось открыть папку плагинов");
+            throw new IOException(tr("Could not open the plugin folder", "Не удалось открыть папку плагинов"));
         }
         byte[] data = spec.toJsonString().getBytes(StandardCharsets.UTF_8);
-        if (data.length > MANIFEST_BYTES) throw new IOException("Файл плагина слишком большой");
+        if (data.length > MANIFEST_BYTES) throw new IOException(tr("Plugin file is too large",
+                "Файл плагина слишком большой"));
         AtomicFile target = new AtomicFile(location(spec.id()));
         FileOutputStream outgoing = target.startWrite();
         try {
@@ -183,15 +195,16 @@ public final class PluginStore {
             if (!manifest.has("fragment")) {
                 Object filename = manifest.opt("fragmentFile");
                 if (!(filename instanceof String) || !validSiblingName((String) filename)) {
-                    throw new IOException("fragmentFile должен указывать на файл в той же папке");
+                    throw new IOException(tr("fragmentFile must point to a file in the same folder",
+                            "fragmentFile должен указывать на файл в той же папке"));
                 }
                 Uri shaderUri = files.get(filename);
-                if (shaderUri == null) throw new IOException("Не найден файл " + filename);
+                if (shaderUri == null) throw new IOException(tr("File not found: ", "Не найден файл ") + filename);
                 shader = readUri(shaderUri, FRAGMENT_BYTES);
             }
             NodePlugin spec = parse(manifest, shader);
             if (packages.putIfAbsent(spec.id(), spec) != null) {
-                throw new IOException("Повторяется id плагина " + spec.id());
+                throw new IOException(tr("Duplicate plugin ID ", "Повторяется id плагина ") + spec.id());
             }
         }
     }
@@ -201,9 +214,11 @@ public final class PluginStore {
         try {
             Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
             try (Cursor entries = resolver.query(children, DOCUMENT_COLUMNS, null, null, null)) {
-                if (entries == null) throw new IOException("Не удалось прочитать папку плагинов");
+                if (entries == null) throw new IOException(tr("Could not read the plugin folder",
+                        "Не удалось прочитать папку плагинов"));
                 while (entries.moveToNext()) {
-                    if (++budget.entries > MAX_TREE_ENTRIES) throw new IOException("В папке слишком много файлов");
+                    if (++budget.entries > MAX_TREE_ENTRIES) throw new IOException(tr("The folder contains too many files",
+                            "В папке слишком много файлов"));
                     String id = entries.getString(0);
                     String name = entries.getString(1);
                     String type = entries.getString(2);
@@ -216,7 +231,7 @@ public final class PluginStore {
                 }
             }
         } catch (IllegalArgumentException | SecurityException inaccessible) {
-            throw new IOException("Нет доступа к папке плагинов", inaccessible);
+            throw new IOException(tr("Could not access the plugin folder", "Нет доступа к папке плагинов"), inaccessible);
         }
         return result;
     }
@@ -225,7 +240,7 @@ public final class PluginStore {
         try {
             return new JSONObject(readUri(uri, MANIFEST_BYTES));
         } catch (JSONException malformed) {
-            throw new IOException("Неверный JSON плагина", malformed);
+            throw new IOException(tr("Invalid plugin JSON", "Неверный JSON плагина"), malformed);
         }
     }
 
@@ -234,16 +249,17 @@ public final class PluginStore {
             return NodePlugin.fromManifest(json, shader);
         } catch (JSONException | IllegalArgumentException malformed) {
             String message = malformed.getMessage();
-            throw new IOException(message == null ? "Неверное описание плагина" : message, malformed);
+            throw new IOException(message == null ? tr("Invalid plugin manifest", "Неверное описание плагина") : message,
+                    malformed);
         }
     }
 
     private String readUri(Uri uri, int limit) throws IOException {
         try (InputStream input = resolver.openInputStream(uri)) {
-            if (input == null) throw new IOException("Не удалось открыть файл плагина");
+            if (input == null) throw new IOException(tr("Could not open the plugin file", "Не удалось открыть файл плагина"));
             return read(input, limit);
         } catch (SecurityException inaccessible) {
-            throw new IOException("Нет доступа к файлу плагина", inaccessible);
+            throw new IOException(tr("Could not access the plugin file", "Нет доступа к файлу плагина"), inaccessible);
         }
     }
 
@@ -251,7 +267,8 @@ public final class PluginStore {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] block = new byte[8192];
         for (int count; (count = source.read(block)) != -1; ) {
-            if (bytes.size() + count > limit) throw new IOException("Файл плагина слишком большой");
+            if (bytes.size() + count > limit) throw new IOException(tr("Plugin file is too large",
+                    "Файл плагина слишком большой"));
             bytes.write(block, 0, count);
         }
         String data = new String(bytes.toByteArray(), StandardCharsets.UTF_8);

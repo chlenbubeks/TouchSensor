@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -39,6 +41,27 @@ final class LiveInputs {
     private static final int AUDIO_RATE = 22050;
     private static final float[] SILENCE = new float[6];
 
+    private enum CameraStatus {
+        DISABLED("Enable the camera in Device In", "Включите камеру в Device In"),
+        OPENING("Opening camera…", "Открываем камеру…"),
+        MISSING("This camera is not available on the device", "Этой камеры нет на устройстве"),
+        START_FAILED("Could not start camera capture", "Не удалось начать съёмку"),
+        CONFIGURATION_FAILED("Could not configure the camera", "Не удалось настроить камеру"),
+        STREAM_FAILED("Could not open the camera stream", "Не удалось открыть поток камеры"),
+        DISCONNECTED("Camera disconnected", "Камера отключена"),
+        UNAVAILABLE("The camera is unavailable or in use", "Камера недоступна или занята");
+
+        private final String english;
+        private final String russian;
+
+        CameraStatus(String english, String russian) {
+            this.english = english;
+            this.russian = russian;
+        }
+
+        String text() { return tr(english, russian); }
+    }
+
     static synchronized LiveInputs shared(Context context) {
         if (instance == null) instance = new LiveInputs(context.getApplicationContext());
         return instance;
@@ -62,7 +85,7 @@ final class LiveInputs {
     private volatile boolean wantsMicrophone;
     private volatile Bitmap cameraFrame;
     private volatile int frameLens = -1;
-    private volatile String cameraStatus = "Включите камеру в Device In";
+    private volatile CameraStatus cameraStatus = CameraStatus.DISABLED;
     private volatile float[] microphone = SILENCE;
     private AudioRecord audioRecord;
     private int audioGeneration;
@@ -111,7 +134,7 @@ final class LiveInputs {
         float exposure = Float.isFinite(exposureEv) ? Math.max(-6f, Math.min(6f, exposureEv)) : 0f;
         if (requestedLens == lens && requestedFps == rate && requestedCapture == capture
                 && requestedExposure == exposure) return true;
-        if (requestedLens != lens || requestedFps != rate) cameraStatus = "Открываем камеру…";
+        if (requestedLens != lens || requestedFps != rate) cameraStatus = CameraStatus.OPENING;
         if (requestedLens != lens) cameraFrame = null;
         requestedLens = lens;
         requestedFps = rate;
@@ -136,7 +159,7 @@ final class LiveInputs {
         if (requestedLens == -1) return;
         requestedLens = -1;
         cameraFrame = null;
-        cameraStatus = "Включите камеру в Device In";
+        cameraStatus = CameraStatus.DISABLED;
         cameraChanged(true);
         worker.post(this::configureCamera);
     }
@@ -166,11 +189,14 @@ final class LiveInputs {
 
     String cameraStatus(int facing) {
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            return "Нужно разрешение камеры";
+            return tr("Camera permission is required", "Нужно разрешение камеры");
         }
         int lens = facing == 0 ? CameraCharacteristics.LENS_FACING_BACK : CameraCharacteristics.LENS_FACING_FRONT;
-        if (requestedLens == lens && !requestedCapture) return "Захват камеры приостановлен";
-        return requestedLens == lens ? cameraStatus : "Включите эту камеру в Device In";
+        if (requestedLens == lens && !requestedCapture) {
+            return tr("Camera capture is paused", "Захват камеры приостановлен");
+        }
+        return requestedLens == lens ? cameraStatus.text()
+                : tr("Enable this camera in Device In", "Включите эту камеру в Device In");
     }
 
     @SuppressLint("MissingPermission")
@@ -191,12 +217,12 @@ final class LiveInputs {
         if (lens == -1 || context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
         openLens = lens;
         openFps = fps;
-        cameraStatus = "Открываем камеру…";
+        cameraStatus = CameraStatus.OPENING;
         cameraChanged(true);
         int token = generation;
         try {
             CameraManager manager = context.getSystemService(CameraManager.class);
-            if (manager == null) throw new IllegalStateException("Камера недоступна");
+            if (manager == null) throw new IllegalStateException("Camera service is unavailable");
             String selected = null;
             CameraCharacteristics traits = null;
             for (String id : manager.getCameraIdList()) {
@@ -205,13 +231,13 @@ final class LiveInputs {
                 if (facing != null && facing == lens) { selected = id; traits = next; break; }
             }
             if (selected == null || traits == null) {
-                failCamera(token, "Этой камеры нет на устройстве");
+                failCamera(token, CameraStatus.MISSING);
                 return;
             }
             android.hardware.camera2.params.StreamConfigurationMap map =
                     traits.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Size[] sizes = map == null ? null : map.getOutputSizes(ImageFormat.YUV_420_888);
-            if (sizes == null || sizes.length == 0) throw new IllegalStateException("Нет подходящего формата камеры");
+            if (sizes == null || sizes.length == 0) throw new IllegalStateException("No supported camera format");
             Size size = Arrays.stream(sizes).min(java.util.Comparator.comparingLong(s ->
                     Math.abs((long) s.getWidth() * s.getHeight() - 640L * 480L))).orElse(sizes[0]);
             Range<Integer>[] ranges = traits.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -263,26 +289,26 @@ final class LiveInputs {
                                         repeatingRequest = request;
                                         applyRequestedExposure(request);
                                         try { configured.setRepeatingRequest(request.build(), null, worker); }
-                                        catch (Exception error) { failCamera(token, "Не удалось начать съёмку"); }
+                                        catch (Exception error) { failCamera(token, CameraStatus.START_FAILED); }
                                     }
                                     @Override public void onConfigureFailed(CameraCaptureSession failed) {
                                         failed.close();
-                                        failCamera(token, "Не удалось настроить камеру");
+                                        failCamera(token, CameraStatus.CONFIGURATION_FAILED);
                                     }
                                 }, worker);
-                    } catch (Exception error) { failCamera(token, "Не удалось открыть поток камеры"); }
+                    } catch (Exception error) { failCamera(token, CameraStatus.STREAM_FAILED); }
                 }
                 @Override public void onDisconnected(CameraDevice device) {
                     device.close();
-                    failCamera(token, "Камера отключена");
+                    failCamera(token, CameraStatus.DISCONNECTED);
                 }
                 @Override public void onError(CameraDevice device, int error) {
                     device.close();
-                    failCamera(token, "Камера недоступна или занята");
+                    failCamera(token, CameraStatus.UNAVAILABLE);
                 }
             }, worker);
         } catch (Exception error) {
-            failCamera(token, "Камера недоступна или занята");
+            failCamera(token, CameraStatus.UNAVAILABLE);
         }
     }
 
@@ -306,7 +332,7 @@ final class LiveInputs {
         return Math.floorMod(sensorAngle + sign * deviceAngle, 360);
     }
 
-    private void failCamera(int token, String message) {
+    private void failCamera(int token, CameraStatus message) {
         if (generation != token) return;
         int failedLens = openLens;
         int failedRate = openFps;

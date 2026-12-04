@@ -1,10 +1,12 @@
-# TouchSensor
+# TouchSensor 0.7
 
 [Русский](README.md) · **English**
 
 TouchSensor is a node-based Android editor for video, images, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[Download APKs and source archives](RELEASES.md)** · **[GitHub Releases](../../releases)** · **[Node and project guide (Russian)](SKILL.md)**
+**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
+
+The app defaults to English. To switch to Russian, go to **Settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
 ## Features
 
@@ -20,16 +22,16 @@ MATH and AUDIO nodes can drive image parameters. For example, `0.8 + 0.18 * Wave
 
 ## Quick start
 
-1. Download an APK from [Releases](../../releases) and install it on a phone running Android 7.0 or later. Each release lists download links in its description.
-2. Open **Projects** (Проекты), create a project, and set the resolution, frame rate, and duration.
+1. Install the APK on a phone running Android 7.0 or later.
+2. Open **Projects**, create a project, and set the resolution, frame rate, and duration.
 3. Tap **+**, add `Movie File In`, `Transform`, and `Output`, and choose a video in the first node. Connect them in that order.
-4. Open the `Output` inspector and tap **На вывод** to show the result. Change the scale or rotation in `Transform`. Preview settings let you set separate render resolutions and frame-rate limits for node cards and the output window.
+4. Open the `Output` inspector and tap **Show in output**. Change the scale or rotation in `Transform`. Preview settings let you set separate render resolutions and frame-rate limits for node cards and the output window.
 
 To hear a soundtrack, choose the media file in `Audio File In` and connect it to `Audio Out`. To drive a parameter with sound, connect the same source to `Audio Analyze` and select a channel such as `rms`, `peak`, or a frequency band via the parameter’s **ƒ** button. `Movie File In` provides the picture. `Audio File In` can read a separate audio file or a track from a supported video file.
 
 ## Projects and GLSL plugins
 
-Save projects as `.touchsensor.json` from the project menu. You can edit the UTF-8 file or generate it in a script and import it through **Projects → Open JSON project** (Проекты → Открыть проект JSON…). It stores resolution, frame rate, duration, node positions, wires, values, and expressions.
+Save projects as `.touchsensor.json` from the project menu. You can edit the UTF-8 file or generate it in a script and import it through **Projects → Open project JSON…**. It stores resolution, frame rate, duration, node positions, wires, values, and expressions.
 
 - The outer format is `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-каталог-нод-и-параметров).
 - Wires in `graph.connections` use `from`, `to`, and the zero-based `input` port. Expressions refer to node names. Wires refer to node IDs.
@@ -39,7 +41,7 @@ Save projects as `.touchsensor.json` from the project menu. You can edit the UTF
 
 - [Gradient and circle](examples/gradient-composite.touchsensor.json) demonstrates image compositing.
 - [LFO-driven transform](examples/audio-reactive-touchsensor.touchsensor.json) demonstrates parameter bindings and runs without external media.
-- [Luma Tint](examples/luma-tint.plugin.json) is a GLSL plugin that tints by luminance while preserving alpha. Import the JSON from the **Plugins** (Плагины) tab.
+- [Luma Tint](examples/luma-tint.plugin.json) is a GLSL plugin that tints by luminance while preserving alpha. Import the JSON from the **Plugins** tab.
 
 The **Plugins** tab includes templates for a generator, a one-input effect, and a two-input mixer. The JSON manifest defines ports and parameters, and the shader receives parameter values as uniforms. [SKILL.md](SKILL.md) covers the project and plugin formats, node parameters, and how to add a Java node.
 
@@ -51,7 +53,7 @@ The **Plugins** tab includes templates for a generator, a one-input effect, and 
 
 `Screen In` captures the display after you approve Android’s capture prompt. `Screen Out` draws a touch-through overlay on Android 8.0 or later after you grant permission to display over other apps. The inspector’s opacity slider updates the active overlay.
 
-For `Screen In → effect → Screen Out`, a live overlay uses **single-app capture** on compatible Android versions. Start it in the `Screen Out` inspector. On Android 14 QPR2 through Android 16, open the selected app, return briefly to TouchSensor, then reopen the selected app so TouchSensor can verify the capture scope. To process a frame of the **whole display**, choose **Показать обработанный снимок**. You have three seconds after approval to open the desired screen. Some protected windows block capture or overlays. Stop the session from the inspector, menu, or notification. [Android screen capture documentation](https://developer.android.com/media/grow/media-projection)
+For `Screen In → effect → Screen Out`, a live overlay uses **single-app capture** on compatible Android versions. Start it in the `Screen Out` inspector. On Android 14 QPR2 through Android 16, open the selected app, return briefly to TouchSensor, then reopen the selected app so TouchSensor can verify the capture scope. To process a frame of the **whole display**, choose **Show processed screenshot**. You have three seconds after approval to open the desired screen. Some protected windows block capture or overlays. Stop the session from the inspector, menu, or notification. [Android screen capture documentation](https://developer.android.com/media/grow/media-projection)
 
 ## Build from source
 

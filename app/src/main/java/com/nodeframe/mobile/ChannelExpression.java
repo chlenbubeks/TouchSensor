@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -36,7 +38,7 @@ final class ChannelExpression {
 
     static ChannelExpression parse(String source) {
         if (source == null || source.trim().isEmpty() || source.length() > 1024) {
-            throw new IllegalArgumentException("Введите короткое выражение");
+            throw new IllegalArgumentException(tr("Enter a short expression", "Введите короткое выражение"));
         }
         Parser parser = new Parser(source);
         Formula formula = parser.formula(0, 0);
@@ -201,7 +203,8 @@ final class ChannelExpression {
         void require(char wanted) { if (!take(wanted)) throw invalid(); }
 
         IllegalArgumentException invalid() {
-            return new IllegalArgumentException("Ошибка выражения около символа " + (index + 1));
+            return new IllegalArgumentException(tr("Expression error near character ",
+                    "Ошибка выражения около символа ") + (index + 1));
         }
     }
 

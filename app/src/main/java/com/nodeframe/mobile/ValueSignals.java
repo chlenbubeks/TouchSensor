@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -15,7 +17,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 
 final class ValueSignals implements AutoCloseable {
@@ -341,7 +342,7 @@ final class ValueSignals implements AutoCloseable {
         paint.setColor(0xff9df3cf);
         paint.setTextSize(height * .28f);
         paint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(String.format(Locale.ROOT, "%.4g", values[0]), width * .5f, height * .48f, paint);
+        canvas.drawText(String.format(AppLanguage.locale(), "%.4g", values[0]), width * .5f, height * .48f, paint);
         paint.setTextSize(height * .10f);
         canvas.drawText("chan1", width * .5f, height * .65f, paint);
         if (audio) {
@@ -389,7 +390,7 @@ final class ValueSignals implements AutoCloseable {
                         break;
                     }
                 }
-                if (audio == null) throw new IOException("Аудиодорожка не найдена");
+                if (audio == null) throw new IOException(tr("No audio track found", "Аудиодорожка не найдена"));
                 duration = audio.containsKey(MediaFormat.KEY_DURATION) ? audio.getLong(MediaFormat.KEY_DURATION) : 0;
                 created = MediaCodec.createDecoderByType(mime);
                 created.configure(audio, null, null, 0);

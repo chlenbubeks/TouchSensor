@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -116,7 +118,7 @@ final class AdvancedExport implements AutoCloseable {
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Could not prepare the graph for export", error);
                 if (!closed.get()) {
-                    onError.accept("Не удалось подготовить источники графа к экспорту");
+                    onError.accept(tr("Could not prepare the graph sources for export", "Не удалось подготовить источники графа к экспорту"));
                 }
             }
         });
@@ -138,7 +140,7 @@ final class AdvancedExport implements AutoCloseable {
         if (program.firstVideo != null) {
             durationMs = session.duration(program);
             if (durationMs <= 0) {
-                throw new IOException("The first clip has no known duration");
+                throw new IOException(tr("The first clip has no known duration", "Не удалось определить длительность первого клипа"));
             }
 
             MediaMetadataRetriever metadata = new MediaMetadataRetriever();
@@ -185,7 +187,7 @@ final class AdvancedExport implements AutoCloseable {
         }
         long trackDuration = audioLength(audioRoute.uri);
         if (trackDuration <= 0) {
-            throw new IOException("Audio File contains no readable track");
+            throw new IOException(tr("Audio File contains no readable track", "В Audio File In нет доступной аудиодорожки"));
         }
         projectAudio = new AudioTrack(audioRoute.uri, trackDuration, audioRoute.gain, audioRoute.speed);
     }

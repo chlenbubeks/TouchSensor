@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.graphics.Matrix;
 import android.media.MediaCodecInfo;
@@ -85,20 +87,20 @@ public final class VideoExporter {
                        ExportSettings settings, ProjectSettings project, GraphDocument.AudioRoute audio,
                        ExportProgress exportProgress, Listener listener) {
         if (active != null) {
-            listener.onError("Подожди завершения текущего экспорта");
+            listener.onError(tr("Wait for the current export to finish", "Подожди завершения текущего экспорта"));
             return;
         }
         if (plan == null || (plan.uri == null && program == null) || destination == null) {
-            listener.onError("Сначала укажи ноду с результатом на предпросмотре");
+            listener.onError(tr("Choose an output node in the preview first", "Сначала укажи ноду с результатом на предпросмотре"));
             return;
         }
         Uri source = plan.uri == null ? null : Uri.parse(plan.uri);
         if (destination.equals(source)) {
-            listener.onError("Выбери новое имя файла для экспорта");
+            listener.onError(tr("Choose a new filename for export", "Выбери новое имя файла для экспорта"));
             return;
         }
         if (settings == null) {
-            discardDestination(destination, () -> listener.onError("Проверьте настройки экспорта"));
+            discardDestination(destination, () -> listener.onError(tr("Check the export settings", "Проверьте настройки экспорта")));
             return;
         }
 
@@ -113,7 +115,7 @@ public final class VideoExporter {
         } catch (RuntimeException ex) {
             Log.w(TAG, "Could not query the device encoders", ex);
             discardDestination(destination,
-                    () -> listener.onError("Не удалось проверить поддержку кодека " + settings.codec.label));
+                    () -> listener.onError(tr("Could not check support for codec ", "Не удалось проверить поддержку кодека ") + settings.codec.label));
             return;
         }
 
@@ -122,7 +124,7 @@ public final class VideoExporter {
             temporary = File.createTempFile("nodeframe-export-", ".mp4", context.getCacheDir());
         } catch (IOException ex) {
             discardDestination(destination,
-                    () -> listener.onError("Не удалось подготовить временный файл для экспорта"));
+                    () -> listener.onError(tr("Could not prepare a temporary export file", "Не удалось подготовить временный файл для экспорта")));
             return;
         }
         Job job = new Job(temporary, destination, listener, project == null ? 0 : project.durationFrames(),
@@ -158,20 +160,20 @@ public final class VideoExporter {
                                 return;
                             }
                             if (result.videoFrameCount == 0 || job.file.length() == 0) {
-                                fail(job, "В исходном файле нет кадров для экспорта");
+                                fail(job, tr("The source file has no frames to export", "В исходном файле нет кадров для экспорта"));
                                 return;
                             }
                             if (job.expectedFrames > 0 && result.videoFrameCount != job.expectedFrames) {
-                                fail(job, "Кодировщик не сохранил заданное число кадров проекта");
+                                fail(job, tr("The encoder did not save the project's expected frame count", "Кодировщик не сохранил заданное число кадров проекта"));
                                 return;
                             }
                             if (!settings.codec.mimeType.equals(result.videoMimeType)) {
-                                fail(job, "Устройство не смогло сохранить видео в " + settings.codec.label);
+                                fail(job, tr("The device could not save the video as ", "Устройство не смогло сохранить видео в ") + settings.codec.label);
                                 return;
                             }
                             if (settings.hasCustomSize()
                                     && (result.width != settings.width || result.height != settings.height)) {
-                                fail(job, "Кодировщик не сохранил выбранное разрешение");
+                                fail(job, tr("The encoder did not keep the selected resolution", "Кодировщик не сохранил выбранное разрешение"));
                                 return;
                             }
                             job.transformer = null;
@@ -198,7 +200,7 @@ public final class VideoExporter {
             }
         } catch (RuntimeException ex) {
             Log.w(TAG, "Could not start encoding", ex);
-            fail(job, "Не удалось начать экспорт видео");
+            fail(job, tr("Could not start the video export", "Не удалось начать экспорт видео"));
         }
     }
 
@@ -207,7 +209,7 @@ public final class VideoExporter {
         DefaultEncoderFactory.Builder factory = new DefaultEncoderFactory.Builder(context);
         ImmutableList<MediaCodecInfo> all = EncoderUtil.getSupportedEncoders(mimeType);
         if (all.isEmpty()) {
-            throw new IllegalArgumentException("На этом устройстве нет кодировщика " + settings.codec.label);
+            throw new IllegalArgumentException(tr("This device has no encoder for ", "На этом устройстве нет кодировщика ") + settings.codec.label);
         }
         boolean exact = settings.hasCustomSize() || settings.bitrateBitsPerSecond != 0;
         if (exact) {
@@ -219,7 +221,7 @@ public final class VideoExporter {
             }
             if (compatible.isEmpty()) {
                 throw new IllegalArgumentException(settings.codec.label
-                        + " не поддерживает выбранные разрешение, FPS или битрейт");
+                        + tr(" does not support the selected resolution, frame rate, or bitrate", " не поддерживает выбранные разрешение, FPS или битрейт"));
             }
             ImmutableList<MediaCodecInfo> selected = compatible;
             factory.setVideoEncoderSelector(request -> mimeType.equals(request)
@@ -281,16 +283,16 @@ public final class VideoExporter {
 
     private static String exportError(ExportSettings settings, ExportException exception) {
         if (exception.getCause() instanceof OutOfMemoryError) {
-            return "Для экспорта не хватило памяти. Уменьши разрешение";
+            return tr("There was not enough memory to export. Lower the resolution", "Для экспорта не хватило памяти. Уменьши разрешение");
         }
         switch (exception.errorCode) {
             case ExportException.ERROR_CODE_ENCODER_INIT_FAILED:
             case ExportException.ERROR_CODE_ENCODING_FAILED:
             case ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED:
-                return "Не удалось закодировать видео в " + settings.codec.label
-                        + " с выбранными параметрами";
+                return tr("Could not encode the video as ", "Не удалось закодировать видео в ") + settings.codec.label
+                        + tr(" with the selected settings", " с выбранными параметрами");
             default:
-                return "Не удалось обработать файл для экспорта";
+                return tr("Could not process the file for export", "Не удалось обработать файл для экспорта");
         }
     }
 
@@ -401,7 +403,7 @@ public final class VideoExporter {
                 }
             } catch (IOException | RuntimeException ex) {
                 Log.w(TAG, "Could not write exported video", ex);
-                failure = "Не удалось сохранить MP4 в выбранную папку";
+                failure = tr("Could not save the MP4 to the selected folder", "Не удалось сохранить MP4 в выбранную папку");
             } finally {
                 deleteTemporary(job.file);
             }

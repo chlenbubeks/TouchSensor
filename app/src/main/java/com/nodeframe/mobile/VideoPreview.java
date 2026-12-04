@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -48,7 +50,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -213,7 +214,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
 
         setAppearance(false);
         transport.setVisibility(GONE);
-        showStatus("Нет изображения", "", false);
+        showStatus(tr("No image", "Нет изображения"), "", false);
         refreshTransport();
     }
 
@@ -500,7 +501,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             clearImage();
             showVideoLayer();
             if (plan == null || !plan.available()) {
-                showStatus("Нет изображения", "", false);
+                showStatus(tr("No image", "Нет изображения"), "", false);
             } else {
                 showLoading();
                 openIfReady();
@@ -699,7 +700,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 rawImageDecodeEdge = loadedEdge;
                 renderedImageWidth = chosenWidth;
                 if (shown == null) {
-                    fail(raw == null ? "Выберите PNG или JPG" : "Не удалось применить эффекты");
+                    fail(raw == null ? tr("Choose a PNG or JPG image", "Выберите PNG или JPG")
+                            : tr("Could not apply the effects", "Не удалось применить эффекты"));
                 } else {
                     showBitmap(shown, plan.hasEffects());
                 }
@@ -1023,7 +1025,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             return;
         }
         if (shown == null && imageBitmap == null) {
-            fail("Не удалось прочитать кадры с эффектами");
+            fail(tr("Could not read the rendered frames", "Не удалось прочитать кадры с эффектами"));
             return;
         }
         if (shown != null) {
@@ -1050,13 +1052,13 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     private void showProgramError(Exception error) {
         failed = true;
         closePlayer(true);
-        String message = error == null || error.getMessage() == null ? "" : error.getMessage().trim();
-        String lowercase = message.toLowerCase(Locale.ROOT);
-        if (lowercase.contains("glsl") || lowercase.contains("shader") || lowercase.contains("opengl")) {
+        if (error instanceof TopShader.ShaderException) {
+            String message = error.getMessage() == null ? "" : error.getMessage().trim();
             String detail = message.length() > 220 ? message.substring(0, 220) + "…" : message;
-            showStatus("Ошибка GLSL", detail, true);
+            showStatus(tr("GLSL error", "Ошибка GLSL"), detail, true);
         } else {
-            showStatus("Не удалось отрисовать ноду", "Проверьте входы и параметры", true);
+            showStatus(tr("Could not render the node", "Не удалось отрисовать ноду"),
+                    tr("Check the inputs and parameters", "Проверьте входы и параметры"), true);
         }
         refreshTransport();
     }
@@ -1153,7 +1155,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         });
         media.setOnErrorListener((current, what, extra) -> {
             if (current == player) {
-                fail("Проверьте формат и кодек файла");
+                fail(tr("Check the file format and codec", "Проверьте формат и кодек файла"));
             }
             return true;
         });
@@ -1166,9 +1168,9 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             media.setSurface(surface);
             media.prepareAsync();
         } catch (SecurityException error) {
-            fail("Выберите видеофайл заново");
+            fail(tr("Select the video file again", "Выберите видеофайл заново"));
         } catch (IOException | RuntimeException error) {
-            fail("Проверьте формат и кодек файла");
+            fail(tr("Check the file format and codec", "Проверьте формат и кодек файла"));
         }
     }
 
@@ -1180,7 +1182,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             videoWidth = media.getVideoWidth();
             videoHeight = media.getVideoHeight();
         } else if (!hasVideoTrack(media)) {
-            fail("В файле нет видеодорожки");
+            fail(tr("The file contains no video track", "В файле нет видеодорожки"));
             return;
         }
 
@@ -1331,12 +1333,14 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         closePlayer(false);
         releaseFrameReader();
         positionBeforeOpen = 0;
-        showStatus("Не удалось открыть файл", detail, true);
+        showStatus(tr("Could not open the file", "Не удалось открыть файл"), detail, true);
         refreshTransport();
     }
 
     private void showLoading() {
-        showStatus(hasProgram() ? "Готовим кадр…" : "Открываем файл…", "", false);
+        String title = hasProgram() ? tr("Preparing the frame…", "Готовим кадр…")
+                : tr("Opening the file…", "Открываем файл…");
+        showStatus(title, "", false);
     }
 
     private void showStatus(String title, String detail, boolean retry) {
@@ -1402,7 +1406,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         boolean canPlay = prepared || routedOnly || hasTimeline();
         playButton.setEnabled(canPlay);
         playButton.setPaused(!canPlay || !playRequested);
-        String prefix = sampledVideo() || hasProgram() && renderPlan.program.firstVideo != null ? "По кадрам · " : "";
+        String prefix = sampledVideo() || hasProgram() && renderPlan.program.firstVideo != null
+                ? tr("Frame by frame · ", "По кадрам · ") : "";
         if (hasTimeline()) {
             timestamp.setText(prefix + formatTime(timelinePositionMs()) + " / "
                     + formatTime(timelineLengthNs / 1_000_000L));
@@ -1564,9 +1569,9 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         long seconds = Math.max(0, millis) / 1000;
         long hours = seconds / 3600;
         if (hours > 0) {
-            return String.format(Locale.ROOT, "%d:%02d:%02d", hours, seconds / 60 % 60, seconds % 60);
+            return String.format(AppLanguage.locale(), "%d:%02d:%02d", hours, seconds / 60 % 60, seconds % 60);
         }
-        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+        return String.format(AppLanguage.locale(), "%d:%02d", seconds / 60, seconds % 60);
     }
 
     private void applyTransform() {
@@ -1693,6 +1698,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         PlayButton(Context context) {
             super(context);
             setFocusable(true);
+            setContentDescription(tr("Pause", "Пауза"));
         }
 
         void setPaused(boolean paused) {
@@ -1700,7 +1706,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 return;
             }
             this.paused = paused;
-            setContentDescription(paused ? "Воспроизвести" : "Пауза");
+            setContentDescription(paused ? tr("Play", "Воспроизвести") : tr("Pause", "Пауза"));
             invalidate();
         }
 

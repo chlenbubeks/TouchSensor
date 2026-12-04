@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
@@ -123,7 +125,7 @@ public final class TopEffects {
         Bitmap readable = source;
         if (Build.VERSION.SDK_INT >= 26 && source.getConfig() == Bitmap.Config.HARDWARE) {
             readable = source.copy(Bitmap.Config.ARGB_8888, false);
-            if (readable == null) throw new IllegalArgumentException("Не удалось скопировать текстуру");
+            if (readable == null) throw new IllegalArgumentException(tr("Could not copy the texture", "Не удалось скопировать текстуру"));
         }
         float width = target.getWidth();
         float height = target.getHeight();
@@ -825,7 +827,7 @@ public final class TopEffects {
                                         float minimumArea, float maximumArea, int monoSource, boolean dark) {
         int area = Math.multiplyExact(width, height);
         if (width <= 0 || height <= 0 || argb.length < area) {
-            throw new IllegalArgumentException("Invalid blob image dimensions");
+            throw new IllegalArgumentException(tr("Invalid blob image dimensions", "Некорректные размеры изображения для Blob Track"));
         }
         if ((dark ? threshold < 0f : threshold > 1f) || minimumArea > maximumArea) {
             return Collections.emptyList();

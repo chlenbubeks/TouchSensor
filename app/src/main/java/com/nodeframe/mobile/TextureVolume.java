@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -27,7 +29,7 @@ final class TextureVolume {
         Bitmap drawable = source;
         if (Build.VERSION.SDK_INT >= 26 && source.getConfig() == Bitmap.Config.HARDWARE) {
             drawable = source.copy(Bitmap.Config.ARGB_8888, false);
-            if (drawable == null) throw new IllegalArgumentException("Не удалось скопировать кадр Texture 3D");
+            if (drawable == null) throw new IllegalArgumentException(tr("Could not copy the Texture 3D frame", "Не удалось скопировать кадр Texture 3D"));
         }
         try {
             return TopProgram.canvasFit(drawable, width, height, 0, 1f, 0f, 0f, true);
@@ -63,7 +65,7 @@ final class TextureVolume {
         Bitmap readable = timeMap;
         if (Build.VERSION.SDK_INT >= 26 && timeMap.getConfig() == Bitmap.Config.HARDWARE) {
             readable = timeMap.copy(Bitmap.Config.ARGB_8888, false);
-            if (readable == null) throw new IllegalArgumentException("Не удалось прочитать карту времени");
+            if (readable == null) throw new IllegalArgumentException(tr("Could not read the time map", "Не удалось прочитать карту времени"));
         }
         Bitmap map = Bitmap.createScaledBitmap(readable, sampleWidth, sampleHeight, true);
         int[] offsets = new int[sampleWidth * sampleHeight];

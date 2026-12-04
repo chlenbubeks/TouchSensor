@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -106,7 +108,8 @@ final class TopRaster {
             case HSV_ADJUST: case INVERT: case EDGE_DETECT: case PIXELATE: case MIRROR: case THRESHOLD:
                 return TopEffects.renderStep(primary, step, width, height);
             default:
-                throw new IOException("Не поддерживается нода " + step.type.title());
+                throw new IOException(String.format(AppLanguage.locale(), tr("Unsupported node %s",
+                        "Не поддерживается нода %s"), step.type.title()));
         }
     }
 

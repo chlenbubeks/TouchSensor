@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import androidx.media3.common.MimeTypes;
 
 public final class ExportSettings {
@@ -40,13 +42,13 @@ public final class ExportSettings {
                           boolean includeAudio, long stillDurationMs, boolean optimized, boolean suspendNodePreviews) {
         if ((width != 0 || height != 0)
                 && (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0)) {
-            throw new IllegalArgumentException("Ширина и высота должны быть положительными чётными числами");
+            throw new IllegalArgumentException(tr("Width and height must be positive even numbers", "Ширина и высота должны быть положительными чётными числами"));
         }
         if (frameRate < 0 || bitrateBitsPerSecond < 0 || codec == null) {
-            throw new IllegalArgumentException("Проверьте настройки FPS, битрейта и кодека");
+            throw new IllegalArgumentException(tr("Check the frame rate, bitrate, and codec settings", "Проверьте настройки FPS, битрейта и кодека"));
         }
         if (stillDurationMs < 1 || stillDurationMs > Long.MAX_VALUE / 1_000L) {
-            throw new IllegalArgumentException("Укажите положительную длительность изображения");
+            throw new IllegalArgumentException(tr("Enter a positive image duration", "Укажите положительную длительность изображения"));
         }
         this.width = width;
         this.height = height;

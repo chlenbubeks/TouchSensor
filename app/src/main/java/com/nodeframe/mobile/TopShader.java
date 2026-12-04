@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.graphics.Bitmap;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
@@ -72,7 +74,7 @@ public final class TopShader implements AutoCloseable {
 
     public synchronized Bitmap render(Bitmap source, String code, float value, float time) {
         if (source == null || source.isRecycled()) {
-            throw new IllegalArgumentException("Нет исходного кадра для GLSL");
+            throw new ShaderException(tr("No source frame for GLSL", "Нет исходного кадра для GLSL"));
         }
         return renderFrame(new Bitmap[]{source}, code, source.getWidth(), source.getHeight(), value, time, null);
     }
@@ -83,20 +85,23 @@ public final class TopShader implements AutoCloseable {
 
     synchronized Bitmap renderPlugin(Bitmap[] sources, String code, int width, int height, float time,
                                      GraphDocument.Step step) {
-        if (sources.length > INPUTS) throw new IllegalArgumentException("Поддерживается не больше четырёх входов GLSL");
+        if (sources.length > INPUTS) {
+            throw new ShaderException(tr("GLSL supports up to four inputs",
+                    "Поддерживается не больше четырёх входов GLSL"));
+        }
         return renderFrame(sources, code, width, height, 1f, time, step);
     }
 
     private Bitmap renderFrame(Bitmap[] sources, String code, int w, int h, float value, float time,
                                GraphDocument.Step step) {
         if (closed) {
-            throw new IllegalArgumentException("Рендерер GLSL закрыт");
+            throw new ShaderException(tr("The GLSL renderer is closed", "Рендерер GLSL закрыт"));
         }
         if (code == null || code.trim().isEmpty()) {
-            throw new IllegalArgumentException("Введите код фрагментного шейдера GLSL");
+            throw new ShaderException(tr("Enter GLSL fragment shader code", "Введите код фрагментного шейдера GLSL"));
         }
         if (code.length() > MAX_SHADER_LENGTH) {
-            throw new IllegalArgumentException("Код GLSL превышает 24000 символов");
+            throw new ShaderException(tr("GLSL code exceeds 24,000 characters", "Код GLSL превышает 24000 символов"));
         }
         checkFrameSize(w, h);
 
@@ -106,7 +111,7 @@ public final class TopShader implements AutoCloseable {
         EGLSurface previousRead = EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
         initializeContext();
         if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
-            throw eglError("Не удалось открыть контекст GLSL");
+            throw eglError(tr("Could not open the GLSL context", "Не удалось открыть контекст GLSL"));
         }
         try {
             Program program = program(code);
@@ -128,7 +133,7 @@ public final class TopShader implements AutoCloseable {
     private static void checkFrameSize(int width, int height) {
         if (width < 1 || height < 1 || width > MAX_EDGE || height > MAX_EDGE
                 || (long) width * height > MAX_PIXELS) {
-            throw new IllegalArgumentException("Неподдерживаемый размер кадра GLSL");
+            throw new ShaderException(tr("Unsupported GLSL frame size", "Неподдерживаемый размер кадра GLSL"));
         }
     }
 
@@ -140,7 +145,7 @@ public final class TopShader implements AutoCloseable {
         int[] version = new int[2];
         if (EGL14.EGL_NO_DISPLAY.equals(display)
                 || !EGL14.eglInitialize(display, version, 0, version, 1)) {
-            throw eglError("OpenGL ES недоступен");
+            throw eglError(tr("OpenGL ES is unavailable", "OpenGL ES недоступен"));
         }
         int[] attributes = {
                 EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
@@ -152,18 +157,18 @@ public final class TopShader implements AutoCloseable {
         int[] count = new int[1];
         if (!EGL14.eglChooseConfig(display, attributes, 0, configs, 0, 1, count, 0)
                 || count[0] == 0) {
-            throw eglError("Не удалось настроить OpenGL ES");
+            throw eglError(tr("Could not configure OpenGL ES", "Не удалось настроить OpenGL ES"));
         }
         int[] contextAttributes = {EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE};
         EGLContext created = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT,
                 contextAttributes, 0);
         if (EGL14.EGL_NO_CONTEXT.equals(created)) {
-            throw eglError("Не удалось создать контекст GLSL");
+            throw eglError(tr("Could not create the GLSL context", "Не удалось создать контекст GLSL"));
         }
         int[] surfaceAttributes = {EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE};
         EGLSurface target = EGL14.eglCreatePbufferSurface(display, configs[0], surfaceAttributes, 0);
         if (EGL14.EGL_NO_SURFACE.equals(target)) {
-            IllegalArgumentException error = eglError("Не удалось создать поверхность GLSL");
+            ShaderException error = eglError(tr("Could not create the GLSL surface", "Не удалось создать поверхность GLSL"));
             EGL14.eglDestroyContext(display, created);
             throw error;
         }
@@ -179,7 +184,7 @@ public final class TopShader implements AutoCloseable {
         int fragment;
         try {
             fragment = compile(GLES20.GL_FRAGMENT_SHADER, code);
-        } catch (IllegalArgumentException originalError) {
+        } catch (ShaderException originalError) {
             String adapted = adaptTdFragment(code);
             if (adapted.equals(code)) throw originalError;
             fragment = compile(GLES20.GL_FRAGMENT_SHADER, adapted);
@@ -195,7 +200,7 @@ public final class TopShader implements AutoCloseable {
                 int linked = GLES20.glCreateProgram();
                 if (linked == 0) {
                     GLES20.glDeleteShader(vertex);
-                    throw new IllegalArgumentException("Не удалось создать программу GLSL");
+                    throw new ShaderException(tr("Could not create the GLSL program", "Не удалось создать программу GLSL"));
                 }
                 GLES20.glAttachShader(linked, vertex);
                 GLES20.glAttachShader(linked, fragment);
@@ -216,7 +221,7 @@ public final class TopShader implements AutoCloseable {
         } finally {
             GLES20.glDeleteShader(fragment);
         }
-        throw shaderError("Ошибка связывания GLSL", log);
+        throw shaderError(tr("GLSL link error", "Ошибка связывания GLSL"), log);
     }
 
     static String adaptTdFragment(String code) {
@@ -259,14 +264,14 @@ public final class TopShader implements AutoCloseable {
     private static int compile(int type, String source) {
         int shader = GLES20.glCreateShader(type);
         if (shader == 0) {
-            throw new IllegalArgumentException("Не удалось создать шейдер GLSL");
+            throw new ShaderException(tr("Could not create the GLSL shader", "Не удалось создать шейдер GLSL"));
         }
         GLES20.glShaderSource(shader, source);
         GLES20.glCompileShader(shader);
         if (!status(shader, GLES20.GL_COMPILE_STATUS, true)) {
             String log = GLES20.glGetShaderInfoLog(shader);
             GLES20.glDeleteShader(shader);
-            throw shaderError("Ошибка компиляции GLSL", log);
+            throw shaderError(tr("GLSL compilation error", "Ошибка компиляции GLSL"), log);
         }
         return shader;
     }
@@ -297,7 +302,8 @@ public final class TopShader implements AutoCloseable {
             }
         }
         if (w > textureLimit || h > textureLimit) {
-            throw new IllegalArgumentException("Кадр превышает размер текстуры устройства");
+            throw new ShaderException(tr("The frame exceeds the device texture size limit",
+                    "Кадр превышает размер текстуры устройства"));
         }
         if (width == w && height == h) {
             return;
@@ -311,9 +317,10 @@ public final class TopShader implements AutoCloseable {
         GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
                 GLES20.GL_TEXTURE_2D, textures[INPUTS], 0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
-        checkGl("Не удалось подготовить кадр GLSL");
+        checkGl(tr("Could not prepare the GLSL frame", "Не удалось подготовить кадр GLSL"));
         if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
-            throw new IllegalArgumentException("Устройство не поддерживает буфер кадра GLSL");
+            throw new ShaderException(tr("The device does not support the GLSL framebuffer",
+                    "Устройство не поддерживает буфер кадра GLSL"));
         }
         width = w;
         height = h;
@@ -339,19 +346,23 @@ public final class TopShader implements AutoCloseable {
             return;
         }
 
-        if (source.isRecycled()) throw new IllegalArgumentException("Текстура GLSL больше недоступна");
+        if (source.isRecycled()) {
+            throw new ShaderException(tr("The GLSL texture is no longer available",
+                    "Текстура GLSL больше недоступна"));
+        }
         int sourceWidth = source.getWidth();
         int sourceHeight = source.getHeight();
         checkFrameSize(sourceWidth, sourceHeight);
         if (sourceWidth > textureLimit || sourceHeight > textureLimit) {
-            throw new IllegalArgumentException("Вход GLSL превышает размер текстуры устройства");
+            throw new ShaderException(tr("The GLSL input exceeds the device texture size limit",
+                    "Вход GLSL превышает размер текстуры устройства"));
         }
         allocateStaging(sourceWidth * sourceHeight);
         Bitmap readable = source;
         if (Build.VERSION.SDK_INT >= 26 && source.getConfig() == Bitmap.Config.HARDWARE) {
             readable = source.copy(Bitmap.Config.ARGB_8888, false);
             if (readable == null) {
-                throw new IllegalArgumentException("Не удалось прочитать текстуру GLSL");
+                throw new ShaderException(tr("Could not read the GLSL texture", "Не удалось прочитать текстуру GLSL"));
             }
         }
         try {
@@ -381,7 +392,7 @@ public final class TopShader implements AutoCloseable {
             GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, sourceWidth, sourceHeight, 0,
                     GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, rgba);
         }
-        checkGl("Не удалось загрузить текстуру GLSL");
+        checkGl(tr("Could not upload the GLSL texture", "Не удалось загрузить текстуру GLSL"));
         inputWidths[input] = sourceWidth;
         inputHeights[input] = sourceHeight;
     }
@@ -406,7 +417,7 @@ public final class TopShader implements AutoCloseable {
         GLES20.glDisableVertexAttribArray(program.position);
         rgba.position(0);
         GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, rgba);
-        checkGl("Не удалось отрисовать GLSL");
+        checkGl(tr("Could not render GLSL", "Не удалось отрисовать GLSL"));
 
         packedRgba.clear();
         for (int y = height - 1; y >= 0; y--) {
@@ -437,7 +448,8 @@ public final class TopShader implements AutoCloseable {
                     break;
             }
         }
-        checkGl("Типы параметров GLSL должны совпадать с манифестом плагина");
+        checkGl(tr("GLSL parameter types must match the plugin manifest",
+                "Типы параметров GLSL должны совпадать с манифестом плагина"));
     }
 
     @Override
@@ -458,19 +470,25 @@ public final class TopShader implements AutoCloseable {
         packedRgba = null;
     }
 
-    private static IllegalArgumentException shaderError(String message, String log) {
-        return new IllegalArgumentException(log == null || log.trim().isEmpty()
+    private static ShaderException shaderError(String message, String log) {
+        return new ShaderException(log == null || log.trim().isEmpty()
                 ? message : message + "\n" + log.substring(0, Math.min(1500, log.length())).trim());
     }
 
-    private static IllegalArgumentException eglError(String message) {
-        return new IllegalArgumentException(message + " (EGL 0x" + Integer.toHexString(EGL14.eglGetError()) + ")");
+    private static ShaderException eglError(String message) {
+        return new ShaderException(message + " (EGL 0x" + Integer.toHexString(EGL14.eglGetError()) + ")");
     }
 
     private static void checkGl(String message) {
         int error = GLES20.glGetError();
         if (error != GLES20.GL_NO_ERROR) {
-            throw new IllegalArgumentException(message + " (GL 0x" + Integer.toHexString(error) + ")");
+            throw new ShaderException(message + " (GL 0x" + Integer.toHexString(error) + ")");
+        }
+    }
+
+    static final class ShaderException extends IllegalArgumentException {
+        ShaderException(String message) {
+            super(message);
         }
     }
 

@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -99,7 +101,7 @@ public final class ProjectStore {
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
             int index = catalog.indexOf(id);
-            if (index < 0) throw new IllegalArgumentException("Проект не найден");
+            if (index < 0) throw new IllegalArgumentException(tr("Project not found", "Проект не найден"));
             Project source = catalog.projects.get(index);
             String title = copyName(source.name, catalog.projects);
             return append(catalog, title, source.graph, source.selectedNodeId, source.settings);
@@ -113,7 +115,7 @@ public final class ProjectStore {
             if (index < 0) return false;
             catalog.projects.remove(index);
             if (catalog.projects.isEmpty()) {
-                append(catalog, "Проект 1", new GraphDocument().toJson(), null, ProjectSettings.DEFAULT);
+                append(catalog, nextName(catalog.projects), new GraphDocument().toJson(), null, ProjectSettings.DEFAULT);
             } else {
                 if (index < catalog.currentIndex) catalog.currentIndex--;
                 catalog.currentIndex = Math.min(catalog.currentIndex, catalog.projects.size() - 1);
@@ -189,7 +191,7 @@ public final class ProjectStore {
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
             int index = catalog.indexOf(id);
-            if (index < 0) throw new IllegalArgumentException("Проект не найден");
+            if (index < 0) throw new IllegalArgumentException(tr("Project not found", "Проект не найден"));
             project = catalog.projects.get(index);
         }
         return TextProject.write(project.name, project.selectedNodeId, project.document(), project.settings);
@@ -264,7 +266,8 @@ public final class ProjectStore {
         GraphDocument document = trimmed(legacy) == null
                 ? new GraphDocument() : GraphDocument.fromJson(legacy);
         String selected = validSelection(document, readPreference("selected_node"));
-        Project project = new Project(UUID.randomUUID().toString(), "Проект 1", document.toJson(), selected,
+        String name = trimmed(legacy) == null ? nextName(Collections.emptyList()) : "Проект 1";
+        Project project = new Project(UUID.randomUUID().toString(), name, document.toJson(), selected,
                 ProjectSettings.DEFAULT);
         List<Project> projects = new ArrayList<>();
         projects.add(project);
@@ -290,7 +293,8 @@ public final class ProjectStore {
             saved.put("projects", entries);
             preferences.edit().putString(CATALOG_KEY, saved.toString()).apply();
         } catch (JSONException exception) {
-            throw new IllegalStateException("Could not serialize projects", exception);
+            throw new IllegalStateException(tr("Could not save the project list", "Не удалось сохранить список проектов"),
+                    exception);
         }
     }
 
@@ -331,17 +335,18 @@ public final class ProjectStore {
         for (Project project : projects) {
             names.add(project.name);
         }
+        String prefix = tr("Project ", "Проект ");
         int number = 1;
-        while (names.contains("Проект " + number)) {
+        while (names.contains(prefix + number)) {
             number++;
         }
-        return "Проект " + number;
+        return prefix + number;
     }
 
     private static String copyName(String source, List<Project> projects) {
         Set<String> names = new HashSet<>();
         for (Project project : projects) names.add(project.name);
-        String base = source + " — копия";
+        String base = source + tr(" — copy", " — копия");
         String title = base;
         int number = 1;
         while (names.contains(title)) title = base + " " + ++number;

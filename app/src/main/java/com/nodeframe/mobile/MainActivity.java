@@ -1,9 +1,12 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -99,8 +102,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int OUTPUT = 1;
     private static final int ADD = 2;
     private static final long LIVE_RENDER_DELAY_MS = 110;
-    private static final String[] PARAMETER_LABELS = {"Масштаб", "Поворот, °", "X", "Y",
-            "Масштаб X", "Масштаб Y", "Опорная точка X", "Опорная точка Y"};
+    private static String transformParameterLabel(int index) {
+        return switch (index) {
+            case 0 -> tr("Scale", "Масштаб");
+            case 1 -> tr("Rotation, °", "Поворот, °");
+            case 2 -> "X";
+            case 3 -> "Y";
+            case 4 -> tr("Scale X", "Масштаб X");
+            case 5 -> tr("Scale Y", "Масштаб Y");
+            case 6 -> tr("Pivot X", "Опорная точка X");
+            case 7 -> tr("Pivot Y", "Опорная точка Y");
+            default -> throw new IndexOutOfBoundsException(Integer.toString(index));
+        };
+    }
     private static final float[] TRANSFORM_MIN = {0, -180, -1, -1, -3, -3, 0, 0};
     private static final float[] TRANSFORM_MAX = {3, 180, 1, 1, 3, 3, 1, 1};
     private static final float[] TRANSFORM_STEP = {.01f, 1, .01f, .01f, .01f, .01f, .01f, .01f};
@@ -191,6 +205,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private boolean showGrid;
     private boolean outputVisible;
     private boolean switchingProject;
+    private boolean reopenLanguageSettings;
     private boolean liveRefreshPending;
     private boolean showThumbnails;
     private boolean exportCardsSuspended;
@@ -201,6 +216,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private int cardRate;
     private int cardWidth;
     private String[] knownOutputNames;
+
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(AppLanguage.wrap(base));
+    }
 
     @Override
     @SuppressWarnings("unchecked")
@@ -262,6 +281,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (state.getBoolean("show_recording_panel")) openRecordingPanel();
         }
         if (state == null || state.getBoolean("home_open")) showHome();
+        if (state != null) {
+            float[] viewport = state.getFloatArray("editor_viewport");
+            if (viewport != null && openProjectId.equals(state.getString("viewport_project"))) {
+                editor.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                    @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                                                        int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                        editor.removeOnLayoutChangeListener(this);
+                        editor.restoreViewport(viewport);
+                    }
+                });
+            }
+            if (state.getBoolean("reopen_language_settings")) workspace.post(this::showPreferences);
+        }
     }
 
     private void buildWorkspace() {
@@ -298,8 +330,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         outputName = new AutoCompleteTextView(this);
         outputName.setSingleLine(true);
         outputName.setThreshold(1);
-        outputName.setHint("Имя ноды");
-        outputName.setContentDescription("Имя ноды для вывода");
+        outputName.setHint(tr("Node name", "Имя ноды"));
+        outputName.setContentDescription(tr("Output node name", "Имя ноды для вывода"));
         outputName.setTextSize(14 * uiScale);
         outputName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         outputName.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -314,7 +346,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         });
         outputName.setOnItemClickListener((parent, view, position, id) -> selectOutputFromName());
         outputFields.addView(outputName, new LinearLayout.LayoutParams(0, dp(40), 1));
-        outputApply = label("Показать", 13, true);
+        outputApply = label(tr("Show", "Показать"), 13, true);
         outputApply.setGravity(Gravity.CENTER);
         outputApply.setPadding(dp(11), 0, dp(11), 0);
         outputApply.setFocusable(true);
@@ -334,7 +366,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         outputPanel.addView(preview, previewSize);
         outputResize = label("↙", 18, true);
         outputResize.setGravity(Gravity.CENTER);
-        outputResize.setContentDescription("Размер окна вывода. Потяни за угол");
+        outputResize.setContentDescription(tr("Drag the corner to resize the output window",
+                "Размер окна вывода. Потяни за угол"));
         outputResize.setOnTouchListener(new View.OnTouchListener() {
             private float x;
             private float y;
@@ -376,10 +409,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         });
 
-        menuButton = corner(MENU, "Меню", Gravity.TOP | Gravity.LEFT, this::showMenu);
-        outputButton = corner(OUTPUT, "Открыть вывод", Gravity.TOP | Gravity.RIGHT,
+        menuButton = corner(MENU, tr("Menu", "Меню"), Gravity.TOP | Gravity.LEFT, this::showMenu);
+        outputButton = corner(OUTPUT, tr("Open output", "Открыть вывод"), Gravity.TOP | Gravity.RIGHT,
                 () -> showOutput(!outputVisible, true));
-        addButton = corner(ADD, "Добавить ноду", Gravity.BOTTOM | Gravity.RIGHT, this::showNodeMenu);
+        addButton = corner(ADD, tr("Add node", "Добавить ноду"), Gravity.BOTTOM | Gravity.RIGHT, this::showNodeMenu);
         addHistoryButtons();
         buildTimeline();
         exportBadge = button("", false, false, this::openExportProgress);
@@ -405,8 +438,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         buttons.setElevation(dp(12));
         undoButton = button("↶", false, false, () -> restoreHistory(false));
         redoButton = button("↷", false, false, () -> restoreHistory(true));
-        undoButton.setContentDescription("Отменить действие (Undo)");
-        redoButton.setContentDescription("Повторить действие (Redo)");
+        undoButton.setContentDescription(tr("Undo", "Отменить действие (Undo)"));
+        redoButton.setContentDescription(tr("Redo", "Повторить действие (Redo)"));
         undoButton.setTextSize(22 * uiScale);
         redoButton.setTextSize(22 * uiScale);
         buttons.addView(undoButton, new LinearLayout.LayoutParams(dp(45), dp(45)));
@@ -581,7 +614,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showOutput(boolean visible, boolean animate) {
         if (!visible && recorder.isRunning() && !finishingRecording) {
-            toast("Окно вывода используется для записи");
+            toast(tr("The output window is recording", "Окно вывода используется для записи"));
             return;
         }
         outputVisible = visible;
@@ -605,7 +638,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         }
         preview.setActive(visible);
-        outputButton.setContentDescription(visible ? "Закрыть вывод" : "Открыть вывод");
+        outputButton.setContentDescription(visible ? tr("Close output", "Закрыть вывод")
+                : tr("Open output", "Открыть вывод"));
         outputButton.invalidate();
     }
 
@@ -618,7 +652,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void selectOutputFromName() {
         String requested = outputName.getText().toString();
         if (!document.setPreviewByName(requested)) {
-            outputName.setError("Нода с таким именем не найдена");
+            outputName.setError(tr("No node has that name", "Нода с таким именем не найдена"));
             return;
         }
         outputName.dismissDropDown();
@@ -637,26 +671,27 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showMenu() {
         LinearLayout menu = popupContent();
-        menuItem(menu, "Стартовое меню", this::showHome);
-        menuItem(menu, "Настройки проекта", this::showProjectSettings);
-        menuItem(menu, "Экспорт видео", this::beginExport);
-        menuItem(menu, "Запись вывода", this::openRecordingPanel);
+        menuItem(menu, tr("Home", "Стартовое меню"), this::showHome);
+        menuItem(menu, tr("Project settings", "Настройки проекта"), this::showProjectSettings);
+        menuItem(menu, tr("Export video", "Экспорт видео"), this::beginExport);
+        menuItem(menu, tr("Record output", "Запись вывода"), this::openRecordingPanel);
         if (Build.VERSION.SDK_INT >= 26) {
-            menuItem(menu, "Проверить слой", () -> requestScreen(ScreenRequest.TEST, null));
+            menuItem(menu, tr("Test overlay", "Проверить слой"), () -> requestScreen(ScreenRequest.TEST, null));
         }
         if (ScreenSessionService.isRunning()) {
-            menuItem(menu, "Остановить экранную сессию", () -> ScreenSessionService.stop(this));
+            menuItem(menu, tr("Stop screen session", "Остановить экранную сессию"),
+                    () -> ScreenSessionService.stop(this));
         }
-        menuItem(menu, "Тема", this::showThemeMenu);
-        menuItem(menu, "Предпросмотр", this::showPreviewSettings);
-        menuItem(menu, "Настройки", this::showPreferences);
-        menuItem(menu, "Показать весь граф", editor::fitGraph);
+        menuItem(menu, tr("Theme", "Тема"), this::showThemeMenu);
+        menuItem(menu, tr("Preview", "Предпросмотр"), this::showPreviewSettings);
+        menuItem(menu, tr("Settings", "Настройки"), this::showPreferences);
+        menuItem(menu, tr("Fit graph", "Показать весь граф"), editor::fitGraph);
         showPopup(menu, false);
     }
 
     private void showHome() {
         if (recorder.isRunning()) {
-            toast("Сначала завершите запись вывода");
+            toast(tr("Stop recording the output first", "Сначала завершите запись вывода"));
             return;
         }
         flushLiveChanges();
@@ -694,11 +729,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         TextView title = label("TouchSensor", 23, true);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(40), 1));
         title.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(button("В редактор", false, false, this::enterEditor),
+        header.addView(button(tr("Open editor", "В редактор"), false, false, this::enterEditor),
                 new LinearLayout.LayoutParams(-2, dp(38)));
         addRow(content, header, 0, -2);
         LinearLayout tabs = row();
-        String[] names = {"Проекты", "Плагины", "Настройки"};
+        String[] names = {tr("Projects", "Проекты"), tr("Plugins", "Плагины"), tr("Settings", "Настройки")};
         for (int index = 0; index < names.length; index++) {
             int tab = index;
             addWeighted(tabs, button(names[index], tab == homeTab, false, () -> {
@@ -718,9 +753,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (homeTab == 0) fillHomeProjects(page);
         else if (homeTab == 1) fillHomePlugins(page);
         else {
-            addRow(page, button("Настройки приложения", false, false, this::showPreferences), 10, dp(42));
-            addRow(page, button("Предпросмотр", false, false, this::showPreviewSettings), 6, dp(42));
-            addRow(page, button(light ? "Включить тёмную тему" : "Включить светлую тему",
+            addRow(page, button(tr("App settings", "Настройки приложения"), false, false, this::showPreferences),
+                    10, dp(42));
+            addRow(page, button(tr("Preview", "Предпросмотр"), false, false, this::showPreviewSettings), 6, dp(42));
+            addRow(page, button(light ? tr("Use dark theme", "Включить тёмную тему")
+                            : tr("Use light theme", "Включить светлую тему"),
                     false, false, () -> setLight(!light)), 6, dp(42));
         }
         home.addView(content, new FrameLayout.LayoutParams(-1, -1));
@@ -728,11 +765,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void fillHomeProjects(LinearLayout content) {
         LinearLayout actions = row();
-        addWeighted(actions, button("+ Новый проект", true, false, this::showCreateProject), dp(40), 0);
-        addWeighted(actions, button("Открыть проект JSON…", false, false,
+        addWeighted(actions, button(tr("+ New project", "+ Новый проект"), true, false, this::showCreateProject),
+                dp(40), 0);
+        addWeighted(actions, button(tr("Open project JSON…", "Открыть проект JSON…"), false, false,
                 () -> openDocument(IMPORT_PROJECT, "application/json", false)), dp(40), 6);
         addRow(content, actions, 10, -2);
-        addRow(content, button("Сохранить пример JSON…", false, false, this::saveProjectExample), 6, dp(38));
+        addRow(content, button(tr("Save sample JSON…", "Сохранить пример JSON…"), false, false,
+                this::saveProjectExample), 6, dp(38));
         String current = projectStore.current().id;
         for (ProjectStore.Project project : projectStore.projects()) {
             boolean active = project.id.equals(current);
@@ -745,7 +784,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             open.setEllipsize(TextUtils.TruncateAt.END);
             item.addView(open, new LinearLayout.LayoutParams(0, dp(42), 1));
             TextView extra = button("⋯", false, false, () -> showProjectActions(project));
-            extra.setContentDescription("Действия проекта · " + project.name);
+            extra.setContentDescription(tr("Project actions · ", "Действия проекта · ") + project.name);
             LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(dp(45), dp(42));
             action.leftMargin = dp(6);
             item.addView(extra, action);
@@ -755,20 +794,20 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showProjectActions(ProjectStore.Project project) {
         LinearLayout content = dialogContent(project.name);
-        addRow(content, button("Открыть", true, false, () -> {
+        addRow(content, button(tr("Open", "Открыть"), true, false, () -> {
             if (projectStore.select(project.id)) enterEditor();
         }), 8, dp(42));
-        addRow(content, button("Дублировать", false, false, () -> {
+        addRow(content, button(tr("Duplicate", "Дублировать"), false, false, () -> {
             projectStore.duplicate(project.id);
             dismissSettings();
             renderHome();
         }), 6, dp(42));
-        addRow(content, button("Сохранить .touchsensor.json…", false, false, () ->
+        addRow(content, button(tr("Save .touchsensor.json…", "Сохранить .touchsensor.json…"), false, false, () ->
                 chooseJsonDestination(SHARE_PROJECT, project.name, projectStore.exportProject(project.id))), 6, dp(42));
-        addRow(content, button("Удалить…", false, true, () -> showImmersive(alertBuilder()
-                .setTitle("Удалить «" + project.name + "»?")
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Удалить", (dialog, which) -> {
+        addRow(content, button(tr("Delete…", "Удалить…"), false, true, () -> showImmersive(alertBuilder()
+                .setTitle(String.format(tr("Delete “%s”?", "Удалить «%s»?"), project.name))
+                .setNegativeButton(tr("Cancel", "Отмена"), null)
+                .setPositiveButton(tr("Delete", "Удалить"), (dialog, which) -> {
                     projectStore.delete(project.id);
                     histories.remove(project.id);
                     dismissSettings();
@@ -779,14 +818,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showCreateProject() {
-        showProjectForm("Новый проект", ProjectSettings.DEFAULT, true, (name, settings) -> {
+        showProjectForm(tr("New project", "Новый проект"), ProjectSettings.DEFAULT, true, (name, settings) -> {
             projectStore.create(name, settings);
             enterEditor();
         });
     }
 
     private void showProjectSettings() {
-        showProjectForm("Настройки проекта", projectSettings, false, (name, settings) -> {
+        showProjectForm(tr("Project settings", "Настройки проекта"), projectSettings, false, (name, settings) -> {
             projectStore.saveSettings(openProjectId, settings);
             projectSettings = settings;
             applyProjectTimeline(false);
@@ -797,14 +836,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                                  BiConsumer<String, ProjectSettings> save) {
         dismissSettings();
         LinearLayout content = dialogContent(title);
-        EditText name = input("Название проекта", "", false);
-        if (create) addField(content, "Название проекта", name);
-        EditText width = exportNumber("Ширина", initial.width, "");
-        EditText height = exportNumber("Высота", initial.height, "");
-        addFieldPair(content, "Ширина, px", width, "Высота, px", height);
-        EditText fps = exportNumber("Целевой FPS", initial.frameRate, "");
-        addField(content, "Целевой FPS", fps);
-        EditText duration = input("Длительность", initial.durationText(), true);
+        String projectName = tr("Project name", "Название проекта");
+        String frameRate = tr("Target FPS", "Целевой FPS");
+        String length = tr("Duration", "Длительность");
+        EditText name = input(projectName, "", false);
+        if (create) addField(content, projectName, name);
+        EditText width = exportNumber(tr("Width", "Ширина"), initial.width, "");
+        EditText height = exportNumber(tr("Height", "Высота"), initial.height, "");
+        addFieldPair(content, tr("Width, px", "Ширина, px"), width, tr("Height, px", "Высота, px"), height);
+        EditText fps = exportNumber(frameRate, initial.frameRate, "");
+        addField(content, frameRate, fps);
+        EditText duration = input(length, initial.durationText(), true);
         TextView converted = label("", 12, false);
         ProjectSettings.DurationUnit[] unit = {initial.durationUnit};
         ProjectSettings[] draft = {initial};
@@ -815,12 +857,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 ProjectSettings.DurationUnit other = unit[0] == ProjectSettings.DurationUnit.FRAMES
                         ? ProjectSettings.DurationUnit.SECONDS : ProjectSettings.DurationUnit.FRAMES;
                 converted.setText(value.withDurationUnit(other).durationText()
-                        + (other == ProjectSettings.DurationUnit.FRAMES ? " кадр." : " с"));
+                        + (other == ProjectSettings.DurationUnit.FRAMES ? tr(" fr.", " кадр.") : tr(" s", " с")));
             } catch (IllegalArgumentException invalid) {
                 converted.setText("");
             }
         };
-        addChoiceProperty(content, "Единицы длительности", new String[]{"Кадры", "Секунды"},
+        addChoiceProperty(content, tr("Duration units", "Единицы длительности"),
+                new String[]{tr("Frames", "Кадры"), tr("Seconds", "Секунды")},
                 initial.durationUnit == ProjectSettings.DurationUnit.FRAMES ? 0 : 1, choice -> {
             ProjectSettings.DurationUnit requested = choice == 0
                     ? ProjectSettings.DurationUnit.FRAMES : ProjectSettings.DurationUnit.SECONDS;
@@ -835,18 +878,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 update.run();
             }
         });
-        addField(content, "Длительность", duration);
+        addField(content, length, duration);
         addRow(content, converted, 4, -2);
         for (EditText field : Arrays.asList(width, height, fps, duration)) watchText(field, text -> update.run());
         update.run();
-        TextView saveButton = button(create ? "Создать" : "Сохранить", true, false, () -> {
+        TextView saveButton = button(create ? tr("Create", "Создать") : tr("Save", "Сохранить"), true, false, () -> {
             try {
                 ProjectSettings value = readProjectSettings(width, height, fps, unit[0], duration, draft[0]);
                 hideKeyboard(duration);
                 dismissSettings();
                 save.accept(name.getText().toString(), value);
             } catch (IllegalArgumentException invalid) {
-                toast(invalid.getMessage() == null ? "Проверьте настройки проекта" : invalid.getMessage());
+                toast(invalid.getMessage() == null ? tr("Check the project settings", "Проверьте настройки проекта")
+                        : invalid.getMessage());
             }
         });
         settingsDialog = showDialog(content, saveButton);
@@ -893,7 +937,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         });
         timeline.addView(timelinePlay, new LinearLayout.LayoutParams(dp(42), dp(32)));
         timelineSeek = new SeekBar(this);
-        timelineSeek.setContentDescription("Позиция таймлайна в кадрах");
+        timelineSeek.setContentDescription(tr("Timeline position in frames", "Позиция таймлайна в кадрах"));
         timeline.addView(timelineSeek, new LinearLayout.LayoutParams(0, dp(35), 1));
         timelineSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {
@@ -924,7 +968,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         timelinePosition.setSingleLine(true);
         timelinePosition.setEllipsize(TextUtils.TruncateAt.END);
         timelinePosition.setFocusable(true);
-        timelinePosition.setContentDescription("Перейти к кадру таймлайна");
+        timelinePosition.setContentDescription(tr("Go to a timeline frame", "Перейти к кадру таймлайна"));
         timelinePosition.setOnClickListener(view -> showTimelinePosition());
         timeline.addView(timelinePosition, new LinearLayout.LayoutParams(-2, dp(32)));
         workspace.addView(timeline, bottomCenterArea());
@@ -932,14 +976,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showTimelinePosition() {
         dismissSettings();
-        LinearLayout content = dialogContent("Перейти к кадру");
-        EditText frame = input("Номер кадра", Long.toString(preview.currentTimelineFrame() + 1), true);
-        addField(content, "Номер кадра", frame);
-        addRow(content, button("Перейти", true, false, () -> {
+        LinearLayout content = dialogContent(tr("Go to frame", "Перейти к кадру"));
+        String frameLabel = tr("Frame number", "Номер кадра");
+        EditText frame = input(frameLabel, Long.toString(preview.currentTimelineFrame() + 1), true);
+        addField(content, frameLabel, frame);
+        addRow(content, button(tr("Go", "Перейти"), true, false, () -> {
             try {
                 long target = Long.parseLong(frame.getText().toString().trim());
                 if (target < 1 || target > projectSettings.durationFrames()) {
-                    frame.setError("Кадр вне таймлайна");
+                    frame.setError(tr("Frame is outside the timeline", "Кадр вне таймлайна"));
                     return;
                 }
                 hideKeyboard(frame);
@@ -948,7 +993,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 nodePreviews.updateTimelinePosition();
                 updateTimeline();
             } catch (NumberFormatException error) {
-                frame.setError("Введите целый номер кадра");
+                frame.setError(tr("Enter a whole frame number", "Введите целый номер кадра"));
             }
         }), 7, dp(42));
         settingsDialog = showDialog(content);
@@ -974,7 +1019,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String action = playing ? "Ⅱ" : "▶";
         if (!action.contentEquals(timelinePlay.getText())) {
             timelinePlay.setText(action);
-            timelinePlay.setContentDescription(playing ? "Пауза таймлайна" : "Запустить таймлайн");
+            timelinePlay.setContentDescription(playing ? tr("Pause timeline", "Пауза таймлайна")
+                    : tr("Play timeline", "Запустить таймлайн"));
             nodePreviews.updateTimelinePosition();
         }
         timeline.setVisibility(recordingPanel == null ? View.VISIBLE : View.GONE);
@@ -983,27 +1029,30 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void fillHomePlugins(LinearLayout content) {
         LinearLayout actions = row();
-        addWeighted(actions, button("+ Из шаблона", true, false, this::showPluginTemplateForm), dp(40), 0);
-        addWeighted(actions, button("Импорт JSON…", false, false,
+        addWeighted(actions, button(tr("+ From template", "+ Из шаблона"), true, false, this::showPluginTemplateForm),
+                dp(40), 0);
+        addWeighted(actions, button(tr("Import JSON…", "Импорт JSON…"), false, false,
                 () -> openDocument(IMPORT_PLUGIN, "application/json", false)), dp(40), 6);
-        addWeighted(actions, button("Импорт папки…", false, false,
+        addWeighted(actions, button(tr("Import folder…", "Импорт папки…"), false, false,
                 () -> openDocument(IMPORT_PLUGIN_TREE, null, true)), dp(40), 6);
         addRow(content, actions, 10, -2);
         for (NodePlugin plugin : pluginStore.plugins()) {
-            addRow(content, button(plugin.name() + "  ·  " + plugin.inputCount() + " вход.",
+            String count = plugin.inputCount() + tr(plugin.inputCount() == 1 ? " input" : " inputs", " вход.");
+            addRow(content, button(plugin.displayName() + "  ·  " + count,
                     false, false, () -> showPluginForm(plugin)), 6, dp(42));
         }
     }
 
     private void showPluginTemplateForm() {
         dismissSettings();
-        LinearLayout content = dialogContent("Плагин из шаблона");
-        EditText name = input("Название плагина", "", false);
-        addField(content, "Название", name);
+        LinearLayout content = dialogContent(tr("Plugin from template", "Плагин из шаблона"));
+        EditText name = input(tr("Plugin name", "Название плагина"), "", false);
+        addField(content, tr("Name", "Название"), name);
         int[] template = {0};
-        addChoiceProperty(content, "Шаблон", new String[]{"Генератор", "Цветокоррекция", "Микшер"},
+        addChoiceProperty(content, tr("Template", "Шаблон"), new String[]{tr("Generator", "Генератор"),
+                    tr("Color correction", "Цветокоррекция"), tr("Mixer", "Микшер")},
                 template[0], selected -> template[0] = selected);
-        addRow(content, button("Создать", true, false, () -> {
+        addRow(content, button(tr("Create", "Создать"), true, false, () -> {
             try {
                 NodePlugin plugin = NodePlugin.template(name.getText().toString().trim(), template[0]);
                 pluginStore.save(plugin);
@@ -1011,7 +1060,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 renderHome();
                 showPluginForm(plugin);
             } catch (IOException | IllegalArgumentException invalid) {
-                toast("Не удалось создать плагин. Проверьте название.");
+                toast(tr("Could not create the plugin. Check the name.",
+                        "Не удалось создать плагин. Проверьте название."));
             }
         }), 8, dp(42));
         settingsDialog = showDialog(content);
@@ -1019,10 +1069,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showPluginForm(NodePlugin plugin) {
         dismissSettings();
-        LinearLayout content = dialogContent(plugin.name());
+        LinearLayout content = dialogContent(plugin.displayName());
         boolean userPlugin = pluginStore.isUserPlugin(plugin.id());
-        EditText name = input("Название", plugin.name(), false);
-        if (userPlugin) addField(content, "Название", name);
+        String nameLabel = tr("Name", "Название");
+        EditText name = input(nameLabel, plugin.name(), false);
+        if (userPlugin) addField(content, nameLabel, name);
         EditText shader = new EditText(this);
         shader.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -1033,35 +1084,37 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         styleField(shader);
         addRow(content, label(pluginShaderGuide(plugin), 11, false), 7, -2);
         addRow(content, shader, 4, dp(145));
-        addRow(content, button(userPlugin ? "Сохранить изменения" : "Сохранить GLSL", true, false, () -> {
+        addRow(content, button(userPlugin ? tr("Save changes", "Сохранить изменения")
+                : tr("Save GLSL", "Сохранить GLSL"), true, false, () -> {
             try {
                 pluginStore.save(plugin.withName(name.getText().toString()).withFragment(shader.getText().toString()));
                 hideKeyboard(shader);
                 dismissSettings();
                 renderHome();
             } catch (IOException | IllegalArgumentException error) {
-                toast(error.getMessage() == null ? "Не удалось сохранить плагин" : error.getMessage());
+                toast(error.getMessage() == null ? tr("Could not save the plugin", "Не удалось сохранить плагин")
+                        : error.getMessage());
             }
         }), 8, dp(42));
-        addRow(content, button("Сохранить JSON…", false, false, () -> {
+        addRow(content, button(tr("Save JSON…", "Сохранить JSON…"), false, false, () -> {
             try {
                 NodePlugin draft = plugin.withName(name.getText().toString()).withFragment(shader.getText().toString());
                 chooseJsonDestination(SHARE_PLUGIN, draft.name(), draft.toJsonString());
             } catch (IllegalArgumentException error) {
-                toast("Проверьте название и GLSL-код");
+                toast(tr("Check the name and GLSL code", "Проверьте название и GLSL-код"));
             }
         }), 5, dp(42));
         if (userPlugin) {
-            addRow(content, button("Удалить плагин…", false, true, () -> showImmersive(alertBuilder()
-                    .setTitle("Удалить «" + plugin.name() + "»?")
-                    .setNegativeButton("Отмена", null)
-                    .setPositiveButton("Удалить", (dialog, which) -> {
+            addRow(content, button(tr("Delete plugin…", "Удалить плагин…"), false, true, () -> showImmersive(alertBuilder()
+                    .setTitle(String.format(tr("Delete “%s”?", "Удалить «%s»?"), plugin.displayName()))
+                    .setNegativeButton(tr("Cancel", "Отмена"), null)
+                    .setPositiveButton(tr("Delete", "Удалить"), (dialog, which) -> {
                         try {
                             pluginStore.delete(plugin.id());
                             dismissSettings();
                             renderHome();
                         } catch (IOException error) {
-                            toast("Не удалось удалить плагин");
+                            toast(tr("Could not delete the plugin", "Не удалось удалить плагин"));
                         }
                     }).create())), 5, dp(42));
         }
@@ -1096,8 +1149,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showThemeMenu() {
         LinearLayout menu = popupContent();
-        menuItem(menu, light ? "Тёмная" : "✓  Тёмная", () -> setLight(false));
-        menuItem(menu, light ? "✓  Светлая" : "Светлая", () -> setLight(true));
+        menuItem(menu, (light ? "" : "✓  ") + tr("Dark", "Тёмная"), () -> setLight(false));
+        menuItem(menu, (light ? "✓  " : "") + tr("Light", "Светлая"), () -> setLight(true));
         showPopup(menu, false);
     }
 
@@ -1110,13 +1163,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showPreferences() {
         dismissSettings();
-        LinearLayout content = dialogContent("Настройки");
+        LinearLayout content = dialogContent(tr("Settings", "Настройки"));
+        addChoiceProperty(content, tr("Language", "Язык"), new String[]{"English", "Русский"},
+                AppLanguage.isRussian() ? 1 : 0, this::changeLanguage);
         String[] scales = {"75%", "90%", "100%", "115%", "130%", "150%"};
         int selected = 2;
         for (int index = 0; index < UI_SCALES.length; index++) {
             if (UI_SCALES[index] == uiScale) selected = index;
         }
-        addChoiceProperty(content, "Масштаб интерфейса", scales, selected, choice -> {
+        addChoiceProperty(content, tr("Interface scale", "Масштаб интерфейса"), scales, selected, choice -> {
             float newScale = UI_SCALES[choice];
             if (newScale != uiScale && !recorder.isRunning()) {
                 flushLiveChanges();
@@ -1124,60 +1179,77 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 recreate();
             }
         });
-        addRow(content, button("Настройки предпросмотра", false, false, this::showPreviewSettings), 8, dp(43));
-        setting(content, "Показывать сетку", showGrid, (button, checked) -> {
+        addRow(content, button(tr("Preview settings", "Настройки предпросмотра"), false, false,
+                this::showPreviewSettings), 8, dp(43));
+        setting(content, tr("Show grid", "Показывать сетку"), showGrid, (button, checked) -> {
             showGrid = checked;
             preferences.edit().putBoolean(GRID, checked).apply();
             editor.setAppearance(light, checked);
         });
-        setting(content, "Открывать вывод при запуске",
+        setting(content, tr("Open output on startup", "Открывать вывод при запуске"),
                 preferences.getBoolean(SHOW_OUTPUT_ON_START, false), (button, checked) ->
                         preferences.edit().putBoolean(SHOW_OUTPUT_ON_START, checked).apply());
         settingsDialog = showDialog(content);
     }
 
+    private void changeLanguage(int choice) {
+        if (AppLanguage.isRussian() == (choice == 1)) return;
+        if (recorder.isRunning() || finishingRecording || awaitingRecordingFile) {
+            toast(tr("Finish recording before changing the language", "Заверши запись перед сменой языка"));
+            showPreferences();
+            return;
+        }
+        flushLiveChanges();
+        reopenLanguageSettings = true;
+        AppLanguage.setRussian(this, choice == 1);
+        ScreenSessionService.refreshLanguage();
+        ExportService.refreshLanguage();
+        recreate();
+    }
+
     private void showPreviewSettings() {
         dismissSettings();
-        LinearLayout content = dialogContent("Предпросмотр");
-        addRow(content, label("Окно вывода", 13, true), 12, -2);
-        addChoiceProperty(content, "Режим рендера",
-                new String[]{"Авто", "Плавность", "Детали", "Покадрово"}, renderMode, choice -> {
+        LinearLayout content = dialogContent(tr("Preview", "Предпросмотр"));
+        addRow(content, label(tr("Output window", "Окно вывода"), 13, true), 12, -2);
+        addChoiceProperty(content, tr("Render mode", "Режим рендера"),
+                new String[]{tr("Auto", "Авто"), tr("Smooth", "Плавность"), tr("Detail", "Детали"),
+                        tr("Frame by frame", "Покадрово")}, renderMode, choice -> {
                     if (renderMode == choice) return;
                     renderMode = choice;
                     preferences.edit().putInt("render_mode", choice).apply();
                     preview.setRenderMode(choice);
                 });
-        addPreviewChoice(content, "Ограничитель FPS вывода", PREVIEW_RATES, previewRate,
-                "Без ограничения", " FPS", rate -> {
+        addPreviewChoice(content, tr("Output FPS limit", "Ограничитель FPS вывода"), PREVIEW_RATES, previewRate,
+                tr("Unlimited", "Без ограничения"), " FPS", rate -> {
             if (rate != previewRate) {
                 previewRate = rate;
                 preferences.edit().putInt("output_fps_limit", rate).apply();
                 preview.setFrameRate(rate);
             }
         });
-        addPreviewChoice(content, "Ширина рендера вывода", OUTPUT_WIDTHS, previewWidth,
-                "Авто", " px", width -> {
+        addPreviewChoice(content, tr("Output render width", "Ширина рендера вывода"), OUTPUT_WIDTHS, previewWidth,
+                tr("Auto", "Авто"), " px", width -> {
             if (width == previewWidth) return;
             previewWidth = width;
             preferences.edit().putInt("output_render_width", width).apply();
             preview.setRenderWidth(width);
         });
-        addRow(content, label("Карточки нод", 13, true), 13, -2);
-        setting(content, "Превью на карточках нод", showThumbnails, (button, checked) -> {
+        addRow(content, label(tr("Node cards", "Карточки нод"), 13, true), 13, -2);
+        setting(content, tr("Show node previews", "Превью на карточках нод"), showThumbnails, (button, checked) -> {
             showThumbnails = checked;
             preferences.edit().putBoolean("show_thumbnails", checked).apply();
             editor.setPreviewProvider(checked && !exportCardsSuspended ? nodePreviews : null);
             nodePreviews.setDocument(checked ? document : new GraphDocument());
         });
-        addPreviewChoice(content, "Ограничитель FPS карточек", PREVIEW_RATES, cardRate,
-                "Без ограничения", " FPS", rate -> {
+        addPreviewChoice(content, tr("Node preview FPS limit", "Ограничитель FPS карточек"), PREVIEW_RATES, cardRate,
+                tr("Unlimited", "Без ограничения"), " FPS", rate -> {
             if (rate == cardRate) return;
             cardRate = rate;
             preferences.edit().putInt("card_fps_limit", rate).apply();
             nodePreviews.setFrameRate(rate);
         });
-        addPreviewChoice(content, "Ширина рендера карточек", CARD_WIDTHS, cardWidth,
-                "Авто", " px", width -> {
+        addPreviewChoice(content, tr("Node preview render width", "Ширина рендера карточек"), CARD_WIDTHS, cardWidth,
+                tr("Auto", "Авто"), " px", width -> {
             if (width == cardWidth) return;
             cardWidth = width;
             preferences.edit().putInt("card_render_width", width).apply();
@@ -1207,7 +1279,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         control.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
                 new int[]{accentColor(), mutedColor()}));
         control.setOnCheckedChangeListener(listener);
-        addRow(parent, control, 4, dp(46));
+        control.setMinHeight(dp(46));
+        addRow(parent, control, 4, -2);
         return control;
     }
 
@@ -1270,7 +1343,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showNodeMenu() {
         dismissSettings();
-        LinearLayout content = dialogContent("Ноды", this::dismissSettings);
+        LinearLayout content = dialogContent(tr("Nodes", "Ноды"), this::dismissSettings);
         View header = content.getChildAt(0);
         GraphDocument.Category[] categories = {GraphDocument.Category.TOP, GraphDocument.Category.MATH,
                 GraphDocument.Category.AUDIO};
@@ -1278,8 +1351,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         LinearLayout tabs = row();
         TextView[] categoryButtons = new TextView[categories.length];
         addRow(content, tabs, 5, dp(38));
-        EditText search = input("Поиск нод", "", false);
-        search.setHint("Название ноды");
+        EditText search = input(tr("Search nodes", "Поиск нод"), "", false);
+        search.setHint(tr("Node name", "Название ноды"));
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         int searchPadding = content.getPaddingTop();
@@ -1313,8 +1386,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             for (GraphDocument.Type type : GraphDocument.Type.values()) {
                 if (type == GraphDocument.Type.PLUGIN) continue;
                 if (type.category() != categories[selection[0]]) continue;
-                if (!nodeSearchKey(type.displayName()).contains(normalized)
-                        && !nodeSearchKey(type.title()).contains(normalized)) continue;
+                if (!matchesNodeSearch(normalized, type.searchNames())) continue;
                 TextView choice = button(type.displayName(), false, false, () -> {
                     hideKeyboard(search);
                     dismissSettings();
@@ -1326,8 +1398,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
             if (categories[selection[0]] == GraphDocument.Category.TOP) {
                 for (NodePlugin plugin : pluginStore.plugins()) {
-                    if (!nodeSearchKey(plugin.name()).contains(normalized) && !normalized.equals("plugin")) continue;
-                    TextView choice = button(plugin.name(), false, false, () -> {
+                    if (!matchesNodeSearch(normalized, plugin.name(), plugin.displayName(), "plugin", "плагин")) continue;
+                    TextView choice = button(plugin.displayName(), false, false, () -> {
                         hideKeyboard(search);
                         dismissSettings();
                         addNode(GraphDocument.Type.PLUGIN, plugin);
@@ -1338,7 +1410,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 }
             }
             if (list.getChildCount() == 0) {
-                addRow(list, label("Ничего не найдено", 14, false), 12, -2);
+                addRow(list, label(tr("No results", "Ничего не найдено"), 14, false), 12, -2);
             }
             results.scrollTo(0, 0);
         };
@@ -1367,6 +1439,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private static String nodeSearchKey(String source) {
         return source.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    private static boolean matchesNodeSearch(String query, String... names) {
+        if (query.isEmpty()) return true;
+        for (String name : names) {
+            if (nodeSearchKey(name).contains(query)) return true;
+        }
+        return false;
     }
 
     private void addNode(GraphDocument.Type type) {
@@ -1571,11 +1651,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void showInspector(GraphDocument.Node node, int panel) {
         closeInspector(panel);
-        String title = node.plugin() == null ? node.type.displayName() : node.plugin().name();
+        String title = node.plugin() == null ? node.type.displayName() : node.plugin().displayName();
         LinearLayout content = dialogContent(title, () -> closeInspector(panel));
 
-        EditText name = input("Имя ноды", node.name(), false);
-        addField(content, "Имя", name);
+        EditText name = input(tr("Node name", "Имя ноды"), node.name(), false);
+        addField(content, tr("Name", "Имя"), name);
         watchText(name, value -> {
             if (value.trim().isEmpty()) {
                 name.setError(null);
@@ -1589,16 +1669,16 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         });
         if (node.type == GraphDocument.Type.AUDIO_OUT) {
-            addRow(content, button("На аудиовыход", node.id.equals(document.audioOutputId()), false, () -> {
+            addRow(content, button(tr("Use for audio output", "На аудиовыход"), node.id.equals(document.audioOutputId()), false, () -> {
                 document.setAudioOutput(node.id);
                 onGraphChanged();
                 showInspector(node, panel);
             }), 7, dp(40));
-            TextView guide = label("Подключите Audio File напрямую или через Audio Analyze.", 12, false);
+            TextView guide = label(tr("Connect Audio File In directly or through Audio Analyze.", "Подключите Audio File напрямую или через Audio Analyze."), 12, false);
             guide.setTextColor(mutedColor());
             addRow(content, guide, 8, -2);
         } else {
-            addRow(content, button("На вывод", false, false, () -> {
+            addRow(content, button(tr("Show in output", "На вывод"), false, false, () -> {
                 document.setPreview(node.id);
                 onGraphChanged();
                 showOutput(true, !outputVisible);
@@ -1606,7 +1686,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
         if (node.type == GraphDocument.Type.SCREEN_OUT) {
             float percent = Math.max(0f, Math.min(1f, node.value(0))) * 100f;
-            addNumericProperty(content, "Непрозрачность слоя, %", Math.round(percent), 0, 100, 1,
+            addNumericProperty(content, tr("Overlay opacity, %", "Непрозрачность слоя, %"), Math.round(percent), 0, 100, 1,
                     value -> updateParameter(node, 0, Math.max(0f, Math.min(100f, value)) / 100f), null, 0);
         }
         if (node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT) {
@@ -1620,9 +1700,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addNodeText(content, node);
         }
         if (node.type == GraphDocument.Type.DEVICE_IN || node.type == GraphDocument.Type.AUDIO_IN) {
-            addRow(content, button(node.type == GraphDocument.Type.DEVICE_IN ? "Включить камеру" : "Включить микрофон",
+            addRow(content, button(node.type == GraphDocument.Type.DEVICE_IN ? tr("Enable camera", "Включить камеру") : tr("Enable microphone", "Включить микрофон"),
                     false, false, () -> startLiveDevice(node)), 7, dp(40));
-            addRow(content, button(node.type == GraphDocument.Type.DEVICE_IN ? "Выключить камеру" : "Выключить микрофон",
+            addRow(content, button(node.type == GraphDocument.Type.DEVICE_IN ? tr("Disable camera", "Выключить камеру") : tr("Disable microphone", "Выключить микрофон"),
                     false, false, () -> {
                         if (node.type == GraphDocument.Type.DEVICE_IN) {
                             cameraNodeId = null;
@@ -1635,9 +1715,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
         String ports = inputGuide(node.type);
         if (node.type == GraphDocument.Type.COMPOSITE) {
-            ports = "Over накладывает вход 1 поверх входа 2. Фиксированный слой задаёт размер.";
+            ports = tr("Over places input 1 on top of input 2. The fixed layer sets the size.", "Over накладывает вход 1 поверх входа 2. Фиксированный слой задаёт размер.");
             if (node.value(12) >= .5f) {
-                addRow(content, button("Перейти на смешивание TouchDesigner", false, false, () -> {
+                addRow(content, button(tr("Use TouchDesigner blending", "Перейти на смешивание TouchDesigner"), false, false, () -> {
                     node.setValue(4, 0f);
                     node.setValue(12, 0f);
                     onGraphChanged();
@@ -1651,11 +1731,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addRow(content, guide, 8, -2);
         }
         boolean screenNode = node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT;
-        addRow(content, button(screenNode ? "Справка Android ↗" : "Справка Derivative ↗", false, false, () -> {
+        addRow(content, button(screenNode ? tr("Android help ↗", "Справка Android ↗") : tr("Derivative help ↗", "Справка Derivative ↗"), false, false, () -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NodeReference.url(node.type))));
             } catch (android.content.ActivityNotFoundException unavailable) {
-                toast("Не найдено приложение для открытия ссылки");
+                toast(tr("No app can open this link", "Не найдено приложение для открытия ссылки"));
             }
         }), 7, dp(36));
         if (node.type == GraphDocument.Type.TRANSFORM) {
@@ -1663,27 +1743,27 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     node.scaleX, node.scaleY, node.pivotX, node.pivotY};
             for (int index = 0; index < defaults.length; index++) {
                 int slot = index;
-                addNumericProperty(content, PARAMETER_LABELS[index], defaults[index],
+                addNumericProperty(content, transformParameterLabel(index), defaults[index],
                         TRANSFORM_MIN[index], TRANSFORM_MAX[index], TRANSFORM_STEP[index],
                         value -> updateParameter(node, slot, value), node, slot);
             }
-            addChoiceProperty(content, "Фильтрация", new String[]{"Nearest", "Linear"},
+            addChoiceProperty(content, tr("Filtering", "Фильтрация"), new String[]{tr("Nearest", "Ближайший пиксель"), tr("Linear", "Линейная")},
                     node.sampling >= .5f ? 1 : 0, choice -> {
                 if (node.sampling != choice) updateParameter(node, 8, choice);
             });
-            addDiscreteBinding(content, "Фильтрация", node, 8);
-            addTransformChoice(content, node, "Порядок преобразований", node.transformOrder, 9,
-                    new String[]{"Scale → Rotate → Translate", "Scale → Translate → Rotate",
-                            "Rotate → Scale → Translate", "Rotate → Translate → Scale",
-                            "Translate → Scale → Rotate", "Translate → Rotate → Scale"});
-            String[] units = {"Доля изображения", "Пиксели"};
-            addTransformChoice(content, node, "Единицы смещения", node.translateUnit, 10, units);
-            addTransformChoice(content, node, "Единицы опорной точки", node.pivotUnit, 11, units);
-            addNumericProperty(content, "Увеличение / уменьшение, px", node.growPixels, -256, 256, 1,
+            addDiscreteBinding(content, tr("Filtering", "Фильтрация"), node, 8);
+            addTransformChoice(content, node, tr("Transform order", "Порядок преобразований"), node.transformOrder, 9,
+                    new String[]{tr("Scale → Rotate → Translate", "Масштаб → Поворот → Смещение"), tr("Scale → Translate → Rotate", "Масштаб → Смещение → Поворот"),
+                            tr("Rotate → Scale → Translate", "Поворот → Масштаб → Смещение"), tr("Rotate → Translate → Scale", "Поворот → Смещение → Масштаб"),
+                            tr("Translate → Scale → Rotate", "Смещение → Масштаб → Поворот"), tr("Translate → Rotate → Scale", "Смещение → Поворот → Масштаб")});
+            String[] units = {tr("Fraction of image", "Доля изображения"), tr("Pixels", "Пиксели")};
+            addTransformChoice(content, node, tr("Translation units", "Единицы смещения"), node.translateUnit, 10, units);
+            addTransformChoice(content, node, tr("Pivot units", "Единицы опорной точки"), node.pivotUnit, 11, units);
+            addNumericProperty(content, tr("Grow / shrink, px", "Увеличение / уменьшение, px"), node.growPixels, -256, 256, 1,
                     value -> updateParameter(node, 12, value), node, 12);
-            addTransformChoice(content, node, "За краями", node.transformExtend, 13,
-                    new String[]{"Zero", "Hold", "Repeat", "Mirror"});
-            String[] colors = {"Фон R", "Фон G", "Фон B", "Фон A"};
+            addTransformChoice(content, node, tr("Outside edges", "За краями"), node.transformExtend, 13,
+                    new String[]{tr("Zero", "Прозрачность"), tr("Hold", "Крайний пиксель"), tr("Repeat", "Повтор"), tr("Mirror", "Отражение")});
+            String[] colors = {tr("Background R", "Фон R"), tr("Background G", "Фон G"), tr("Background B", "Фон B"), tr("Background A", "Фон A")};
             float[] background = {node.backgroundR, node.backgroundG, node.backgroundB, node.backgroundA};
             for (int index = 0; index < colors.length; index++) {
                 int slot = 14 + index;
@@ -1710,8 +1790,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             file.setVisibility(node.label == null ? View.GONE : View.VISIBLE);
             inspectorMediaNames[panel] = file;
             addRow(content, file, 8, -2);
-            String browse = node.type == GraphDocument.Type.VIDEO ? "Выбрать MP4 или MOV"
-                    : node.type == GraphDocument.Type.IMAGE ? "Выбрать PNG или JPG" : "Выбрать аудио или видео";
+            String browse = node.type == GraphDocument.Type.VIDEO ? tr("Choose MP4 or MOV", "Выбрать MP4 или MOV")
+                    : node.type == GraphDocument.Type.IMAGE ? tr("Choose PNG or JPG", "Выбрать PNG или JPG") : tr("Choose audio or video", "Выбрать аудио или видео");
             TextView choose = button(browse, false, false, () -> pickMedia(node));
             addRow(content, choose, 8, dp(40));
         }
@@ -1722,7 +1802,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (upstream != null) {
                 String inputName = node.type == GraphDocument.Type.PLUGIN ? node.inputLabel(port)
                         : Integer.toString(node.type == GraphDocument.Type.COMPOSITE ? port + 1 : port);
-                TextView disconnect = button("Отключить вход " + inputName + " · " + upstream.name(),
+                TextView disconnect = button(tr("Disconnect input ", "Отключить вход ") + inputName + " · " + upstream.name(),
                         false, false, () -> { });
                 disconnect.setOnClickListener(view -> {
                     if (!document.disconnect(node.id, slot)) return;
@@ -1733,13 +1813,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         }
 
-        TextView commonToggle = button("Общие настройки  ›", false, false, () -> { });
+        TextView commonToggle = button(tr("Common settings  ›", "Общие настройки  ›"), false, false, () -> { });
         LinearLayout common = column();
         common.setVisibility(View.GONE);
         commonToggle.setOnClickListener(view -> {
             boolean show = common.getVisibility() != View.VISIBLE;
             common.setVisibility(show ? View.VISIBLE : View.GONE);
-            commonToggle.setText(show ? "Общие настройки  ▾" : "Общие настройки  ›");
+            commonToggle.setText(show ? tr("Common settings  ▾", "Общие настройки  ▾") : tr("Common settings  ›", "Общие настройки  ›"));
         });
         addRow(content, commonToggle, 11, dp(41));
         for (int index = 0; index < GraphDocument.COMMON.size(); index++) {
@@ -1751,12 +1831,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
         addRow(content, common, 0, -2);
 
-        addRow(content, button("Сбросить параметры", false, false, () -> {
+        addRow(content, button(tr("Reset parameters", "Сбросить параметры"), false, false, () -> {
             node.resetParameters();
             onGraphChanged();
             showInspector(node, panel);
         }), 7, dp(42));
-        addRow(content, button("Удалить", false, true, () -> {
+        addRow(content, button(tr("Delete", "Удалить"), false, true, () -> {
             closeInspector(panel);
             document.remove(node.id);
             editor.selectNode(null);
@@ -1783,17 +1863,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private static String inputGuide(GraphDocument.Type type) {
         switch (type) {
-            case DISPLACE: return "0 · Изображение   1 · Карта смещения";
-            case LOOKUP: return "0 · Изображение   1 · Таблица цветов";
-            case LUMA_BLUR: return "0 · Изображение   1 · Карта размытия";
-            case MATTE: return "0 · Передний план   1 · Фон   2 · Маска. С двумя входами второй используется как маска.";
-            case TIME_MACHINE: return "0 · Изображение или Texture 3D   1 · Карта задержки";
-            case FEEDBACK: return "0 · Новый кадр   1 · Начальный кадр";
-            case SWITCH: return "Входы 0–3 соответствуют индексу";
-            case TEXTURE_3D: return "Входные кадры складываются по оси Z. Выбери плоскость и положение среза.";
-            case AUDIO_COUNT: return "0 · Сигнал   1 · Сброс   2 · Шаг счёта";
-            case LFO: case AUDIO_LFO: return "0 · Смещение частоты в октавах   1 · Сброс фазы";
-            case VIDEO: return "Timeline следует за проектом. Sequential использует скорость и Cue. Specify Index показывает выбранную позицию.";
+            case DISPLACE: return tr("0 · Image   1 · Displacement map", "0 · Изображение   1 · Карта смещения");
+            case LOOKUP: return tr("0 · Image   1 · Color lookup table", "0 · Изображение   1 · Таблица цветов");
+            case LUMA_BLUR: return tr("0 · Image   1 · Blur map", "0 · Изображение   1 · Карта размытия");
+            case MATTE: return tr("0 · Foreground   1 · Background   2 · Mask. With two inputs, input 1 acts as the mask.", "0 · Передний план   1 · Фон   2 · Маска. С двумя входами второй используется как маска.");
+            case TIME_MACHINE: return tr("0 · Image or Texture 3D   1 · Delay map", "0 · Изображение или Texture 3D   1 · Карта задержки");
+            case FEEDBACK: return tr("0 · New frame   1 · Initial frame", "0 · Новый кадр   1 · Начальный кадр");
+            case SWITCH: return tr("Indices 0–3 select the matching input", "Входы 0–3 соответствуют индексу");
+            case TEXTURE_3D: return tr("Input frames stack along the Z axis. Choose a slice plane and position.", "Входные кадры складываются по оси Z. Выбери плоскость и положение среза.");
+            case AUDIO_COUNT: return tr("0 · Signal   1 · Reset   2 · Count step", "0 · Сигнал   1 · Сброс   2 · Шаг счёта");
+            case LFO: case AUDIO_LFO: return tr("0 · Frequency offset in octaves   1 · Phase reset", "0 · Смещение частоты в октавах   1 · Сброс фазы");
+            case VIDEO: return tr("Timeline follows the project. Sequential uses Speed and Cue. Specify Index shows the selected position.", "Timeline следует за проектом. Sequential использует скорость и Cue. Specify Index показывает выбранную позицию.");
             default: return null;
         }
     }
@@ -1812,23 +1892,25 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void addMetaProperty(LinearLayout content, GraphDocument.Parameter parameter, float value,
                                  Consumer<Float> update, GraphDocument.Node node, int index) {
-        if (parameter.choices.length == 0) {
-            addNumericProperty(content, parameter.label, value, parameter.min, parameter.max,
+        String title = parameter.label();
+        String[] choices = parameter.choices();
+        if (choices.length == 0) {
+            addNumericProperty(content, title, value, parameter.min, parameter.max,
                     parameter.step, update, node, index);
             return;
         }
-        if (parameter.choices.length == 2 && parameter.choices[0].equals("Выкл.")) {
+        if (parameter.isToggle()) {
             Switch toggle = new Switch(this);
-            toggle.setText(parameter.label);
+            toggle.setText(title);
             toggle.setTextColor(textColor());
             toggle.setChecked(value >= .5f);
             toggle.setThumbTintList(ColorStateList.valueOf(accentColor()));
             toggle.setOnCheckedChangeListener((button, checked) -> update.accept(checked ? 1f : 0f));
             addRow(content, toggle, 5, dp(43));
         } else {
-            int initial = Math.max(0, Math.min(parameter.choices.length - 1, Math.round(value)));
+            int initial = Math.max(0, Math.min(choices.length - 1, Math.round(value)));
             int[] current = {initial};
-            addChoiceProperty(content, parameter.label, parameter.choices, initial, choice -> {
+            addChoiceProperty(content, title, choices, initial, choice -> {
                 if (choice != current[0]) {
                     current[0] = choice;
                     update.accept(choice.floatValue());
@@ -1836,20 +1918,20 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             });
         }
         if (node != null && node.type != GraphDocument.Type.DEVICE_IN && node.type != GraphDocument.Type.AUDIO_OUT) {
-            addDiscreteBinding(content, parameter.label, node, index);
+            addDiscreteBinding(content, title, node, index);
         }
     }
 
     private void addDiscreteBinding(LinearLayout content, String title, GraphDocument.Node node, int index) {
         LinearLayout expanded = column();
         expanded.setVisibility(View.GONE);
-        TextView binding = button("ƒ  Привязка", node.binding(index) != null, false, () -> { });
-        binding.setContentDescription("Привязка · " + title);
+        TextView binding = button(tr("ƒ  Binding", "ƒ  Привязка"), node.binding(index) != null, false, () -> { });
+        binding.setContentDescription(tr("Binding · ", "Привязка · ") + title);
         binding.setOnClickListener(view -> {
             boolean open = expanded.getVisibility() != View.VISIBLE;
             if (open && expanded.getChildCount() == 0) addBindingEditor(expanded, node, index);
             expanded.setVisibility(open ? View.VISIBLE : View.GONE);
-            binding.setText(open ? "Свернуть привязку" : "ƒ  Привязка");
+            binding.setText(open ? tr("Collapse binding", "Свернуть привязку") : tr("ƒ  Binding", "ƒ  Привязка"));
             styleButton(binding, node.binding(index) != null, false);
         });
         addRow(content, binding, 4, dp(34));
@@ -1864,7 +1946,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         LinearLayout controls = row();
         controls.setGravity(Gravity.CENTER_VERTICAL);
         SeekBar slider = new SeekBar(this);
-        slider.setContentDescription(title + " · ползунок");
+        slider.setContentDescription(title + tr(" · slider", " · ползунок"));
         int steps = Math.max(1, Math.min(2000, Math.round((max - min) / step)));
         slider.setMax(steps);
         slider.setProgress(Math.max(0, Math.min(steps, Math.round((value - min) / (max - min) * steps))));
@@ -1877,7 +1959,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         expanded.setVisibility(View.GONE);
         TextView expand = button(node == null ? "↗" : "ƒ", node != null && node.binding(index) != null,
                 false, () -> { });
-        expand.setContentDescription((node == null ? "Развернуть значение · " : "Значение и привязка · ") + title);
+        expand.setContentDescription((node == null ? tr("Expand value · ", "Развернуть значение · ") : tr("Value and binding · ", "Значение и привязка · ")) + title);
         expand.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams expandSize = new LinearLayout.LayoutParams(dp(37), dp(38));
         expandSize.leftMargin = dp(5);
@@ -1928,7 +2010,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void addBindingEditor(LinearLayout expanded, GraphDocument.Node node, int index) {
-        EditText expression = input("Формула", node.binding(index) == null ? "" : node.binding(index), false);
+        EditText expression = input(tr("Formula", "Формула"), node.binding(index) == null ? "" : node.binding(index), false);
         String[] lastAccepted = {expression.getText().toString().trim()};
         expression.setTag((Runnable) () -> {
             // Leave an incomplete draft in place while another inspector renames the source.
@@ -1939,13 +2021,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             expression.setText(current);
         });
         expression.setHint("AudioAnalyze1.rms");
-        TextView sources = button("Выбрать канал…", false, false, () -> {
+        TextView sources = button(tr("Choose channel…", "Выбрать канал…"), false, false, () -> {
             hideKeyboard(expression);
             showImmersive(BindingChannelMenu.create(alertBuilder(), document, node.id,
                     (source, channel) -> expression.setText(channelReference(source.name(), channel))));
         });
         addRow(expanded, sources, 6, dp(38));
-        addField(expanded, "Формула", expression);
+        addField(expanded, tr("Formula", "Формула"), expression);
         watchText(expression, source -> {
             String value = source.trim();
             String old = node.binding(index);
@@ -1959,20 +2041,20 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 expression.setError(null);
                 scheduleLiveChange(node.id + ":binding:" + index);
             } else {
-                expression.setError("Проверьте формулу и связи");
+                expression.setError(tr("Check the formula and connections", "Проверьте формулу и связи"));
             }
         });
-        addBindingAdjustment(expanded, "Усиление привязки", node.bindingGain(index), gain -> {
+        addBindingAdjustment(expanded, tr("Binding gain", "Усиление привязки"), node.bindingGain(index), gain -> {
             if (Float.compare(node.bindingGain(index), gain) != 0 && node.setBindingGain(index, gain)) {
                 scheduleLiveChange(node.id + ":gain:" + index);
             }
         });
-        addBindingAdjustment(expanded, "Смещение привязки", node.bindingOffset(index), offset -> {
+        addBindingAdjustment(expanded, tr("Binding offset", "Смещение привязки"), node.bindingOffset(index), offset -> {
             if (Float.compare(node.bindingOffset(index), offset) != 0 && node.setBindingOffset(index, offset)) {
                 scheduleLiveChange(node.id + ":offset:" + index);
             }
         });
-        TextView guide = label("Значение формулы × усиление + смещение", 12, false);
+        TextView guide = label(tr("Formula result × gain + offset", "Значение формулы × усиление + смещение"), 12, false);
         guide.setTextColor(mutedColor());
         addRow(expanded, guide, 6, -2);
     }
@@ -2025,7 +2107,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                         selector.setText(choices[position] + "  ▾");
                         selector.setContentDescription(title + " · " + choices[position]);
                         update.accept(position);
-                    }).setNegativeButton("Отмена", null).create());
+                    }).setNegativeButton(tr("Cancel", "Отмена"), null).create());
         });
         addRow(content, selector, 2, dp(42));
     }
@@ -2033,18 +2115,18 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void addSelectSource(LinearLayout content, GraphDocument.Node node) {
         List<String> choices = new java.util.ArrayList<>();
         boolean feedback = node.type == GraphDocument.Type.FEEDBACK;
-        choices.add(feedback ? "Без цели" : "Без источника");
+        choices.add(feedback ? tr("No target", "Без цели") : tr("No source", "Без источника"));
         int selected = 0;
         for (GraphDocument.Node other : document.nodes()) {
             if (other == node || other.type.category() != GraphDocument.Category.TOP) continue;
             if (other.id.equals(node.referenceId)) selected = choices.size();
             choices.add(other.name());
         }
-        addChoiceProperty(content, feedback ? "Целевой TOP" : "Нода-источник",
+        addChoiceProperty(content, feedback ? tr("Target TOP", "Целевой TOP") : tr("Source node", "Нода-источник"),
                 choices.toArray(new String[0]), selected, choice -> {
             String previous = node.referenceId;
             if (!document.setReference(node.id, choice == 0 ? null : choices.get(choice))) {
-                toast(feedback ? "Выберите другую ноду TOP" : "Этот источник образует цикл");
+                toast(feedback ? tr("Choose a different TOP node", "Выберите другую ноду TOP") : tr("This source creates a cycle", "Этот источник образует цикл"));
             } else if (!Objects.equals(previous, node.referenceId)) {
                 scheduleLiveChange(node.id + ":source");
             }
@@ -2053,7 +2135,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void addNodeText(LinearLayout content, GraphDocument.Node node) {
         boolean shader = node.type == GraphDocument.Type.GLSL || node.type == GraphDocument.Type.PLUGIN;
-        String title = shader ? "Фрагментный шейдер" : "Текст";
+        String title = shader ? tr("Fragment shader", "Фрагментный шейдер") : tr("Text", "Текст");
         addRow(content, label(title, 12, false), 8, -2);
         EditText value = input(title, node.text, false);
         value.setSingleLine(false);
@@ -2154,7 +2236,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         try {
             startActivityForResult(picker, request);
         } catch (android.content.ActivityNotFoundException unavailable) {
-            toast("Системное приложение выбора файлов недоступно");
+            toast(tr("No system file picker is available", "Системное приложение выбора файлов недоступно"));
         }
     }
 
@@ -2164,26 +2246,26 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 ? null : TopProgram.compile(document, node.id);
         String guidance;
         if (input) {
-            addScreenAction(content, "Захватить весь экран", ScreenRequest.CAPTURE, null, true);
-            guidance = "Для слоя поверх приложения запускай захват и вывод одной кнопкой в Screen Out.";
+            addScreenAction(content, tr("Capture the entire screen", "Захватить весь экран"), ScreenRequest.CAPTURE, null, true);
+            guidance = tr("Start capture and the overlay together from Screen Out.", "Для слоя поверх приложения запускай захват и вывод одной кнопкой в Screen Out.");
         } else {
             if (program == null) {
-                guidance = "Подключи изображение или цепочку нод ко входу Screen Out.";
+                guidance = tr("Connect an image or a node chain to Screen Out.", "Подключи изображение или цепочку нод ко входу Screen Out.");
             } else if (program.screenInput) {
                 boolean canGoLive = ScreenSessionService.supportsLiveAppOverlay();
                 if (canGoLive) {
-                    addScreenAction(content, "Живой эффект поверх приложения", ScreenRequest.LIVE_APP, node.id, true);
+                    addScreenAction(content, tr("Live effect over an app", "Живой эффект поверх приложения"), ScreenRequest.LIVE_APP, node.id, true);
                 }
-                addScreenAction(content, "Показать обработанный снимок", ScreenRequest.SNAPSHOT, node.id, !canGoLive);
-                guidance = canGoLive ? "Если выбор приложения в Android недоступен, используй обработанный снимок."
-                        : "После разрешения есть 3 секунды, чтобы открыть экран для снимка.";
+                addScreenAction(content, tr("Show processed screenshot", "Показать обработанный снимок"), ScreenRequest.SNAPSHOT, node.id, !canGoLive);
+                guidance = canGoLive ? tr("Use a processed screenshot if Android does not offer single-app capture.", "Если выбор приложения в Android недоступен, используй обработанный снимок.")
+                        : tr("After you grant permission, you have 3 seconds to open the screen you want to capture.", "После разрешения есть 3 секунды, чтобы открыть экран для снимка.");
             } else {
-                addScreenAction(content, "Показать поверх приложений", ScreenRequest.OUTPUT, node.id, true);
-                guidance = "Слой пропускает касания и обновляется в реальном времени.";
+                addScreenAction(content, tr("Show over other apps", "Показать поверх приложений"), ScreenRequest.OUTPUT, node.id, true);
+                guidance = tr("The overlay updates live and lets touches pass through.", "Слой пропускает касания и обновляется в реальном времени.");
             }
-            addScreenAction(content, "Проверить слой", ScreenRequest.TEST, null, false);
+            addScreenAction(content, tr("Test overlay", "Проверить слой"), ScreenRequest.TEST, null, false);
         }
-        addRow(content, button("Остановить экранную сессию", false, false,
+        addRow(content, button(tr("Stop screen session", "Остановить экранную сессию"), false, false,
                 () -> ScreenSessionService.stop(this)), 6, dp(40));
         TextView status = label("", 12, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -2232,11 +2314,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void requestScreen(ScreenRequest action, String outputId) {
         if (pendingScreenProject != null) return;
         if (ScreenSessionService.isRunning()) {
-            toast("Останови текущую экранную сессию перед запуском новой");
+            toast(tr("Stop the current screen session before starting another", "Останови текущую экранную сессию перед запуском новой"));
             return;
         }
         if (action != ScreenRequest.CAPTURE && Build.VERSION.SDK_INT < 26) {
-            toast("Режим поверх приложений доступен с Android 8.0");
+            toast(tr("App overlays require Android 8.0 or later", "Режим поверх приложений доступен с Android 8.0"));
             return;
         }
         flushLiveChanges();
@@ -2246,7 +2328,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         try {
             boolean expectsCapture = action == ScreenRequest.LIVE_APP || action == ScreenRequest.SNAPSHOT;
             if (outputId != null && ScreenSessionService.needsCapture(document, outputId) != expectsCapture) {
-                throw new IllegalStateException("Подключение Screen Out изменилось. Выбери действие заново.");
+                throw new IllegalStateException(tr("The Screen Out connection changed. Select the action again.", "Подключение Screen Out изменилось. Выбери действие заново."));
             }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED
@@ -2281,12 +2363,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             case TEST:
                 ScreenSessionService.showOverlayTest(this);
                 clearScreenRequest();
-                toast("Проверочный слой появится на несколько секунд");
+                toast(tr("The test overlay will appear for a few seconds", "Проверочный слой появится на несколько секунд"));
                 break;
             case OUTPUT:
                 ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, 0, null);
                 clearScreenRequest();
-                toast("Запускаю слой поверх приложений");
+                toast(tr("Starting the overlay", "Запускаю слой поверх приложений"));
                 break;
             case SNAPSHOT:
                 confirmScreenSnapshot();
@@ -2301,20 +2383,20 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void confirmScreenSnapshot() {
-        showImmersive(screenConsentDialog("Снимок всего экрана",
-                "После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. "
-                        + "TouchSensor покажет обработанный снимок поверх приложений.").create());
+        showImmersive(screenConsentDialog(tr("Full-screen screenshot", "Снимок всего экрана"),
+                tr("After you grant permission, you have 3 seconds to open the screen you want to capture. ", "После системного разрешения у тебя будет 3 секунды, чтобы открыть нужный экран. ")
+                        + tr("TouchSensor will show the processed screenshot over other apps.", "TouchSensor покажет обработанный снимок поверх приложений.")).create());
     }
 
     private void confirmLiveScreenOutput() {
-        String instructions = "В окне Android выбери «Показать приложение». "
-                + "Если пункт серый, нажми «Отмена» в окне Android и выбери обработанный снимок в Screen Out.";
+        String instructions = tr("In the Android dialog, choose to share a single app. ", "В окне Android выбери «Показать приложение». ")
+                + tr("If that option is disabled, cancel the Android dialog and choose a processed screenshot in Screen Out.", "Если пункт серый, нажми «Отмена» в окне Android и выбери обработанный снимок в Screen Out.");
         if (ScreenSessionService.requiresLiveScopeCheck()) {
-            instructions += " Когда откроется выбранное приложение, вернись в TouchSensor и снова открой его. "
-                    + "Так TouchSensor проверит режим захвата.";
+            instructions += tr(" Once the selected app opens, return to TouchSensor, then reopen that app. ", " Когда откроется выбранное приложение, вернись в TouchSensor и снова открой его. ")
+                    + tr("This lets TouchSensor verify the capture scope.", "Так TouchSensor проверит режим захвата.");
         }
-        showImmersive(screenConsentDialog("Живой эффект поверх приложения", instructions)
-                .setNeutralButton("Снимок экрана", (dialog, which) -> {
+        showImmersive(screenConsentDialog(tr("Live effect over an app", "Живой эффект поверх приложения"), instructions)
+                .setNeutralButton(tr("Screenshot", "Снимок экрана"), (dialog, which) -> {
                     dialog.dismiss();
                     pendingScreenAction = ScreenRequest.SNAPSHOT;
                     confirmScreenSnapshot();
@@ -2323,9 +2405,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private AlertDialog.Builder screenConsentDialog(String title, String instructions) {
         return alertBuilder().setTitle(title).setMessage(instructions)
-                .setNegativeButton("Отмена", (dialog, which) -> clearScreenRequest())
+                .setNegativeButton(tr("Cancel", "Отмена"), (dialog, which) -> clearScreenRequest())
                 .setOnCancelListener(dialog -> clearScreenRequest())
-                .setPositiveButton("Далее", (dialog, which) -> {
+                .setPositiveButton(tr("Continue", "Далее"), (dialog, which) -> {
                     try {
                         openScreenConsent();
                     } catch (RuntimeException error) {
@@ -2346,15 +2428,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     advanceScreenRequest();
                 } else {
                     clearScreenRequest();
-                    toast("Android не предоставил разрешение на показ поверх приложений");
+                    toast(tr("Android did not grant permission to display over other apps", "Android не предоставил разрешение на показ поверх приложений"));
                 }
             } else if (result != RESULT_OK || data == null) {
                 clearScreenRequest();
-                toast("Захват экрана отменён");
+                toast(tr("Screen capture canceled", "Захват экрана отменён"));
             } else if (pendingScreenAction == ScreenRequest.CAPTURE) {
                 ScreenSessionService.startCapture(this, result, data);
                 clearScreenRequest();
-                toast("Захват экрана запущен");
+                toast(tr("Screen capture started", "Захват экрана запущен"));
             } else {
                 boolean live = pendingScreenAction == ScreenRequest.LIVE_APP;
                 screenOutputId = live ? pendingScreenOutput : null;
@@ -2362,10 +2444,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 ScreenSessionService.startOutput(this, document, pendingScreenOutput, projectSettings, result, data, live);
                 clearScreenRequest();
                 if (!live) {
-                    toast("Через 3 секунды будет сделан снимок. Открой нужный экран.");
+                    toast(tr("Taking a screenshot in 3 seconds. Open the screen you want to capture.", "Через 3 секунды будет сделан снимок. Открой нужный экран."));
                 } else {
                     updateScreenStatuses();
-                    toast("Запускаю живой эффект для выбранного приложения");
+                    toast(tr("Starting the live effect for the selected app", "Запускаю живой эффект для выбранного приложения"));
                 }
             }
         } catch (RuntimeException error) {
@@ -2392,14 +2474,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         updateScreenStatuses();
         String message = error instanceof IllegalArgumentException || error instanceof IllegalStateException
                 ? error.getMessage() : null;
-        toast(message == null ? "Не удалось открыть режим захвата или вывода экрана" : message);
+        toast(message == null ? tr("Could not start screen capture or output", "Не удалось открыть режим захвата или вывода экрана") : message);
     }
 
     private void saveProjectExample() {
         try (InputStream input = getAssets().open("gradient-composite.touchsensor.json")) {
             chooseJsonDestination(SHARE_PROJECT, "gradient-composite", readProjectText(input));
         } catch (IOException error) {
-            toast("Не удалось открыть пример проекта");
+            toast(tr("Could not open the example project", "Не удалось открыть пример проекта"));
         }
     }
 
@@ -2441,9 +2523,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         }
         if (names.isEmpty()) return;
-        showImmersive(alertBuilder().setTitle("Выбрать медиафайлы заново")
+        showImmersive(alertBuilder().setTitle(tr("Relink media files", "Выбрать медиафайлы заново"))
                 .setItems(names.toArray(new String[0]), (dialog, index) -> pickMedia(nodes.get(index)))
-                .setNegativeButton("Позже", null).create());
+                .setNegativeButton(tr("Later", "Позже"), null).create());
     }
 
     private void chooseJsonDestination(int request, String name, String json) {
@@ -2465,13 +2547,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         } catch (IOException | android.content.ActivityNotFoundException error) {
             if (staged != null) staged.delete();
             pendingJsonFile = null;
-            toast("Не удалось открыть сохранение JSON");
+            toast(tr("Could not open the JSON save dialog", "Не удалось открыть сохранение JSON"));
         }
     }
 
     private String readProjectJson(Uri uri) throws IOException {
         try (InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) throw new IOException("Файл недоступен");
+            if (input == null) throw new IOException(tr("File unavailable", "Файл недоступен"));
             return readProjectText(input);
         }
     }
@@ -2481,7 +2563,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         byte[] chunk = new byte[8192];
         int count;
         while ((count = input.read(chunk)) != -1) {
-            if (bytes.size() + count > 8 * 1024 * 1024) throw new IOException("Слишком большой JSON");
+            if (bytes.size() + count > 8 * 1024 * 1024) throw new IOException(tr("JSON file is too large", "Слишком большой JSON"));
             bytes.write(chunk, 0, count);
         }
         return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
@@ -2496,12 +2578,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (uri == null) return;
             try (InputStream input = new FileInputStream(staged);
                  OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
-                if (output == null) throw new IOException("Файл недоступен");
+                if (output == null) throw new IOException(tr("File unavailable", "Файл недоступен"));
                 byte[] block = new byte[8192];
                 int length;
                 while ((length = input.read(block)) != -1) output.write(block, 0, length);
             }
-            toast("JSON сохранён");
+            toast(tr("JSON saved", "JSON сохранён"));
         } finally {
             staged.delete();
         }
@@ -2518,19 +2600,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             } else if (uri != null) {
                 String message;
                 if (code == IMPORT_PLUGIN) {
-                    message = "Плагин установлен · " + pluginStore.importSpec(uri).name();
+                    message = tr("Plugin installed · ", "Плагин установлен · ") + pluginStore.importSpec(uri).displayName();
                 } else {
-                    message = "Установлено плагинов: " + pluginStore.importTree(uri).size();
+                    message = tr("Plugins installed: ", "Установлено плагинов: ") + pluginStore.importTree(uri).size();
                 }
                 dismissSettings();
                 if (home != null) renderHome();
                 toast(message);
             }
         } catch (Exception error) {
-            String message = error.getMessage() == null ? "Не удалось обработать JSON" : error.getMessage();
+            String message = error.getMessage() == null ? tr("Could not read or write the JSON file", "Не удалось обработать JSON") : error.getMessage();
             if (code == IMPORT_PROJECT) {
-                showImmersive(alertBuilder().setTitle("Не удалось открыть проект")
-                        .setMessage(message).setPositiveButton("Закрыть", null).create());
+                showImmersive(alertBuilder().setTitle(tr("Could not open the project", "Не удалось открыть проект"))
+                        .setMessage(message).setPositiveButton(tr("Close", "Закрыть"), null).create());
             } else {
                 toast(message);
             }
@@ -2549,7 +2631,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             startActivityForResult(picker, PICK_MEDIA);
         } catch (android.content.ActivityNotFoundException ex) {
             pendingMediaId = null;
-            toast("Системное приложение выбора файлов недоступно");
+            toast(tr("No system file picker is available", "Системное приложение выбора файлов недоступно"));
         }
     }
 
@@ -2585,14 +2667,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String file = displayName(uri);
         if (!isSupportedMedia(node.type, uri, file)) {
             toast(node.type == GraphDocument.Type.VIDEO
-                    ? "Выберите видео MP4 или MOV" : node.type == GraphDocument.Type.IMAGE
-                    ? "Выберите изображение PNG или JPG" : "В файле нет доступной звуковой дорожки");
+                    ? tr("Choose an MP4 or MOV video", "Выберите видео MP4 или MOV") : node.type == GraphDocument.Type.IMAGE
+                    ? tr("Choose a PNG or JPG image", "Выберите изображение PNG или JPG") : tr("No readable audio track was found in this file", "В файле нет доступной звуковой дорожки"));
             return;
         }
         try {
             getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (SecurityException ex) {
-            toast("Системный проводник дал временный доступ к файлу");
+            toast(tr("The file picker granted temporary access to this file", "Системный проводник дал временный доступ к файлу"));
         }
         node.uri = uri.toString();
         node.label = file;
@@ -2687,10 +2769,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             preview.retryIfFailed();
         } else if (requestCode == CAMERA_REQUEST) {
             cameraNodeId = null;
-            toast("Доступ к камере отклонён");
+            toast(tr("Camera access denied", "Доступ к камере отклонён"));
         } else {
             microphoneNodeId = null;
-            toast("Доступ к микрофону отклонён");
+            toast(tr("Microphone access denied", "Доступ к микрофону отклонён"));
         }
     }
 
@@ -2741,7 +2823,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void beginExport() {
         if (recorder.isRunning() || awaitingRecordingFile || finishingRecording) {
-            toast("Сначала завершите запись вывода");
+            toast(tr("Finish recording the output first", "Сначала завершите запись вывода"));
             return;
         }
         if (ExportService.isRunning()) {
@@ -2751,7 +2833,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         GraphDocument.RenderPlan plan = document.resolvePreview();
         if (!plan.available()) {
             showOutput(true, true);
-            toast("Сначала укажите ноду с результатом");
+            toast(tr("Select an output node first", "Сначала укажите ноду с результатом"));
             return;
         }
         if (!canExport(plan)) return;
@@ -2760,8 +2842,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private boolean canExport(GraphDocument.RenderPlan plan) {
         if (plan.program == null || !plan.program.liveInput) return true;
-        String source = plan.program.screenInput ? "захват экрана" : "камера или микрофон";
-        toast("В графе используется " + source + ". Открой запись предпросмотра");
+        String source = plan.program.screenInput ? tr("screen capture", "захват экрана") : tr("a camera or microphone", "камера или микрофон");
+        toast(tr("This graph uses ", "В графе используется ") + source + tr(". Use output recording to save it", ". Открой запись предпросмотра"));
         return false;
     }
 
@@ -2769,30 +2851,30 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         dismissSettings();
         String key = recording ? "recording_" : "export_";
         ExportSettings last = loadExportSettings(key);
-        LinearLayout content = dialogContent(recording ? "Настройки записи MP4" : "Экспорт MP4");
-        EditText width = exportNumber("Ширина, px", recording ? last.width : projectSettings.width, "Авто");
-        EditText height = exportNumber("Высота, px", recording ? last.height : projectSettings.height, "Авто");
+        LinearLayout content = dialogContent(recording ? tr("MP4 recording settings", "Настройки записи MP4") : tr("MP4 export", "Экспорт MP4"));
+        EditText width = exportNumber(tr("Width, px", "Ширина, px"), recording ? last.width : projectSettings.width, tr("Auto", "Авто"));
+        EditText height = exportNumber(tr("Height, px", "Высота, px"), recording ? last.height : projectSettings.height, tr("Auto", "Авто"));
         EditText fps = exportNumber("FPS", recording ? last.frameRate : projectSettings.frameRate,
                 Integer.toString(defaultRecordingRate()));
         String bitrateText = last.bitrateBitsPerSecond == 0 ? "" : BigDecimal
                 .valueOf(last.bitrateBitsPerSecond, 6).stripTrailingZeros().toPlainString();
-        EditText bitrate = input("Битрейт, Мбит/с", bitrateText, true);
-        bitrate.setHint("Авто");
+        EditText bitrate = input(tr("Bit rate, Mbps", "Битрейт, Мбит/с"), bitrateText, true);
+        bitrate.setHint(tr("Auto", "Авто"));
         if (recording) {
             LinearLayout presets = row();
-            addExportPreset(presets, "Авто", width, height, 0, 0);
+            addExportPreset(presets, tr("Auto", "Авто"), width, height, 0, 0);
             addExportPreset(presets, "720p", width, height, 1280, 720);
             addExportPreset(presets, "1080p", width, height, 1920, 1080);
             addRow(content, presets, 9, -2);
-            addFieldPair(content, "Ширина, px", width, "Высота, px", height);
-            addFieldPair(content, "FPS", fps, "Битрейт, Мбит/с", bitrate);
+            addFieldPair(content, tr("Width, px", "Ширина, px"), width, tr("Height, px", "Высота, px"), height);
+            addFieldPair(content, "FPS", fps, tr("Bit rate, Mbps", "Битрейт, Мбит/с"), bitrate);
         } else {
             String summary = projectSettings.width + " × " + projectSettings.height + " · "
-                    + projectSettings.frameRate + " FPS · " + projectSettings.durationFrames() + " кадр.";
+                    + projectSettings.frameRate + " FPS · " + projectSettings.durationFrames() + tr(" frames", " кадр.");
             addRow(content, label(summary, 13, false), 8, -2);
-            addRow(content, button("Изменить в настройках проекта", false, false,
+            addRow(content, button(tr("Change in project settings", "Изменить в настройках проекта"), false, false,
                     this::showProjectSettings), 6, dp(37));
-            addField(content, "Битрейт, Мбит/с", bitrate);
+            addField(content, tr("Bit rate, Mbps", "Битрейт, Мбит/с"), bitrate);
         }
 
         LinearLayout codecs = row();
@@ -2813,14 +2895,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         });
         addWeighted(codecs, h264, dp(38), 0);
         addWeighted(codecs, h265, dp(38), 6);
-        addRow(content, label("Кодек", 12, false), 9, -2);
+        addRow(content, label(tr("Codec", "Кодек"), 12, false), 9, -2);
         addRow(content, codecs, 4, -2);
 
-        CheckBox audio = setting(content, "Включить звук в MP4", last.includeAudio, null);
-        CheckBox optimized = recording ? null : setting(content, "Оптимизированный экспорт", last.optimized, null);
+        CheckBox audio = setting(content, tr("Include audio in MP4", "Включить звук в MP4"), last.includeAudio, null);
+        CheckBox optimized = recording ? null : setting(content, tr("Optimized export", "Оптимизированный экспорт"), last.optimized, null);
         CheckBox suspendCards = recording ? null : setting(content,
-                "Отключать превью карточек на время экспорта", last.suspendNodePreviews, null);
-        TextView saveButton = button(recording ? "Сохранить" : "Выбрать файл", true, false, () -> {
+                tr("Pause node previews during export", "Отключать превью карточек на время экспорта"), last.suspendNodePreviews, null);
+        TextView saveButton = button(recording ? tr("Save", "Сохранить") : tr("Choose file", "Выбрать файл"), true, false, () -> {
             ExportSettings settings;
             try {
                 int rate = optionalInteger(fps);
@@ -2830,7 +2912,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                         selectedCodec[0], bitrateBps, audio.isChecked(), last.stillDurationMs,
                         optimized == null || optimized.isChecked(), suspendCards == null || suspendCards.isChecked());
             } catch (NumberFormatException | ArithmeticException error) {
-                toast("Проверьте разрешение, FPS, битрейт и длительность");
+                toast(tr("Check the resolution, frame rate, bit rate, and duration", "Проверьте разрешение, FPS, битрейт и длительность"));
                 return;
             } catch (IllegalArgumentException error) {
                 toast(error.getMessage());
@@ -2924,7 +3006,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             startActivityForResult(picker, CREATE_EXPORT);
         } catch (android.content.ActivityNotFoundException ex) {
             pendingExportId = null;
-            toast("Системное приложение сохранения файлов недоступно");
+            toast(tr("No system file save dialog is available", "Системное приложение сохранения файлов недоступно"));
         }
     }
 
@@ -2936,18 +3018,18 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             recordingPanel.setBackground(card());
             recordingPanel.setElevation(dp(12));
 
-            recordingClock = label("Запись", 12, true);
+            recordingClock = label(tr("Recording", "Запись"), 12, true);
             recordingClock.setGravity(Gravity.CENTER);
             recordingClock.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
             recordingPanel.addView(recordingClock, new LinearLayout.LayoutParams(0, dp(36), .8f));
-            recordingAction = button("Начать", true, false, () -> {
+            recordingAction = button(tr("Start", "Начать"), true, false, () -> {
                 if (recorder.isRunning()) stopRecording();
                 else chooseRecordingDestination();
             });
             recordingOptions = button("⚙", false, false, () -> showExportOptions(true));
-            recordingOptions.setContentDescription("Настройки записи MP4");
+            recordingOptions.setContentDescription(tr("MP4 recording settings", "Настройки записи MP4"));
             recordingClose = button("×", false, false, this::closeRecordingPanel);
-            recordingClose.setContentDescription("Закрыть панель записи");
+            recordingClose.setContentDescription(tr("Close recording panel", "Закрыть панель записи"));
             for (TextView control : Arrays.asList(recordingAction, recordingOptions, recordingClose)) {
                 boolean action = control == recordingAction;
                 LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(action ? 0 : dp(38), dp(36),
@@ -2983,9 +3065,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         boolean busy = running || finishingRecording || awaitingRecordingFile;
         long time = recorder.elapsedMs() / 1_000;
         String clock = busy && !awaitingRecordingFile
-                ? String.format(Locale.ROOT, "%02d:%02d", time / 60, time % 60) : "Запись";
+                ? String.format(Locale.ROOT, "%02d:%02d", time / 60, time % 60) : tr("Recording", "Запись");
         if (!clock.contentEquals(recordingClock.getText())) recordingClock.setText(clock);
-        String action = finishingRecording ? "Сохранение…" : running ? "Стоп" : "Начать";
+        String action = finishingRecording ? tr("Saving…", "Сохранение…") : running ? tr("Stop", "Стоп") : tr("Start", "Начать");
         boolean enabled = !finishingRecording && !awaitingRecordingFile;
         if (!action.contentEquals(recordingAction.getText()) || recordingAction.isEnabled() != enabled) {
             recordingAction.setText(action);
@@ -3000,13 +3082,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void chooseRecordingDestination() {
         if (awaitingRecordingFile || finishingRecording || recorder.isRunning()) return;
         if (ExportService.isRunning()) {
-            toast("Дождитесь завершения экспорта");
+            toast(tr("Wait for the export to finish", "Дождитесь завершения экспорта"));
             return;
         }
         flushLiveChanges();
         showOutput(true, !outputVisible);
         if (!document.resolvePreview().available()) {
-            toast("Сначала укажите ноду с результатом");
+            toast(tr("Select an output node first", "Сначала укажите ноду с результатом"));
             return;
         }
         String name = document.previewName();
@@ -3023,7 +3105,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         } catch (android.content.ActivityNotFoundException error) {
             awaitingRecordingFile = false;
             updateRecordingPanel();
-            toast("Системное приложение сохранения файлов недоступно");
+            toast(tr("No system file save dialog is available", "Системное приложение сохранения файлов недоступно"));
         }
     }
 
@@ -3046,7 +3128,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
             @Override
             public void onCompleted() {
-                finishRecording("Запись сохранена");
+                finishRecording(tr("Recording saved", "Запись сохранена"));
             }
 
             @Override
@@ -3088,19 +3170,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS_REQUEST);
             }
         } catch (RuntimeException error) {
-            toast(error.getMessage() == null ? "Не удалось начать экспорт" : error.getMessage());
+            toast(error.getMessage() == null ? tr("Could not start export", "Не удалось начать экспорт") : error.getMessage());
         }
     }
 
     private void openExportProgress() {
         closeExport();
-        LinearLayout panel = dialogContent("Экспорт видео");
-        exportProgress = label("Подготовка…", 14, false);
+        LinearLayout panel = dialogContent(tr("Export video", "Экспорт видео"));
+        exportProgress = label(tr("Preparing…", "Подготовка…"), 14, false);
         addRow(panel, exportProgress, 9, -2);
         exportPreview = new ImageView(this);
         exportPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         exportPreview.setBackgroundColor(0xFF17191B);
-        exportPreview.setContentDescription("Кадр из рендера экспорта");
+        exportPreview.setContentDescription(tr("Rendered export frame", "Кадр из рендера экспорта"));
         exportPreview.setVisibility(View.GONE);
         addRow(panel, exportPreview, 8, dp(122));
         exportPreviewFrame = label("", 11, false);
@@ -3108,8 +3190,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         exportPreviewFrame.setVisibility(View.GONE);
         addRow(panel, exportPreviewFrame, 4, -2);
         LinearLayout actions = row();
-        addWeighted(actions, button("Свернуть", true, false, this::closeExport), dp(40), 0);
-        addWeighted(actions, button("Отмена", false, true, () -> ExportService.cancel(this)), dp(40), 6);
+        addWeighted(actions, button(tr("Minimize", "Свернуть"), true, false, this::closeExport), dp(40), 0);
+        addWeighted(actions, button(tr("Cancel", "Отмена"), false, true, () -> ExportService.cancel(this)), dp(40), 6);
         observedExportId = ExportService.snapshot().jobId;
         exportDialog = showDialog(panel, actions);
         exportDialog.setOnDismissListener(dismissed -> {
@@ -3134,11 +3216,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             observedExportId = snapshot.jobId;
             if (exportDialog != null) {
                 String phase = switch (snapshot.phase) {
-                    case PREPARING -> "Подготовка";
-                    case RENDERING -> "Рендер";
-                    case ENCODING -> "Кодирование";
-                    case SAVING -> "Сохранение";
-                    case COMPLETE -> "Завершение";
+                    case PREPARING -> tr("Preparing", "Подготовка");
+                    case RENDERING -> tr("Rendering", "Рендер");
+                    case ENCODING -> tr("Encoding", "Кодирование");
+                    case SAVING -> tr("Saving", "Сохранение");
+                    case COMPLETE -> tr("Finishing", "Завершение");
                 };
                 String status = phase + " · " + exportFrameText(snapshot);
                 if (snapshot.progress >= 0) status += " · " + snapshot.progress + "%";
@@ -3147,7 +3229,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     shownExportPreview = snapshot.preview;
                     exportPreview.setImageBitmap(snapshot.preview);
                     exportPreview.setVisibility(View.VISIBLE);
-                    exportPreviewFrame.setText(String.format(Locale.getDefault(), "Превью кадра %,d", snapshot.previewFrame));
+                    exportPreviewFrame.setText(String.format(AppLanguage.locale(), tr("Preview of frame %,d", "Превью кадра %,d"), snapshot.previewFrame));
                     exportPreviewFrame.setVisibility(View.VISIBLE);
                 }
             }
@@ -3164,16 +3246,16 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         boolean running = snapshot.state == ExportService.State.RUNNING;
         badge.setVisibility(running ? View.VISIBLE : View.GONE);
         if (running) {
-            String text = "Экспорт · " + exportFrameText(snapshot);
+            String text = tr("Export · ", "Экспорт · ") + exportFrameText(snapshot);
             if (!text.contentEquals(badge.getText())) badge.setText(text);
         }
     }
 
     private String exportFrameText(ExportService.Snapshot snapshot) {
         if (snapshot.totalFrames > 0) {
-            return String.format(Locale.getDefault(), "кадр %,d / %,d", snapshot.frame, snapshot.totalFrames);
+            return String.format(AppLanguage.locale(), tr("frame %,d / %,d", "кадр %,d / %,d"), snapshot.frame, snapshot.totalFrames);
         }
-        return snapshot.frame > 0 ? String.format(Locale.getDefault(), "кадр %,d", snapshot.frame) : "ожидание кадра";
+        return snapshot.frame > 0 ? String.format(AppLanguage.locale(), tr("frame %,d", "кадр %,d"), snapshot.frame) : tr("waiting for a frame", "ожидание кадра");
     }
 
     private void closeExport() {
@@ -3328,7 +3410,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addWeighted(header, label(title, 18, true), -2, 0);
             TextView close = button("×", false, false, onClose);
             close.setTextSize(20 * uiScale);
-            close.setContentDescription("Закрыть настройки ноды");
+            close.setContentDescription(tr("Close node settings", "Закрыть настройки ноды"));
             header.addView(close, new LinearLayout.LayoutParams(dp(42), dp(38)));
             content.addView(header, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -3503,6 +3585,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         state.putBoolean("show_recording_panel", recordingPanel != null);
         state.putBoolean("home_open", home != null);
         state.putInt("home_tab", homeTab);
+        state.putBoolean("reopen_language_settings", reopenLanguageSettings);
+        if (editor.getWidth() > 0 && editor.getHeight() > 0) {
+            state.putFloatArray("editor_viewport", editor.savedViewport());
+            state.putString("viewport_project", openProjectId);
+        }
         state.putString("pending_json", pendingJsonFile);
         state.putString("screen_output", screenOutputId);
         state.putBoolean("screen_preview_revealed", screenPreviewRevealed);
@@ -3552,7 +3639,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         } else if (recordingPanel != null && !recorder.isRunning() && !finishingRecording) {
             closeRecordingPanel();
         } else if (recorder.isRunning() && !finishingRecording) {
-            toast("Чтобы закончить запись, нажмите «Стоп»");
+            toast(tr("Tap Stop to finish recording", "Чтобы закончить запись, нажмите «Стоп»"));
         } else if (finishingRecording) {
             return;
         } else if (outputVisible) {

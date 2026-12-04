@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -465,7 +467,7 @@ final class TopProgram {
                 result = stills.get(key);
                 if (result == null) {
                     result = VideoPreview.decodeLocalImage(context, Uri.parse(op.uri), Math.max(32, Math.max(width, height)));
-                    if (result == null) throw new IOException("Не удалось открыть изображение");
+                    if (result == null) throw new IOException(tr("Could not open the image", "Не удалось открыть изображение"));
                     if (alpha) result = MediaTop.bottomHalfAlpha(result);
                     stills.put(key, result);
                     if (stills.size() > 10) stills.remove(stills.keySet().iterator().next());
@@ -474,7 +476,7 @@ final class TopProgram {
                 result = movieFrame(op, resolveStep(op, ms), ms, width, height);
             } else if (op.step.type == GraphDocument.Type.SCREEN_IN) {
                 result = screenFrame != null ? screenFrame
-                        : sourcePlaceholder(width, height, "Нет кадра экрана");
+                        : sourcePlaceholder(width, height, tr("No screen capture frame", "Нет кадра экрана"));
             } else if (op.step.type == GraphDocument.Type.DEVICE_IN) {
                 result = deviceFrame(resolveStep(op, ms), width, height);
             } else {
@@ -716,7 +718,7 @@ final class TopProgram {
             if (bitmap == null) {
                 bitmap = readVideoFrame(operation.uri, clip.clamp(state.clampToTrim(Math.round(time))), width, height, retain);
             }
-            if (bitmap == null) throw new IOException("Не удалось прочитать кадр видео");
+            if (bitmap == null) throw new IOException(tr("Could not read the video frame", "Не удалось прочитать кадр видео"));
             return step.safeValue(13) >= .5f ? MediaTop.bottomHalfAlpha(bitmap) : bitmap;
         }
 

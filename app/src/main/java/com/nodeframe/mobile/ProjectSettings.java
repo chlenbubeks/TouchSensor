@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -30,10 +32,12 @@ public final class ProjectSettings {
                             DurationUnit authoredUnit, BigDecimal duration) {
         validateResolution(width, height);
         if (frameRate < 1) {
-            throw new IllegalArgumentException("Укажите положительное целое значение FPS");
+            throw new IllegalArgumentException(tr("Enter a positive whole number for FPS",
+                    "Укажите положительное целое значение FPS"));
         }
         if (duration.signum() <= 0) {
-            throw new IllegalArgumentException("Длительность должна быть больше нуля");
+            throw new IllegalArgumentException(tr("Duration must be greater than zero",
+                    "Длительность должна быть больше нуля"));
         }
         this.width = width;
         this.height = height;
@@ -45,7 +49,8 @@ public final class ProjectSettings {
 
     private static void validateResolution(int width, int height) {
         if (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0) {
-            throw new IllegalArgumentException("Ширина и высота должны быть положительными чётными числами");
+            throw new IllegalArgumentException(tr("Width and height must be positive even numbers",
+                    "Ширина и высота должны быть положительными чётными числами"));
         }
     }
 
@@ -118,7 +123,8 @@ public final class ProjectSettings {
                     : saved.optString("durationFrames", Long.toString(DEFAULT.frames));
             return new ProjectSettings(width, height, fps, unit, authoredUnit, parseDuration(value));
         } catch (IllegalArgumentException | ArithmeticException invalid) {
-            throw new IllegalArgumentException("Проверьте разрешение, FPS и длительность проекта", invalid);
+            throw new IllegalArgumentException(tr("Check the project resolution, FPS, and duration",
+                    "Проверьте разрешение, FPS и длительность проекта"), invalid);
         }
     }
 
@@ -130,21 +136,24 @@ public final class ProjectSettings {
         try {
             return new BigDecimal(duration == null ? "" : duration.trim().replace(',', '.'));
         } catch (NumberFormatException invalid) {
-            throw new IllegalArgumentException("Укажите длительность проекта числом", invalid);
+            throw new IllegalArgumentException(tr("Enter a number for the project duration",
+                    "Укажите длительность проекта числом"), invalid);
         }
     }
 
     private static long frameCount(BigDecimal duration, int fps, DurationUnit unit) {
         BigDecimal count = unit == DurationUnit.SECONDS ? duration.multiply(BigDecimal.valueOf(fps)) : duration;
         if (count.compareTo(BigDecimal.valueOf(MAX_DURATION_FRAMES)) > 0) {
-            throw new IllegalArgumentException("Слишком много кадров для шкалы проекта");
+            throw new IllegalArgumentException(tr("Too many frames for the project timeline",
+                    "Слишком много кадров для шкалы проекта"));
         }
         if (unit == DurationUnit.SECONDS && count.compareTo(BigDecimal.ONE) <= 0) return 1L;
         try {
             return count.setScale(0, unit == DurationUnit.SECONDS ? RoundingMode.CEILING : RoundingMode.UNNECESSARY)
                     .longValueExact();
         } catch (ArithmeticException invalid) {
-            throw new IllegalArgumentException("Укажите целое число кадров", invalid);
+            throw new IllegalArgumentException(tr("Enter a whole number of frames", "Укажите целое число кадров"),
+                    invalid);
         }
     }
 

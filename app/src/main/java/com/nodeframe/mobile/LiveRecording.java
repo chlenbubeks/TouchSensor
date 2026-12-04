@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.media.MediaCodec;
@@ -107,15 +109,15 @@ public final class LiveRecording {
     public void start(Uri destination, ExportSettings settings, FrameSource source,
                       AudioSource audio, Listener listener) {
         if (active != null) {
-            listener.onError("Подожди завершения текущей записи");
+            listener.onError(tr("Wait for the current recording to finish", "Подожди завершения текущей записи"));
             return;
         }
         if (destination == null || settings == null || source == null) {
-            listener.onError("Проверь настройки записи");
+            listener.onError(tr("Check the recording settings", "Проверь настройки записи"));
             return;
         }
         if (audio != null && destination.equals(audio.uri)) {
-            listener.onError("Выбери новый файл для записи");
+            listener.onError(tr("Choose a new destination file for the recording", "Выбери новый файл для записи"));
             return;
         }
         Job job = new Job(destination, settings, source, settings.includeAudio ? audio : null, listener);
@@ -234,10 +236,10 @@ public final class LiveRecording {
             }
         } catch (IOException error) {
             Log.w(TAG, "Recording failed", error);
-            failure = error.getMessage() == null ? "Не удалось сохранить запись" : error.getMessage();
+            failure = error.getMessage() == null ? tr("Could not save the recording", "Не удалось сохранить запись") : error.getMessage();
         } catch (RuntimeException | GlUtil.GlException | OutOfMemoryError error) {
             Log.w(TAG, "Could not encode the recording", error);
-            failure = "Не удалось записать видео с выбранными параметрами";
+            failure = tr("Could not record video with the selected settings", "Не удалось записать видео с выбранными параметрами");
         } finally {
             if (!deferred) {
                 deleteTemporary(staged);
@@ -255,7 +257,7 @@ public final class LiveRecording {
         Frame first;
         while ((first = job.first.getAndSet(null)) == null && !job.cancelled) {
             if (job.stopNs != 0 || SystemClock.elapsedRealtimeNanos() >= deadline) {
-                throw new IOException("На предпросмотре нет кадра для записи");
+                throw new IOException(tr("The preview has no frame to record", "На предпросмотре нет кадра для записи"));
             }
             LockSupport.parkNanos(4_000_000L);
         }
@@ -267,7 +269,7 @@ public final class LiveRecording {
         long index = 0;
         while (!job.cancelled) {
             if (job.captureFailed) {
-                throw new IOException("Не удалось получить кадр предпросмотра");
+                throw new IOException(tr("Could not get a preview frame", "Не удалось получить кадр предпросмотра"));
             }
             long timestamp = frameTimeNs(index, job.frameRate);
             long due = start + timestamp;
@@ -352,8 +354,8 @@ public final class LiveRecording {
             return new CodecChoice(info.getName(), bitrate);
         }
         throw new IOException(available
-                ? job.settings.codec.label + " не поддерживает выбранные разрешение, FPS или битрейт"
-                : "На этом устройстве нет кодировщика " + job.settings.codec.label);
+                ? job.settings.codec.label + tr(" does not support the selected resolution, frame rate, or bitrate", " не поддерживает выбранные разрешение, FPS или битрейт")
+                : tr("This device has no encoder for ", "На этом устройстве нет кодировщика ") + job.settings.codec.label);
     }
 
     private static boolean acceptsSurface(MediaCodecInfo.CodecCapabilities capabilities) {
@@ -488,7 +490,7 @@ public final class LiveRecording {
                 }
             } catch (IOException | RuntimeException failure) {
                 Log.w(TAG, "Could not save the recording", failure);
-                error = "Не удалось сохранить MP4 в выбранную папку";
+                error = tr("Could not save the MP4 to the selected folder", "Не удалось сохранить MP4 в выбранную папку");
             } finally {
                 deleteTemporary(mix.original);
                 deleteTemporary(mix.output);
@@ -504,7 +506,7 @@ public final class LiveRecording {
     private void warnAudio(Job job) {
         main.post(() -> {
             if (active == job && !job.cancelled) {
-                job.listener.onAudioUnavailable("Не удалось добавить звуковую дорожку. Видео сохранится без звука");
+                job.listener.onAudioUnavailable(tr("Could not add the audio track. The video will be saved without sound", "Не удалось добавить звуковую дорожку. Видео сохранится без звука"));
             }
         });
     }
@@ -513,7 +515,7 @@ public final class LiveRecording {
         try (FileInputStream source = new FileInputStream(staged);
              OutputStream output = context.getContentResolver().openOutputStream(job.destination, "wt")) {
             if (output == null) {
-                throw new IOException("Не удалось сохранить MP4 в выбранную папку");
+                throw new IOException(tr("Could not save the MP4 to the selected folder", "Не удалось сохранить MP4 в выбранную папку"));
             }
             byte[] bytes = new byte[65_536];
             int count;
@@ -521,7 +523,7 @@ public final class LiveRecording {
                 output.write(bytes, 0, count);
             }
         } catch (IOException error) {
-            throw new IOException("Не удалось сохранить MP4 в выбранную папку", error);
+            throw new IOException(tr("Could not save the MP4 to the selected folder", "Не удалось сохранить MP4 в выбранную папку"), error);
         }
     }
 
@@ -694,7 +696,7 @@ public final class LiveRecording {
                 }
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     if (muxerStarted) {
-                        throw new IOException("Кодировщик изменил формат посреди записи");
+                        throw new IOException(tr("The encoder changed formats during recording", "Кодировщик изменил формат посреди записи"));
                     }
                     videoTrack = muxer.addTrack(codec.getOutputFormat());
                     if (audio != null) {
@@ -733,7 +735,7 @@ public final class LiveRecording {
                 return;
             }
             if (!ended || samples == 0 || !muxerStarted) {
-                throw new IOException("Кодировщик не завершил запись");
+                throw new IOException(tr("The encoder did not finish recording", "Кодировщик не завершил запись"));
             }
             if (audioTrack >= 0) {
                 audio.writeBefore(muxer, audioTrack, durationUs);
@@ -867,7 +869,7 @@ public final class LiveRecording {
 
         private static void check(boolean succeeded) throws IOException {
             if (!succeeded) {
-                throw new IOException("Не удалось передать кадр кодировщику");
+                throw new IOException(tr("Could not send a frame to the encoder", "Не удалось передать кадр кодировщику"));
             }
         }
     }
@@ -941,7 +943,7 @@ public final class LiveRecording {
                 buffer.clear();
                 int bytes = extractor.readSampleData(buffer, 0);
                 if (bytes < 0) {
-                    throw new IOException("Не удалось прочитать звуковую дорожку");
+                    throw new IOException(tr("Could not read the audio track", "Не удалось прочитать звуковую дорожку"));
                 }
                 bufferInfo.set(0, bytes, pts, MediaCodec.BUFFER_FLAG_KEY_FRAME);
                 muxer.writeSampleData(track, buffer, bufferInfo);

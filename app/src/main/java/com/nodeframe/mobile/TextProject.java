@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -60,7 +62,8 @@ final class TextProject {
                     .put("graph", graph)
                     .toString(2);
         } catch (JSONException malformed) {
-            throw new IllegalArgumentException("Не удалось подготовить JSON проекта", malformed);
+            throw new IllegalArgumentException(tr("Could not write the project JSON",
+                    "Не удалось подготовить JSON проекта"), malformed);
         }
     }
 
@@ -68,12 +71,12 @@ final class TextProject {
         try {
             JSONObject file = readObject(json);
             if (file.has("format") && !FORMAT.equals(file.opt("format"))) {
-                throw invalid("format", "ожидается " + FORMAT);
+                throw invalid("format", tr("expected ", "ожидается ") + FORMAT);
             }
             boolean wrapped = file.has("graph") || file.has("format");
             int version = wrapped && file.has("version") ? integer(file.opt("version"), "version") : 1;
             if (wrapped && (version < 1 || version > VERSION)) {
-                throw invalid("version", "эта версия файла проекта не поддерживается");
+                throw invalid("version", "unsupported project file version", "эта версия файла проекта не поддерживается");
             }
             boolean portable = wrapped && version == VERSION;
             JSONObject graph = wrapped && (portable || file.has("graph")) ? graphObject(file) : file;
@@ -84,7 +87,7 @@ final class TextProject {
                 } else {
                     int savedRevision = integer(graph.opt("version"), "graph.version");
                     if (savedRevision < 0 || savedRevision > revision) {
-                        throw invalid("graph.version", "эта версия графа не поддерживается");
+                        throw invalid("graph.version", "unsupported graph version", "эта версия графа не поддерживается");
                     }
                 }
             }
@@ -100,7 +103,7 @@ final class TextProject {
             for (NodeRecord record : records.values()) {
                 GraphDocument.Node node = document.find(record.id);
                 if (node == null || node.type != record.type) {
-                    throw invalid(record.path, "не удалось загрузить ноду");
+                    throw invalid(record.path, "could not load the node", "не удалось загрузить ноду");
                 }
                 if (portable || hasConnections) verifyNode(document, node, record);
             }
@@ -112,19 +115,20 @@ final class TextProject {
 
             Object rawSettings = optional(file, "settings");
             if (rawSettings != null && !(rawSettings instanceof JSONObject)) {
-                throw invalid("settings", "ожидается объект JSON");
+                throw expectedObject("settings");
             }
             ProjectSettings settings = readSettings((JSONObject) rawSettings, portable);
             String name = legacyText(portable ? optionalText(file, "name", "name") : file.opt("name"));
             String selected = portable ? optionalText(file, "selectedNodeId", "selectedNodeId")
                     : legacyText(file.opt("selectedNodeId"));
             if (selected != null && document.find(selected) == null) {
-                if (portable) throw invalid("selectedNodeId", "нода «" + selected + "» не найдена");
+                if (portable) throw missingNode("selectedNodeId", selected);
                 selected = null;
             }
             return new TextProject(name, selected, document, settings);
         } catch (JSONException malformed) {
-            throw new IllegalArgumentException("Не удалось прочитать JSON проекта", malformed);
+            throw new IllegalArgumentException(tr("Could not read the project JSON",
+                    "Не удалось прочитать JSON проекта"), malformed);
         }
     }
 
@@ -132,7 +136,7 @@ final class TextProject {
         Object graph = file.opt("graph");
         if (graph instanceof JSONObject) return (JSONObject) graph;
         if (graph instanceof String) return readObject((String) graph);
-        throw invalid("graph", "ожидается объект JSON");
+        throw expectedObject("graph");
     }
 
     private static JSONObject readObject(String json) throws JSONException {
@@ -152,26 +156,33 @@ final class TextProject {
         for (int index = 0; index < nodes.length(); index++) {
             String path = "graph.nodes[" + index + "]";
             JSONObject record = nodes.optJSONObject(index);
-            if (record == null) throw invalid(path, "ожидается объект JSON");
+            if (record == null) throw expectedObject(path);
             String id = text(record.opt("id"), path + ".id");
-            if (portable && !id.equals(id.trim())) throw invalid(path + ".id", "уберите пробелы по краям");
-            path = "Нода «" + id + "»";
+            if (portable && !id.equals(id.trim())) {
+                throw invalid(path + ".id", "remove leading or trailing whitespace", "уберите пробелы по краям");
+            }
+            path = tr("Node “" + id + "”", "Нода «" + id + "»");
             String typeName = text(record.opt("type"), path + ".type");
             GraphDocument.Type type;
             try {
                 type = GraphDocument.Type.valueOf(typeName.trim());
             } catch (IllegalArgumentException unknown) {
-                throw invalid(path + ".type", "неизвестный тип «" + typeName + "»");
+                throw invalid(path + ".type", "unknown type “" + typeName + "”", "неизвестный тип «" + typeName + "»");
             }
-            if (portable && !type.name().equals(typeName)) throw invalid(path + ".type", "уберите пробелы по краям");
-            if (records.containsKey(id)) throw invalid(path + ".id", "такой идентификатор уже есть в проекте");
+            if (portable && !type.name().equals(typeName)) {
+                throw invalid(path + ".type", "remove leading or trailing whitespace", "уберите пробелы по краям");
+            }
+            if (records.containsKey(id)) {
+                throw invalid(path + ".id", "this ID is already in the project", "такой идентификатор уже есть в проекте");
+            }
             NodePlugin plugin = readPlugin(type, record.optJSONObject("plugin"), path);
             NodeRecord entry = new NodeRecord(id, type, path, record, plugin);
             records.put(id, entry);
             if (!portable) continue;
             String name = optionalText(record, "name", path + ".name");
             if (name != null && !names.add(name.trim())) {
-                throw invalid(path + ".name", "имя «" + name + "» уже используется");
+                throw invalid(path + ".name", "the name “" + name + "” is already in use",
+                        "имя «" + name + "» уже используется");
             }
             checkNumericField(record, "x", path);
             checkNumericField(record, "y", path);
@@ -184,7 +195,9 @@ final class TextProject {
             if (extraInputs != null) array(extraInputs, path + ".extraInputs");
             for (String field : new String[]{"uri", "label", "text"}) {
                 Object value = optional(record, field);
-                if (value != null && !(value instanceof String)) throw invalid(path + "." + field, "ожидается строка");
+                if (value != null && !(value instanceof String)) {
+                    throw invalid(path + "." + field, "expected a string", "ожидается строка");
+                }
             }
         }
         return records;
@@ -192,7 +205,10 @@ final class TextProject {
 
     private static NodePlugin readPlugin(GraphDocument.Type type, JSONObject manifest, String path) {
         if (type != GraphDocument.Type.PLUGIN) return null;
-        if (manifest == null) throw invalid(path + ".plugin", "ожидается объект с описанием GLSL-плагина");
+        if (manifest == null) {
+            throw invalid(path + ".plugin", "expected an object describing a GLSL plugin",
+                    "ожидается объект с описанием GLSL-плагина");
+        }
         try {
             return NodePlugin.fromJson(manifest);
         } catch (JSONException | IllegalArgumentException malformed) {
@@ -204,19 +220,21 @@ final class TextProject {
         for (int index = 0; index < connections.length(); index++) {
             String path = "graph.connections[" + index + "]";
             JSONObject wire = connections.optJSONObject(index);
-            if (wire == null) throw invalid(path, "ожидается объект JSON");
+            if (wire == null) throw expectedObject(path);
             String from = text(wire.opt("from"), path + ".from");
             String to = text(wire.opt("to"), path + ".to");
-            if (!nodes.containsKey(from)) throw invalid(path + ".from", "нода «" + from + "» не найдена");
+            if (!nodes.containsKey(from)) throw missingNode(path + ".from", from);
             NodeRecord target = nodes.get(to);
-            if (target == null) throw invalid(path + ".to", "нода «" + to + "» не найдена");
+            if (target == null) throw missingNode(path + ".to", to);
             int port = wire.has("input") ? integer(wire.opt("input"), path + ".input") : 0;
             if (port < 0 || port >= target.inputCount) {
-                throw invalid(path + ".input", "у ноды «" + to + "» нет входа " + port);
+                throw invalid(path + ".input", "node “" + to + "” has no input " + port,
+                        "у ноды «" + to + "» нет входа " + port);
             }
             Object previous = target.input(port);
             if (previous != null && previous != JSONObject.NULL) {
-                throw invalid(path, "вход " + port + " ноды «" + to + "» уже подключён");
+                throw invalid(path, "input " + port + " of node “" + to + "” is already connected",
+                        "вход " + port + " ноды «" + to + "» уже подключён");
             }
             target.setInput(port, from);
         }
@@ -239,17 +257,18 @@ final class TextProject {
 
         String reference = optionalText(record.json, "referenceId", path + ".referenceId");
         if (reference != null && !reference.equals(node.referenceId)) {
-            throw invalid(path + ".referenceId", "нельзя использовать ноду «" + reference + "» как ссылку");
+            throw invalid(path + ".referenceId", "node “" + reference + "” cannot be used as a reference",
+                    "нельзя использовать ноду «" + reference + "» как ссылку");
         }
         verifyBindings(record, node);
     }
 
     private static void verifyLink(GraphDocument document, GraphDocument.Node target, int port, String source, String path) {
-        if (port >= target.inputCount()) throw invalid(path, "нет входа " + port);
+        if (port >= target.inputCount()) throw invalid(path, tr("no input ", "нет входа ") + port);
         if (source.equals(target.input(port))) return;
-        if (document.find(source) == null) throw invalid(path, "нода «" + source + "» не найдена");
+        if (document.find(source) == null) throw missingNode(path, source);
         String error = document.connectionError(source, target.id, port);
-        throw invalid(path, error == null ? "не удалось загрузить связь" : error);
+        throw invalid(path, error == null ? tr("could not load the connection", "не удалось загрузить связь") : error);
     }
 
     private static void verifyBindings(NodeRecord record, GraphDocument.Node node) {
@@ -263,10 +282,11 @@ final class TextProject {
                 try {
                     ChannelExpression.parse(expression);
                 } catch (IllegalArgumentException malformed) {
-                    throw invalid(path, "ошибка в формуле");
+                    throw invalid(path, "invalid expression", "ошибка в формуле");
                 }
                 if (!expression.trim().equals(node.binding(slot))) {
-                    throw invalid(path, "формула создаёт цикл или ссылается на несовместимую ноду");
+                    throw invalid(path, "the expression creates a cycle or references an incompatible node",
+                            "формула создаёт цикл или ссылается на несовместимую ноду");
                 }
             }
         }
@@ -277,7 +297,8 @@ final class TextProject {
                 String path = record.path + ".bindingAdjustments." + key;
                 bindingSlot(node, key, path);
                 JSONArray pair = array(adjustments.opt(key), path);
-                if (pair.length() != 2) throw invalid(path, "ожидается массив [множитель, смещение]");
+                if (pair.length() != 2) throw invalid(path, "expected an array [multiplier, offset]",
+                        "ожидается массив [множитель, смещение]");
                 finiteNumber(pair.opt(0), path + "[0]");
                 finiteNumber(pair.opt(1), path + "[1]");
             }
@@ -287,7 +308,7 @@ final class TextProject {
     private static int bindingSlot(GraphDocument.Node node, String key, String path) {
         int slot = integer(key, path);
         if (!Integer.toString(slot).equals(key) || !node.supportsBinding(slot)) {
-            throw invalid(path, "недоступный номер параметра");
+            throw invalid(path, "unavailable parameter index", "недоступный номер параметра");
         }
         return slot;
     }
@@ -297,8 +318,10 @@ final class TextProject {
         String id = optionalText(graph, field, path);
         if (id == null) return;
         GraphDocument.Node node = document.find(id);
-        if (node == null) throw invalid(path, "нода «" + id + "» не найдена");
-        if (type != null && node.type != type) throw invalid(path, "ожидается нода типа " + type.name());
+        if (node == null) throw missingNode(path, id);
+        if (type != null && node.type != type) {
+            throw invalid(path, tr("expected a node of type ", "ожидается нода типа ") + type.name());
+        }
     }
 
     private static ProjectSettings readSettings(JSONObject settings, boolean portable) {
@@ -307,14 +330,15 @@ final class TextProject {
             if (!settings.has(field)) continue;
             int value = integer(settings.opt(field), "settings." + field);
             if (value <= 0 || (!field.equals("fps") && value % 2 != 0)) {
-                throw invalid("settings." + field, field.equals("fps") ? "FPS должен быть положительным"
-                        : "размер должен быть положительным и чётным");
+                throw invalid("settings." + field, field.equals("fps")
+                        ? tr("FPS must be positive", "FPS должен быть положительным")
+                        : tr("the dimension must be positive and even", "размер должен быть положительным и чётным"));
             }
         }
         if (settings.has("durationUnit")) {
             String unit = text(settings.opt("durationUnit"), "settings.durationUnit");
             if (!unit.equalsIgnoreCase("FRAMES") && !unit.equalsIgnoreCase("SECONDS")) {
-                throw invalid("settings.durationUnit", "используйте FRAMES или SECONDS");
+                throw invalid("settings.durationUnit", "use FRAMES or SECONDS", "используйте FRAMES или SECONDS");
             }
         }
         for (String field : new String[]{"durationFrames", "durationSeconds"}) {
@@ -326,7 +350,7 @@ final class TextProject {
             return ProjectSettings.fromJson(settings);
         } catch (IllegalArgumentException malformed) {
             throw invalid(settings.has("durationSeconds") ? "settings.durationSeconds" : "settings.durationFrames",
-                    "некорректная длительность проекта");
+                    "invalid project duration", "некорректная длительность проекта");
         }
     }
 
@@ -339,7 +363,7 @@ final class TextProject {
         if (object == null) return;
         String at = path + "." + field;
         JSONArray values = array(object, at);
-        if (values.length() > maxSize) throw invalid(at, "доступно параметров: " + maxSize);
+        if (values.length() > maxSize) throw invalid(at, tr("available parameters: ", "доступно параметров: ") + maxSize);
         for (int index = 0; index < values.length(); index++) {
             if (!values.isNull(index)) finiteNumber(values.opt(index), at + "[" + index + "]");
         }
@@ -348,7 +372,7 @@ final class TextProject {
     private static JSONObject optionalObject(JSONObject json, String field, String path) {
         Object object = optional(json, field);
         if (object == null || object instanceof JSONObject) return (JSONObject) object;
-        throw invalid(path + "." + field, "ожидается объект JSON");
+        throw expectedObject(path + "." + field);
     }
 
     private static Object optional(JSONObject json, String field) {
@@ -368,13 +392,13 @@ final class TextProject {
 
     private static String text(Object object, String path) {
         if (!(object instanceof String) || ((String) object).trim().isEmpty()) {
-            throw invalid(path, "ожидается непустая строка");
+            throw invalid(path, "expected a nonempty string", "ожидается непустая строка");
         }
         return (String) object;
     }
 
     private static JSONArray array(Object object, String path) {
-        if (!(object instanceof JSONArray)) throw invalid(path, "ожидается массив JSON");
+        if (!(object instanceof JSONArray)) throw invalid(path, "expected a JSON array", "ожидается массив JSON");
         return (JSONArray) object;
     }
 
@@ -382,7 +406,7 @@ final class TextProject {
         try {
             return new BigDecimal(String.valueOf(object)).intValueExact();
         } catch (NumberFormatException | ArithmeticException invalidNumber) {
-            throw invalid(path, "ожидается целое число");
+            throw invalid(path, "expected an integer", "ожидается целое число");
         }
     }
 
@@ -392,7 +416,19 @@ final class TextProject {
         } catch (NumberFormatException invalidNumber) {
             // Report the original JSON path below.
         }
-        throw invalid(path, "ожидается конечное число");
+        throw invalid(path, "expected a finite number", "ожидается конечное число");
+    }
+
+    private static IllegalArgumentException expectedObject(String path) {
+        return invalid(path, "expected a JSON object", "ожидается объект JSON");
+    }
+
+    private static IllegalArgumentException missingNode(String path, String id) {
+        return invalid(path, "node “" + id + "” was not found", "нода «" + id + "» не найдена");
+    }
+
+    private static IllegalArgumentException invalid(String path, String english, String russian) {
+        return invalid(path, tr(english, russian));
     }
 
     private static IllegalArgumentException invalid(String path, String reason) {

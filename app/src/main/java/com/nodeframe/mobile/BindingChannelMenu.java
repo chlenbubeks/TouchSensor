@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Build;
@@ -20,24 +22,30 @@ import java.util.function.BiConsumer;
 
 final class BindingChannelMenu {
     private enum Channel {
-        PRIMARY("chan1", "Основной канал"),
-        RMS("rms", "Средний уровень RMS"),
-        PEAK("peak", "Пиковый уровень"),
-        BASS("bass", "Низкие частоты"),
-        MID("mid", "Средние частоты"),
-        TREBLE("treble", "Высокие частоты"),
-        SECOND("chan2", "Канал 2"),
-        THIRD("chan3", "Канал 3"),
-        FOURTH("chan4", "Канал 4"),
-        FIFTH("chan5", "Канал 5"),
-        SIXTH("chan6", "Канал 6");
+        PRIMARY("chan1", "Primary channel", "Основной канал"),
+        RMS("rms", "RMS level", "Средний уровень RMS"),
+        PEAK("peak", "Peak level", "Пиковый уровень"),
+        BASS("bass", "Low frequencies", "Низкие частоты"),
+        MID("mid", "Mid frequencies", "Средние частоты"),
+        TREBLE("treble", "High frequencies", "Высокие частоты"),
+        SECOND("chan2", "Channel 2", "Канал 2"),
+        THIRD("chan3", "Channel 3", "Канал 3"),
+        FOURTH("chan4", "Channel 4", "Канал 4"),
+        FIFTH("chan5", "Channel 5", "Канал 5"),
+        SIXTH("chan6", "Channel 6", "Канал 6");
 
         final String name;
-        final String description;
+        final String english;
+        final String russian;
 
-        Channel(String name, String description) {
+        Channel(String name, String english, String russian) {
             this.name = name;
-            this.description = description;
+            this.english = english;
+            this.russian = russian;
+        }
+
+        String description() {
+            return tr(english, russian);
         }
     }
 
@@ -50,17 +58,18 @@ final class BindingChannelMenu {
     static AlertDialog create(AlertDialog.Builder builder, GraphDocument document, String targetNodeId,
                               BiConsumer<GraphDocument.Node, String> listener) {
         List<Row> rows = collectRows(document, targetNodeId);
-        builder.setTitle("Выбрать канал");
+        builder.setTitle(tr("Choose a channel", "Выбрать канал"));
         if (rows.isEmpty()) {
-            builder.setMessage("Добавьте ноду из MATH или AUDIO с числовым выходом для этой привязки.")
-                    .setPositiveButton(android.R.string.ok, null);
+            builder.setMessage(tr("Add a MATH or AUDIO node with a numeric output to use in this binding.",
+                            "Добавьте ноду из MATH или AUDIO с числовым выходом для этой привязки."))
+                    .setPositiveButton(tr("OK", "ОК"), null);
         } else {
             builder.setAdapter(new ChannelAdapter(builder.getContext(), rows), (dialog, position) -> {
                 Row row = rows.get(position);
                 if (row.channel != null && document.canBindFrom(targetNodeId, row.source.id)) {
                     listener.accept(document.find(row.source.id), row.channel.name);
                 }
-            }).setNegativeButton(android.R.string.cancel, null);
+            }).setNegativeButton(tr("Cancel", "Отмена"), null);
         }
         AlertDialog dialog = builder.create();
         Window window = dialog.getWindow();
@@ -125,10 +134,10 @@ final class BindingChannelMenu {
                 return header;
             }
             LinearLayout view = convertView == null ? channelView() : (LinearLayout) convertView;
+            String description = item.channel.description();
             ((TextView) view.findViewById(android.R.id.text1)).setText(item.channel.name);
-            ((TextView) view.findViewById(android.R.id.text2)).setText(item.channel.description);
-            view.setContentDescription(item.source.name() + ", " + item.channel.name + ", "
-                    + item.channel.description);
+            ((TextView) view.findViewById(android.R.id.text2)).setText(description);
+            view.setContentDescription(item.source.name() + ", " + item.channel.name + ", " + description);
             return view;
         }
 

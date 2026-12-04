@@ -1,5 +1,7 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
+
 import android.graphics.Matrix;
 
 import org.json.JSONArray;
@@ -27,22 +29,77 @@ public final class GraphDocument {
         public final float max;
         public final float step;
         public final String[] choices;
+        private final String englishLabel;
+        private final String[] englishChoices;
 
         Parameter(String label, float defaultValue, float min, float max, float step) {
+            this(label, label, defaultValue, min, max, step);
+        }
+
+        Parameter(String label, String englishLabel, float defaultValue, float min, float max, float step) {
             this.label = label;
+            this.englishLabel = englishLabel;
             this.defaultValue = defaultValue;
             this.min = min;
             this.max = max;
             this.step = step;
             choices = new String[0];
+            englishChoices = choices;
         }
+
         Parameter(String label, int defaultValue, String[] choices) {
+            this(label, label, defaultValue, choices);
+        }
+
+        Parameter(String label, String englishLabel, int defaultValue, String[] choices) {
+            this(label, englishLabel, defaultValue, choices, isOffOn(choices));
+        }
+
+        private Parameter(String label, String englishLabel, int defaultValue, String[] choices,
+                          boolean localizeChoices) {
             this.label = label;
+            this.englishLabel = englishLabel;
             this.defaultValue = defaultValue;
             this.min = 0;
             this.max = choices.length - 1;
             this.step = 1;
             this.choices = choices;
+            if (localizeChoices) {
+                englishChoices = Arrays.stream(choices).map(Parameter::englishChoice).toArray(String[]::new);
+            } else {
+                englishChoices = choices;
+            }
+        }
+
+        public String label() { return tr(englishLabel, label); }
+
+        public String[] choices() { return AppLanguage.isRussian() ? choices : englishChoices; }
+
+        public boolean isToggle() { return isOffOn(choices); }
+
+        private static boolean isOffOn(String[] values) {
+            return values.length == 2 && "Выкл.".equals(values[0]) && "Вкл.".equals(values[1]);
+        }
+
+        private static String englishChoice(String choice) {
+            return switch (choice) {
+                case "Выкл." -> "Off";
+                case "Вкл." -> "On";
+                case "Нет" -> "No";
+                case "Да" -> "Yes";
+                case "Светлое позже" -> "Bright delays more";
+                case "Тёмное позже" -> "Dark delays more";
+                case "Обрезать" -> "Crop";
+                case "Оставить холст" -> "Keep canvas";
+                case "Маска" -> "Mask";
+                case "Инвертированная маска" -> "Inverted mask";
+                case "RGB отдельно" -> "Separate RGB";
+                case "RGBA отдельно" -> "Separate RGBA";
+                case "Направление в цвете" -> "Color-coded direction";
+                case "Задняя" -> "Rear";
+                case "Передняя" -> "Front";
+                default -> choice;
+            };
         }
     }
 
@@ -50,317 +107,325 @@ public final class GraphDocument {
         return new Parameter(label, value, min, max, step);
     }
 
+    private static Parameter p(String label, String englishLabel, float value, float min, float max, float step) {
+        return new Parameter(label, englishLabel, value, min, max, step);
+    }
+
     private static Parameter c(String label, int value, String... choices) {
-        return new Parameter(label, value, choices);
+        return c(label, label, value, choices);
+    }
+
+    private static Parameter c(String label, String englishLabel, int value, String... choices) {
+        return new Parameter(label, englishLabel, value, choices, true);
     }
 
     private static Parameter[] lfoParameters() {
-        return new Parameter[]{c("Форма", 0, "Sine", "Triangle", "Saw", "Square", "Ramp", "Gaussian"),
-                p("Частота, Гц", 1, 0, 12, .01f), p("Амплитуда", 1, -10, 10, .01f),
-                p("Смещение", 0, -10, 10, .01f), p("Фаза, циклы", 0, -1, 1, .01f),
-                p("Форма пика", 0, -1, 1, .01f),
-                c("Условие сброса", 0, "Rising", "While On", "Falling", "While Off"),
-                c("Сброс", 0, "Выкл.", "Вкл.")};
+        return new Parameter[]{c("Форма", "Shape", 0, "Sine", "Triangle", "Saw", "Square", "Ramp", "Gaussian"),
+                p("Частота, Гц", "Frequency, Hz", 1, 0, 12, .01f), p("Амплитуда", "Amplitude", 1, -10, 10, .01f),
+                p("Смещение", "Offset", 0, -10, 10, .01f), p("Фаза, циклы", "Phase, cycles", 0, -1, 1, .01f),
+                p("Форма пика", "Peak shape", 0, -1, 1, .01f),
+                c("Условие сброса", "Reset condition", 0, "Rising", "While On", "Falling", "While Off"),
+                c("Сброс", "Reset", 0, "Выкл.", "Вкл.")};
     }
 
     static final List<Parameter> COMMON = Collections.unmodifiableList(Arrays.asList(
-            c("Обход ноды", 0, "Выкл.", "Вкл."),
-            p("Ширина выхода, px (0 = авто)", 0, 0, 1920, 1),
-            p("Высота выхода, px (0 = авто)", 0, 0, 1080, 1),
-            c("Подгонка выхода", 0, "Contain", "Cover", "Stretch"),
-            c("Фильтр выхода", 1, "Nearest", "Linear"),
-            p("Непрозрачность выхода", 1, 0, 1, .01f)));
+            c("Обход ноды", "Bypass", 0, "Выкл.", "Вкл."),
+            p("Ширина выхода, px (0 = авто)", "Output width, px (0 = auto)", 0, 0, 1920, 1),
+            p("Высота выхода, px (0 = авто)", "Output height, px (0 = auto)", 0, 0, 1080, 1),
+            c("Подгонка выхода", "Output fit", 0, "Contain", "Cover", "Stretch"),
+            c("Фильтр выхода", "Output filter", 1, "Nearest", "Linear"),
+            p("Непрозрачность выхода", "Output opacity", 1, 0, 1, .01f)));
 
     public enum Category { TOP, MATH, AUDIO }
 
     public enum Type {
-        VIDEO("Video", "Movie File In", c("Режим воспроизведения", 0, "Timeline", "Sequential", "Specify Index"),
-                c("Воспроизведение", 1, "Выкл.", "Вкл."), p("Скорость", 1, -16, 16, .01f),
-                p("Позиция", 0, -1_000_000, 1_000_000, .01f), c("Единицы позиции", 0, "Movie Frames", "Seconds", "Fraction"),
-                c("Cue", 0, "Выкл.", "Вкл."), p("Cue, с", 0, 0, 2_147_483, .01f),
-                c("Обрезка", 0, "Выкл.", "Вкл."), p("Начало, с", 0, 0, 2_147_483, .01f),
-                p("Конец, с (0 = конец файла)", 0, 0, 2_147_483, .01f),
-                c("До начала", 1, "Hold", "Cycle", "Mirror", "Zero"),
-                c("После конца", 1, "Hold", "Cycle", "Mirror", "Zero"),
-                c("Интерполяция кадров", 0, "Выкл.", "Вкл."), c("Альфа в нижней половине", 0, "Выкл.", "Вкл.")),
-        IMAGE("Image", "Изображение", c("Альфа в нижней половине", 0, "Выкл.", "Вкл.")),
+        VIDEO("Video", "Movie File In", c("Режим воспроизведения", "Playback mode", 0, "Timeline", "Sequential", "Specify Index"),
+                c("Воспроизведение", "Playback", 1, "Выкл.", "Вкл."), p("Скорость", "Speed", 1, -16, 16, .01f),
+                p("Позиция", "Position", 0, -1_000_000, 1_000_000, .01f), c("Единицы позиции", "Position units", 0, "Movie Frames", "Seconds", "Fraction"),
+                c("Cue", 0, "Выкл.", "Вкл."), p("Cue, с", "Cue, s", 0, 0, 2_147_483, .01f),
+                c("Обрезка", "Trim", 0, "Выкл.", "Вкл."), p("Начало, с", "Start, s", 0, 0, 2_147_483, .01f),
+                p("Конец, с (0 = конец файла)", "End, s (0 = end of file)", 0, 0, 2_147_483, .01f),
+                c("До начала", "Before start", 1, "Hold", "Cycle", "Mirror", "Zero"),
+                c("После конца", "After end", 1, "Hold", "Cycle", "Mirror", "Zero"),
+                c("Интерполяция кадров", "Frame interpolation", 0, "Выкл.", "Вкл."), c("Альфа в нижней половине", "Alpha in bottom half", 0, "Выкл.", "Вкл.")),
+        IMAGE("Image", "Изображение", c("Альфа в нижней половине", "Alpha in bottom half", 0, "Выкл.", "Вкл.")),
         TRANSFORM("Transform", "Трансформация"),
         OUTPUT("Output", "Вывод"),
         BLOB_TRACK("BlobTrack", "Blob Track",
-                new Parameter("Порог яркости", .60f, 0f, 1f, .01f),
-                new Parameter("Мин. доля площади", .004f, 0f, 1f, .001f),
-                new Parameter("Толщина рамки, px", 2f, 0f, 100f, .1f),
-                new Parameter("Объединение при зазоре, px", 0f, 0f, 720f, .1f),
-                new Parameter("Макс. дистанция движения, px", 154f, 0f, 1280f, .1f),
-                new Parameter("Красный", .345f, 0f, 1f, .01f),
-                new Parameter("Зелёный", .969f, 0f, 1f, .01f),
-                new Parameter("Синий", .682f, 0f, 1f, .01f),
-                new Parameter("Отступ рамки, px", 0f, 0f, 720f, .1f),
-                new Parameter("Вес новой позиции", .55f, 0f, 1f, .01f),
+                p("Порог яркости", "Brightness threshold", .60f, 0f, 1f, .01f),
+                p("Мин. доля площади", "Min area fraction", .004f, 0f, 1f, .001f),
+                p("Толщина рамки, px", "Box width, px", 2f, 0f, 100f, .1f),
+                p("Объединение при зазоре, px", "Merge within gap, px", 0f, 0f, 720f, .1f),
+                p("Макс. дистанция движения, px", "Max movement, px", 154f, 0f, 1280f, .1f),
+                p("Красный", "Red", .345f, 0f, 1f, .01f),
+                p("Зелёный", "Green", .969f, 0f, 1f, .01f),
+                p("Синий", "Blue", .682f, 0f, 1f, .01f),
+                p("Отступ рамки, px", "Box padding, px", 0f, 0f, 720f, .1f),
+                p("Вес новой позиции", "New position weight", .55f, 0f, 1f, .01f),
                 c("Mono Source", 0, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB", "RGBA"),
-                p("Макс. доля площади", 1f, 0f, 1f, .001f),
+                p("Макс. доля площади", "Max area fraction", 1f, 0f, 1f, .001f),
                 c("Delete Nearby Blobs", 0, "Выкл.", "Вкл."),
-                p("Макс. число областей", 24, 1, 128, 1),
-                p("Интервал трекинга, мс", 66.67f, 0, 500, 1),
-                p("Непрозрачность рамки", 1f, 0f, 1f, .01f),
-                c("Полярность", 0, "Bright", "Dark"), c("Показывать", 0, "Box", "Center", "Both")),
+                p("Макс. число областей", "Max regions", 24, 1, 128, 1),
+                p("Интервал трекинга, мс", "Tracking interval, ms", 66.67f, 0, 500, 1),
+                p("Непрозрачность рамки", "Box opacity", 1f, 0f, 1f, .01f),
+                c("Полярность", "Polarity", 0, "Bright", "Dark"), c("Показывать", "Display", 0, "Box", "Center", "Both")),
         CHROMA_KEY("ChromaKey", "Chroma Key",
-                new Parameter("Красный", 0f, 0f, 1f, .01f),
-                new Parameter("Зелёный", 1f, 0f, 1f, .01f),
-                new Parameter("Синий", 0f, 0f, 1f, .01f),
-                new Parameter("Допуск", .35f, 0f, 1f, .01f),
-                new Parameter("Мягкость", .12f, 0f, 1f, .01f), c("Метод", 0, "RGB distance", "HSV range"),
-                p("Оттенок от, °", 80, 0, 360, 1), p("Оттенок до, °", 160, 0, 360, 1),
-                p("Насыщенность от", .3f, 0, 1, .01f), p("Насыщенность до", 1, 0, 1, .01f),
-                p("Яркость от", .2f, 0, 1, .01f), p("Яркость до", 1, 0, 1, .01f),
-                c("Вывод", 0, "Keyed image", "Matte")),
+                p("Красный", "Red", 0f, 0f, 1f, .01f),
+                p("Зелёный", "Green", 1f, 0f, 1f, .01f),
+                p("Синий", "Blue", 0f, 0f, 1f, .01f),
+                p("Допуск", "Tolerance", .35f, 0f, 1f, .01f),
+                p("Мягкость", "Softness", .12f, 0f, 1f, .01f), c("Метод", "Method", 0, "RGB distance", "HSV range"),
+                p("Оттенок от, °", "Minimum hue, °", 80, 0, 360, 1), p("Оттенок до, °", "Maximum hue, °", 160, 0, 360, 1),
+                p("Насыщенность от", "Minimum saturation", .3f, 0, 1, .01f), p("Насыщенность до", "Maximum saturation", 1, 0, 1, .01f),
+                p("Яркость от", "Minimum brightness", .2f, 0, 1, .01f), p("Яркость до", "Maximum brightness", 1, 0, 1, .01f),
+                c("Вывод", "Output", 0, "Keyed image", "Matte")),
         BLUR("Blur", "Blur",
-                new Parameter("Радиус X, px", 6f, 0f, 32f, 1f), p("Радиус Y, px (−1 = X)", -1, -1, 1280, 1),
-                c("Фильтр", 0, "Box", "Gaussian", "Triangle"),
-                c("Границы", 0, "Hold", "Repeat", "Mirror", "Transparent")),
+                p("Радиус X, px", "X radius, px", 6f, 0f, 32f, 1f), p("Радиус Y, px (−1 = X)", "Y radius, px (−1 = X)", -1, -1, 1280, 1),
+                c("Фильтр", "Filter", 0, "Box", "Gaussian", "Triangle"),
+                c("Границы", "Extend mode", 0, "Hold", "Repeat", "Mirror", "Transparent")),
         LEVEL("Level", "Level",
-                new Parameter("Яркость", 0f, -1f, 1f, .01f),
-                new Parameter("Контраст", 1f, 0f, 3f, .01f),
-                new Parameter("Гамма", 1f, .1f, 4f, .01f),
-                new Parameter("Непрозрачность", 1f, 0f, 1f, .01f),
-                p("Чёрный на входе", 0, 0, 1, .01f), p("Белый на входе", 1, 0, 1, .01f),
-                p("Чёрный на выходе", 0, 0, 1, .01f), p("Белый на выходе", 1, 0, 1, .01f),
-                c("Инверсия", 0, "Выкл.", "Вкл.")),
+                p("Яркость", "Brightness", 0f, -1f, 1f, .01f),
+                p("Контраст", "Contrast", 1f, 0f, 3f, .01f),
+                p("Гамма", "Gamma", 1f, .1f, 4f, .01f),
+                p("Непрозрачность", "Opacity", 1f, 0f, 1f, .01f),
+                p("Чёрный на входе", "Input black point", 0, 0, 1, .01f), p("Белый на входе", "Input white point", 1, 0, 1, .01f),
+                p("Чёрный на выходе", "Output black point", 0, 0, 1, .01f), p("Белый на выходе", "Output white point", 1, 0, 1, .01f),
+                c("Инверсия", "Invert", 0, "Выкл.", "Вкл.")),
         HSV_ADJUST("HSVAdjust", "HSV Adjust",
-                new Parameter("Оттенок, °", 0f, -180f, 180f, 1f),
-                new Parameter("Насыщенность", 1f, 0f, 2f, .01f),
-                new Parameter("Яркость", 1f, 0f, 2f, .01f), p("Центр оттенка, °", 120, 0, 360, 1),
-                p("Ширина оттенка, °", 360, 0, 360, 1), p("Мягкость, °", 0, 0, 180, 1)),
+                p("Оттенок, °", "Hue, °", 0f, -180f, 180f, 1f),
+                p("Насыщенность", "Saturation", 1f, 0f, 2f, .01f),
+                p("Яркость", "Brightness", 1f, 0f, 2f, .01f), p("Центр оттенка, °", "Hue center, °", 120, 0, 360, 1),
+                p("Ширина оттенка, °", "Hue width, °", 360, 0, 360, 1), p("Мягкость, °", "Softness, °", 0, 0, 180, 1)),
         INVERT("Invert", "Invert",
-                new Parameter("Сила инверсии", 1f, 0f, 1f, .01f), c("Red", 1, "Выкл.", "Вкл."),
+                p("Сила инверсии", "Invert strength", 1f, 0f, 1f, .01f), c("Red", 1, "Выкл.", "Вкл."),
                 c("Green", 1, "Выкл.", "Вкл."), c("Blue", 1, "Выкл.", "Вкл."), c("Alpha", 0, "Выкл.", "Вкл.")),
         EDGE_DETECT("EdgeDetect", "Edge Detect",
-                new Parameter("Сила контуров", 1f, 0f, 4f, .01f),
-                c("Канал", 0, "Luminance", "Red", "Green", "Blue", "Alpha"), p("Шаг, px", 1, 1, 24, 1),
-                c("Вывод", 0, "Edges", "Overlay"), p("Красный", 1, 0, 1, .01f),
-                p("Зелёный", 1, 0, 1, .01f), p("Синий", 1, 0, 1, .01f)),
+                p("Сила контуров", "Edge strength", 1f, 0f, 4f, .01f),
+                c("Канал", "Channel", 0, "Luminance", "Red", "Green", "Blue", "Alpha"), p("Шаг, px", "Step, px", 1, 1, 24, 1),
+                c("Вывод", "Output", 0, "Edges", "Overlay"), p("Красный", "Red", 1, 0, 1, .01f),
+                p("Зелёный", "Green", 1, 0, 1, .01f), p("Синий", "Blue", 1, 0, 1, .01f)),
         PIXELATE("Pixelate", "Pixelate",
-                new Parameter("Ширина блока, px", 10f, 1f, 64f, 1f),
-                p("Высота блока, px (−1 = ширина)", -1, -1, 2560, 1), p("Смешивание", 1, 0, 1, .01f)),
+                p("Ширина блока, px", "Block width, px", 10f, 1f, 64f, 1f),
+                p("Высота блока, px (−1 = ширина)", "Block height, px (−1 = width)", -1, -1, 2560, 1), p("Смешивание", "Blend", 1, 0, 1, .01f)),
         MIRROR("Mirror", "Mirror",
-                new Parameter("По горизонтали", 1f, 0f, 1f, 1f),
-                new Parameter("По вертикали", 0f, 0f, 1f, 1f), p("Ось X", .5f, 0, 1, .01f),
-                p("Ось Y", .5f, 0, 1, .01f), p("Угол, °", 0, -180, 180, 1),
-                c("Границы", 0, "Hold", "Repeat", "Mirror", "Transparent")),
+                p("По горизонтали", "Horizontal", 1f, 0f, 1f, 1f),
+                p("По вертикали", "Vertical", 0f, 0f, 1f, 1f), p("Ось X", "X axis", .5f, 0, 1, .01f),
+                p("Ось Y", "Y axis", .5f, 0, 1, .01f), p("Угол, °", "Angle, °", 0, -180, 180, 1),
+                c("Границы", "Extend mode", 0, "Hold", "Repeat", "Mirror", "Transparent")),
         THRESHOLD("Threshold", "Threshold",
-                new Parameter("Порог яркости", .5f, 0f, 1f, .01f),
-                c("Канал", 0, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average"),
-                c("Условие", 0, "≥", "<", ">", "≤"), c("Вывод", 0, "Matte", "Source alpha")),
+                p("Порог яркости", "Brightness threshold", .5f, 0f, 1f, .01f),
+                c("Канал", "Channel", 0, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average"),
+                c("Условие", "Condition", 0, "≥", "<", ">", "≤"), c("Вывод", "Output", 0, "Matte", "Source alpha")),
         NULL("Null", 1),
-        COMPOSITE("Composite", 4, c("Режим", 0, "Over", "Add", "Multiply", "Screen", "Difference",
+        COMPOSITE("Composite", 4, c("Режим", "Mode", 0, "Over", "Add", "Multiply", "Screen", "Difference",
                 "Subtract", "Min", "Max", "Overlay", "Hard Light", "Soft Light", "Dodge", "Burn", "Exclusion",
                 "Under", "Atop", "Inside", "Outside", "Xor", "Average", "Divide"),
-                p("Смешивание", 1, 0, 1, .01f), c("Подгонка слоя", 0, "Fit", "Fill", "Stretch",
-                        "Fit Horizontal", "Fit Vertical", "Native"), c("Фильтр слоя", 1, "Nearest", "Linear"),
-                c("Обратный порядок слоёв", 0, "Выкл.", "Вкл."),
-                c("Неподвижный слой", 0, "Input 1", "Input 2", "Input 3", "Input 4"),
-                c("Выбрать вход", 0, "Выкл.", "Вкл."), p("Индекс входа", 0, 0, 3, 1),
-                p("Смещение слоя X", 0, -1, 1, .01f), p("Смещение слоя Y", 0, -1, 1, .01f),
-                p("Масштаб слоя", 1, 0, 4, .01f), p("Поворот слоя, °", 0, -180, 180, 1),
-                c("Смешивание старых проектов", 0, "Выкл.", "Вкл."),
-                c("Выравнивание по X", 0, "Center", "Left", "Right"),
-                c("Выравнивание по Y", 0, "Center", "Top", "Bottom")),
-        SWITCH("Switch", 4, p("Индекс входа", 0, -128, 128, .01f), c("Плавное переключение", 0, "Выкл.", "Вкл."),
-                c("За пределами", 0, "Clamp", "Loop", "ZigZag")),
+                p("Смешивание", "Blend", 1, 0, 1, .01f), c("Подгонка слоя", "Layer fit", 0, "Fit", "Fill", "Stretch",
+                        "Fit Horizontal", "Fit Vertical", "Native"), c("Фильтр слоя", "Layer filter", 1, "Nearest", "Linear"),
+                c("Обратный порядок слоёв", "Reverse layer order", 0, "Выкл.", "Вкл."),
+                c("Неподвижный слой", "Fixed layer", 0, "Input 1", "Input 2", "Input 3", "Input 4"),
+                c("Выбрать вход", "Select input", 0, "Выкл.", "Вкл."), p("Индекс входа", "Input index", 0, 0, 3, 1),
+                p("Смещение слоя X", "Layer X offset", 0, -1, 1, .01f), p("Смещение слоя Y", "Layer Y offset", 0, -1, 1, .01f),
+                p("Масштаб слоя", "Layer scale", 1, 0, 4, .01f), p("Поворот слоя, °", "Layer rotation, °", 0, -180, 180, 1),
+                c("Смешивание старых проектов", "Legacy blend", 0, "Выкл.", "Вкл."),
+                c("Выравнивание по X", "Horizontal alignment", 0, "Center", "Left", "Right"),
+                c("Выравнивание по Y", "Vertical alignment", 0, "Center", "Top", "Bottom")),
+        SWITCH("Switch", 4, p("Индекс входа", "Input index", 0, -128, 128, .01f), c("Плавное переключение", "Smooth switching", 0, "Выкл.", "Вкл."),
+                c("За пределами", "Outside range", 0, "Clamp", "Loop", "ZigZag")),
         SELECT("Select", 0),
-        CACHE("Cache", 1, p("Кадров в памяти", 16, 1, 120, 1),
-                p("Кадров назад", 0, -119, 119, .01f), c("Заморозить кеш", 0, "Выкл.", "Вкл."),
-                p("Шаг, кадры", 1, 1, 120, 1), c("Интерполяция", 0, "Выкл.", "Вкл."),
-                c("Сброс", 0, "Выкл.", "Вкл.")),
-        FEEDBACK("Feedback", 2, p("Остаток прошлого кадра", .82f, 0, 1, .01f),
-                p("Масштаб прошлого кадра", 1.02f, .7f, 1.3f, .01f),
-                p("Поворот за кадр, °", 0, -30, 30, .1f), p("Смещение X", 0, -.2f, .2f, .001f),
-                p("Смещение Y", 0, -.2f, .2f, .001f), c("Сброс истории", 0, "Нет", "Да")),
-        TIME_MACHINE("Time Machine", 2, p("Кадров в памяти", 24, 1, 120, 1),
-                p("Задержка, кадры", 8, 0, 119, 1), c("Карта задержки", 0, "Светлое позже", "Тёмное позже"),
-                p("Кадр для чёрного", -119, -119, 0, 1), p("Кадр для белого", 0, -119, 0, 1)),
-        DISPLACE("Displace", 2, p("Смещение X", .08f, -1, 1, .01f), p("Смещение Y", .08f, -1, 1, .01f),
-                c("Каналы карты", 0, "Red / Green", "Luminance", "Red / Blue", "Custom"),
-                c("Края", 0, "Clamp", "Repeat", "Transparent"), p("Середина X", .5f, 0, 1, .01f),
-                p("Середина Y", .5f, 0, 1, .01f), c("Учитывать пропорции", 0, "Выкл.", "Вкл."),
-                p("Сдвиг карты X", 0, -1, 1, .01f), p("Сдвиг карты Y", 0, -1, 1, .01f),
-                c("Канал X", 1, "Luminance", "Red", "Green", "Blue", "Alpha"),
-                c("Канал Y", 2, "Luminance", "Red", "Green", "Blue", "Alpha"),
-                c("Ось Y вверх", 0, "Выкл.", "Вкл.")),
-        NOISE("Noise", 0, p("Масштаб", 6, 1, 100, .1f), p("Seed", 0, -100, 100, 1),
-                p("Скорость", .5f, -4, 4, .01f), p("Октавы", 3, 1, 8, 1), p("Яркость", 1, 0, 2, .01f),
-                c("Режим", 0, "Mono", "RGB"), p("Контраст", 1, 0, 4, .01f),
-                p("Смещение X", 0, -4, 4, .01f), p("Смещение Y", 0, -4, 4, .01f),
-                c("Алгоритм", 0, "Smooth Value", "Perlin", "White", "Cell"),
-                p("Усиление гармоник", .5f, 0, 1, .01f), p("Степень", 1, .1f, 8, .01f),
-                c("Учитывать пропорции", 0, "Выкл.", "Вкл.")),
-        RAMP("Ramp", 0, c("Форма", 0, "Linear", "Radial", "Angular", "Diamond"),
-                p("Угол, °", 0, 0, 360, 1), p("Повтор", 1, .1f, 12, .01f),
-                p("Фаза", 0, -1, 1, .01f), c("За краем", 0, "Clamp", "Repeat", "Mirror"),
-                p("Центр X", .5f, 0, 1, .01f), p("Центр Y", .5f, 0, 1, .01f),
-                p("Начало R", 0, 0, 1, .01f), p("Начало G", 0, 0, 1, .01f), p("Начало B", 0, 0, 1, .01f),
-                p("Конец R", 1, 0, 1, .01f), p("Конец G", 1, 0, 1, .01f), p("Конец B", 1, 0, 1, .01f),
-                p("Начало A", 1, 0, 1, .01f), p("Конец A", 1, 0, 1, .01f),
-                c("Интерполяция", 0, "Linear", "Smooth", "Step")),
-        CONSTANT("Constant", 0, p("Красный", .2f, 0, 1, .01f), p("Зелёный", .4f, 0, 1, .01f),
-                p("Синий", .9f, 0, 1, .01f), p("Альфа", 1, 0, 1, .01f),
-                c("Единицы RGBA", 0, "Unit", "8 bit", "16 bit"), c("Умножить RGB на альфу", 0, "Выкл.", "Вкл.")),
-        CIRCLE("Circle", 0, p("Центр X", .5f, 0, 1, .01f), p("Центр Y", .5f, 0, 1, .01f),
-                p("Радиус X", .22f, 0, 1, .01f), p("Радиус Y", .22f, 0, 1, .01f),
-                p("Толщина контура (0 = заливка)", 0, 0, .3f, .005f), p("Угол, °", 0, -180, 180, 1),
-                p("Красный", 1, 0, 1, .01f), p("Зелёный", 1, 0, 1, .01f),
-                p("Синий", 1, 0, 1, .01f), p("Альфа", 1, 0, 1, .01f),
-                p("Стороны (0 = эллипс)", 0, 0, 128, 1), p("Начало дуги, °", 0, -360, 360, 1),
-                p("Длина дуги, °", 360, -360, 360, 1), c("Сглаживание", 1, "Выкл.", "Вкл."),
-                c("Единицы радиуса", 0, "Fraction Aspect", "Fraction", "Pixels")),
-        RECTANGLE("Rectangle", 0, p("Центр X", .5f, 0, 1, .01f), p("Центр Y", .5f, 0, 1, .01f),
-                p("Ширина", .5f, 0, 1, .01f), p("Высота", .5f, 0, 1, .01f),
-                p("Скругление", 0, 0, .3f, .005f), p("Угол, °", 0, -180, 180, 1),
-                p("Красный", 1, 0, 1, .01f), p("Зелёный", 1, 0, 1, .01f),
-                p("Синий", 1, 0, 1, .01f), p("Альфа", 1, 0, 1, .01f),
-                p("Толщина контура (0 = заливка)", 0, 0, .3f, .005f),
-                c("Сглаживание", 1, "Выкл.", "Вкл."), c("Единицы размера", 0, "Fraction", "Pixels", "Fraction Aspect")),
-        TEXT("Text", 0, p("Позиция X", .5f, 0, 1, .01f), p("Позиция Y", .5f, 0, 1, .01f),
-                p("Размер относительно высоты", .14f, .01f, 1, .01f), c("Выравнивание", 1, "Left", "Center", "Right"),
-                p("Межстрочный интервал", 1.2f, .5f, 3, .05f), c("Шрифт", 0, "Sans", "Serif", "Mono"),
-                c("Начертание", 0, "Normal", "Bold", "Italic", "Bold Italic"),
-                p("Красный", 1, 0, 1, .01f), p("Зелёный", 1, 0, 1, .01f),
-                p("Синий", 1, 0, 1, .01f), p("Альфа", 1, 0, 1, .01f),
-                c("Вертикаль", 0, "Center", "Top", "Bottom"), p("Макс. ширина", 1, .01f, 1, .01f),
-                c("Перенос строк", 0, "Выкл.", "Вкл.")),
-        CROP("Crop", 1, p("Слева", 0, -1, 1, .01f), p("Сверху", 0, -1, 1, .01f),
-                p("Справа", 0, -1, 1, .01f), p("Снизу", 0, -1, 1, .01f),
-                c("Размер", 0, "Обрезать", "Оставить холст"), c("Границы", 2, "Hold", "Repeat", "Transparent", "Mirror")),
-        FIT("Fit", 1, c("Режим", 0, "Contain", "Cover", "Stretch", "Native", "Fit Horizontal", "Fit Vertical"),
-                p("Смещение X", 0, -.5f, .5f, .01f), p("Смещение Y", 0, -.5f, .5f, .01f),
-                p("Масштаб", 1, 0, 3, .01f), p("Ширина", 1280, 16, 1920, 1), p("Высота", 720, 16, 1080, 1),
-                c("Выровнять X", 1, "Left", "Center", "Right"), c("Выровнять Y", 1, "Top", "Center", "Bottom"),
-                p("Фон R", 0, 0, 1, .01f), p("Фон G", 0, 0, 1, .01f), p("Фон B", 0, 0, 1, .01f), p("Фон A", 0, 0, 1, .01f)),
-        FLIP("Flip", 1, c("Горизонталь", 0, "Выкл.", "Вкл."), c("Вертикаль", 0, "Выкл.", "Вкл."),
-                c("Переставить оси", 0, "Off", "Transpose", "Anti-transpose")),
-        RESOLUTION("Resolution", 1, p("Ширина", 320, 1, 1920, 1), p("Высота", 180, 1, 1080, 1),
-                c("Фильтр", 1, "Nearest", "Linear"), c("Режим", 2, "Contain", "Cover", "Stretch"),
-                c("Качественное уменьшение", 0, "Выкл.", "Вкл.")),
-        TILE("Tile", 1, p("Повторы X", 2, .1f, 16, .1f), p("Повторы Y", 2, .1f, 16, .1f),
-                p("Сдвиг X", 0, -1, 1, .01f), p("Сдвиг Y", 0, -1, 1, .01f),
-                c("Границы", 0, "Repeat", "Mirror", "Clamp", "Transparent"), p("Обрезка слева", 0, 0, 1, .01f),
-                p("Обрезка справа", 0, 0, 1, .01f), p("Обрезка сверху", 0, 0, 1, .01f),
-                p("Обрезка снизу", 0, 0, 1, .01f)),
-        CORNER_PIN("CornerPin", "Corner Pin", 1, p("Верхний левый X", 0, -1, 2, .01f),
-                p("Верхний левый Y", 0, -1, 2, .01f), p("Верхний правый X", 1, -1, 2, .01f),
-                p("Верхний правый Y", 0, -1, 2, .01f), p("Нижний правый X", 1, -1, 2, .01f),
-                p("Нижний правый Y", 1, -1, 2, .01f), p("Нижний левый X", 0, -1, 2, .01f),
-                p("Нижний левый Y", 1, -1, 2, .01f), c("Фильтр", 1, "Nearest", "Linear"), c("Режим", 0, "Pin", "Extract")),
-        LENS_DISTORT("LensDistort", "Lens Distort", 1, p("Радиальная дисторсия K1", 0, -2, 2, .01f),
-                p("Радиальная дисторсия K2", 0, -2, 2, .01f), p("Центр X", .5f, 0, 1, .01f),
-                p("Центр Y", .5f, 0, 1, .01f), p("Масштаб", 1, .1f, 3, .01f),
-                c("Края", 0, "Transparent", "Clamp", "Repeat"), p("Радиальная K3", 0, -2, 2, .01f),
-                p("Тангенциальная P1", 0, -2, 2, .01f), p("Тангенциальная P2", 0, -2, 2, .01f),
-                c("Обратная дисторсия", 0, "Выкл.", "Вкл.")),
-        BLOOM("Bloom", 1, p("Порог", .7f, 0, 1, .01f), p("Мягкость порога", .15f, 0, 1, .01f),
-                p("Радиус, px", 30, 0, 160, 1), p("Интенсивность", .9f, 0, 5, .01f),
-                c("Режим", 0, "Add", "Screen", "Glow with alpha", "Input", "Preprocess", "Opaque glow"),
-                p("Чёрный на входе", 0, 0, 1, .01f), p("Гамма на входе", 1, .05f, 10, .01f),
-                p("Яркость на входе", 1, 0, 10, .01f), p("Мин. доля радиуса", .2f, 0, 1, .01f),
-                p("Макс. доля радиуса", 1, 0, 1, .01f), p("S-кривая", 0, 0, 1, .01f),
-                p("Заполнение", 0, 0, 1, .01f), p("Усиление фона", 1, 0, 10, .01f)),
-        LUMA_BLUR("LumaBlur", "Luma Blur", 2, p("Мин. радиус, px", 0, 0, 64, 1),
-                p("Макс. радиус, px", 36, 0, 160, 1), p("Гамма карты", 1, .05f, 5, .01f),
-                c("Инверсия карты", 0, "Выкл.", "Вкл."),
-                c("Канал карты", 0, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average", "RGBA Average"),
-                p("Чёрный карты", 0, 0, 1, .01f), p("Белый карты", 1, 0, 1, .01f)),
-        MONOCHROME("Monochrome", 1, c("Канал", 0, "Luminance", "Red", "Green", "Blue", "Alpha", "Average", "Custom", "RGBA Average"),
-                p("Смешивание", 1, 0, 1, .01f), p("Вес R", .2126f, 0, 1, .001f),
-                p("Вес G", .7152f, 0, 1, .001f), p("Вес B", .0722f, 0, 1, .001f),
-                p("Оттенок R", 1, 0, 1, .01f), p("Оттенок G", 1, 0, 1, .01f),
-                p("Оттенок B", 1, 0, 1, .01f),
-                c("Альфа", 0, "Preserve", "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average", "RGBA Average")),
-        RGB_KEY("RGBKey", "RGB Key", 1, p("Красный", 0, 0, 1, .01f), p("Зелёный", 1, 0, 1, .01f),
-                p("Синий", 0, 0, 1, .01f), p("Допуск", .22f, 0, 1, .01f),
-                p("Мягкость", .10f, 0, 1, .01f), p("Сила удаления оттенка", 0, 0, 1, .01f),
-                c("Вывод", 0, "RGBA", "Маска", "Инвертированная маска"), c("Метод", 1, "RGB distance", "Channel ranges"),
-                p("R от", 0, 0, 1, .01f), p("R до", .36f, 0, 1, .01f),
-                p("R мягкость снизу", 0, 0, 1, .01f), p("R мягкость сверху", .08f, 0, 1, .01f),
-                p("G от", .45f, 0, 1, .01f), p("G до", 1, 0, 1, .01f),
-                p("G мягкость снизу", .08f, 0, 1, .01f), p("G мягкость сверху", 0, 0, 1, .01f),
-                p("B от", 0, 0, 1, .01f), p("B до", .36f, 0, 1, .01f),
-                p("B мягкость снизу", 0, 0, 1, .01f), p("B мягкость сверху", .08f, 0, 1, .01f),
-                c("Инвертировать новую альфу", 0, "Выкл.", "Вкл."), c("Альфа", 0, "Source × New", "New")),
-        MATTE("Matte", 3, c("Канал маски", 4, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average",
+        CACHE("Cache", 1, p("Кадров в памяти", "Frames in memory", 16, 1, 120, 1),
+                p("Кадров назад", "Frames back", 0, -119, 119, .01f), c("Заморозить кеш", "Freeze cache", 0, "Выкл.", "Вкл."),
+                p("Шаг, кадры", "Step, frames", 1, 1, 120, 1), c("Интерполяция", "Interpolation", 0, "Выкл.", "Вкл."),
+                c("Сброс", "Reset", 0, "Выкл.", "Вкл.")),
+        FEEDBACK("Feedback", 2, p("Остаток прошлого кадра", "Previous frame amount", .82f, 0, 1, .01f),
+                p("Масштаб прошлого кадра", "Previous frame scale", 1.02f, .7f, 1.3f, .01f),
+                p("Поворот за кадр, °", "Rotation per frame, °", 0, -30, 30, .1f), p("Смещение X", "X offset", 0, -.2f, .2f, .001f),
+                p("Смещение Y", "Y offset", 0, -.2f, .2f, .001f), c("Сброс истории", "Reset history", 0, "Нет", "Да")),
+        TIME_MACHINE("Time Machine", 2, p("Кадров в памяти", "Frames in memory", 24, 1, 120, 1),
+                p("Задержка, кадры", "Delay, frames", 8, 0, 119, 1), c("Карта задержки", "Delay map", 0, "Светлое позже", "Тёмное позже"),
+                p("Кадр для чёрного", "Frame at black", -119, -119, 0, 1), p("Кадр для белого", "Frame at white", 0, -119, 0, 1)),
+        DISPLACE("Displace", 2, p("Смещение X", "X offset", .08f, -1, 1, .01f), p("Смещение Y", "Y offset", .08f, -1, 1, .01f),
+                c("Каналы карты", "Map channels", 0, "Red / Green", "Luminance", "Red / Blue", "Custom"),
+                c("Края", "Extend mode", 0, "Clamp", "Repeat", "Transparent"), p("Середина X", "X midpoint", .5f, 0, 1, .01f),
+                p("Середина Y", "Y midpoint", .5f, 0, 1, .01f), c("Учитывать пропорции", "Respect aspect ratio", 0, "Выкл.", "Вкл."),
+                p("Сдвиг карты X", "Map X offset", 0, -1, 1, .01f), p("Сдвиг карты Y", "Map Y offset", 0, -1, 1, .01f),
+                c("Канал X", "X channel", 1, "Luminance", "Red", "Green", "Blue", "Alpha"),
+                c("Канал Y", "Y channel", 2, "Luminance", "Red", "Green", "Blue", "Alpha"),
+                c("Ось Y вверх", "Y axis points up", 0, "Выкл.", "Вкл.")),
+        NOISE("Noise", 0, p("Масштаб", "Scale", 6, 1, 100, .1f), p("Seed", 0, -100, 100, 1),
+                p("Скорость", "Speed", .5f, -4, 4, .01f), p("Октавы", "Octaves", 3, 1, 8, 1), p("Яркость", "Brightness", 1, 0, 2, .01f),
+                c("Режим", "Mode", 0, "Mono", "RGB"), p("Контраст", "Contrast", 1, 0, 4, .01f),
+                p("Смещение X", "X offset", 0, -4, 4, .01f), p("Смещение Y", "Y offset", 0, -4, 4, .01f),
+                c("Алгоритм", "Algorithm", 0, "Smooth Value", "Perlin", "White", "Cell"),
+                p("Усиление гармоник", "Harmonic gain", .5f, 0, 1, .01f), p("Степень", "Exponent", 1, .1f, 8, .01f),
+                c("Учитывать пропорции", "Respect aspect ratio", 0, "Выкл.", "Вкл.")),
+        RAMP("Ramp", 0, c("Форма", "Shape", 0, "Linear", "Radial", "Angular", "Diamond"),
+                p("Угол, °", "Angle, °", 0, 0, 360, 1), p("Повтор", "Repeat", 1, .1f, 12, .01f),
+                p("Фаза", "Phase", 0, -1, 1, .01f), c("За краем", "Outside bounds", 0, "Clamp", "Repeat", "Mirror"),
+                p("Центр X", "X center", .5f, 0, 1, .01f), p("Центр Y", "Y center", .5f, 0, 1, .01f),
+                p("Начало R", "R start", 0, 0, 1, .01f), p("Начало G", "G start", 0, 0, 1, .01f), p("Начало B", "B start", 0, 0, 1, .01f),
+                p("Конец R", "R end", 1, 0, 1, .01f), p("Конец G", "G end", 1, 0, 1, .01f), p("Конец B", "B end", 1, 0, 1, .01f),
+                p("Начало A", "A start", 1, 0, 1, .01f), p("Конец A", "A end", 1, 0, 1, .01f),
+                c("Интерполяция", "Interpolation", 0, "Linear", "Smooth", "Step")),
+        CONSTANT("Constant", 0, p("Красный", "Red", .2f, 0, 1, .01f), p("Зелёный", "Green", .4f, 0, 1, .01f),
+                p("Синий", "Blue", .9f, 0, 1, .01f), p("Альфа", "Alpha", 1, 0, 1, .01f),
+                c("Единицы RGBA", "RGBA units", 0, "Unit", "8 bit", "16 bit"), c("Умножить RGB на альфу", "Premultiply RGB by alpha", 0, "Выкл.", "Вкл.")),
+        CIRCLE("Circle", 0, p("Центр X", "X center", .5f, 0, 1, .01f), p("Центр Y", "Y center", .5f, 0, 1, .01f),
+                p("Радиус X", "X radius", .22f, 0, 1, .01f), p("Радиус Y", "Y radius", .22f, 0, 1, .01f),
+                p("Толщина контура (0 = заливка)", "Stroke width (0 = fill)", 0, 0, .3f, .005f), p("Угол, °", "Angle, °", 0, -180, 180, 1),
+                p("Красный", "Red", 1, 0, 1, .01f), p("Зелёный", "Green", 1, 0, 1, .01f),
+                p("Синий", "Blue", 1, 0, 1, .01f), p("Альфа", "Alpha", 1, 0, 1, .01f),
+                p("Стороны (0 = эллипс)", "Sides (0 = ellipse)", 0, 0, 128, 1), p("Начало дуги, °", "Arc start, °", 0, -360, 360, 1),
+                p("Длина дуги, °", "Arc length, °", 360, -360, 360, 1), c("Сглаживание", "Smoothing", 1, "Выкл.", "Вкл."),
+                c("Единицы радиуса", "Radius units", 0, "Fraction Aspect", "Fraction", "Pixels")),
+        RECTANGLE("Rectangle", 0, p("Центр X", "X center", .5f, 0, 1, .01f), p("Центр Y", "Y center", .5f, 0, 1, .01f),
+                p("Ширина", "Width", .5f, 0, 1, .01f), p("Высота", "Height", .5f, 0, 1, .01f),
+                p("Скругление", "Corner radius", 0, 0, .3f, .005f), p("Угол, °", "Angle, °", 0, -180, 180, 1),
+                p("Красный", "Red", 1, 0, 1, .01f), p("Зелёный", "Green", 1, 0, 1, .01f),
+                p("Синий", "Blue", 1, 0, 1, .01f), p("Альфа", "Alpha", 1, 0, 1, .01f),
+                p("Толщина контура (0 = заливка)", "Stroke width (0 = fill)", 0, 0, .3f, .005f),
+                c("Сглаживание", "Smoothing", 1, "Выкл.", "Вкл."), c("Единицы размера", "Size units", 0, "Fraction", "Pixels", "Fraction Aspect")),
+        TEXT("Text", 0, p("Позиция X", "X position", .5f, 0, 1, .01f), p("Позиция Y", "Y position", .5f, 0, 1, .01f),
+                p("Размер относительно высоты", "Size relative to height", .14f, .01f, 1, .01f), c("Выравнивание", "Alignment", 1, "Left", "Center", "Right"),
+                p("Межстрочный интервал", "Line spacing", 1.2f, .5f, 3, .05f), c("Шрифт", "Font", 0, "Sans", "Serif", "Mono"),
+                c("Начертание", "Font style", 0, "Normal", "Bold", "Italic", "Bold Italic"),
+                p("Красный", "Red", 1, 0, 1, .01f), p("Зелёный", "Green", 1, 0, 1, .01f),
+                p("Синий", "Blue", 1, 0, 1, .01f), p("Альфа", "Alpha", 1, 0, 1, .01f),
+                c("Вертикаль", "Vertical", 0, "Center", "Top", "Bottom"), p("Макс. ширина", "Max width", 1, .01f, 1, .01f),
+                c("Перенос строк", "Wrap text", 0, "Выкл.", "Вкл.")),
+        CROP("Crop", 1, p("Слева", "Left", 0, -1, 1, .01f), p("Сверху", "Top", 0, -1, 1, .01f),
+                p("Справа", "Right", 0, -1, 1, .01f), p("Снизу", "Bottom", 0, -1, 1, .01f),
+                c("Размер", "Size", 0, "Обрезать", "Оставить холст"), c("Границы", "Extend mode", 2, "Hold", "Repeat", "Transparent", "Mirror")),
+        FIT("Fit", 1, c("Режим", "Mode", 0, "Contain", "Cover", "Stretch", "Native", "Fit Horizontal", "Fit Vertical"),
+                p("Смещение X", "X offset", 0, -.5f, .5f, .01f), p("Смещение Y", "Y offset", 0, -.5f, .5f, .01f),
+                p("Масштаб", "Scale", 1, 0, 3, .01f), p("Ширина", "Width", 1280, 16, 1920, 1), p("Высота", "Height", 720, 16, 1080, 1),
+                c("Выровнять X", "Horizontal alignment", 1, "Left", "Center", "Right"), c("Выровнять Y", "Vertical alignment", 1, "Top", "Center", "Bottom"),
+                p("Фон R", "R background", 0, 0, 1, .01f), p("Фон G", "G background", 0, 0, 1, .01f), p("Фон B", "B background", 0, 0, 1, .01f), p("Фон A", "A background", 0, 0, 1, .01f)),
+        FLIP("Flip", 1, c("Горизонталь", "Horizontal", 0, "Выкл.", "Вкл."), c("Вертикаль", "Vertical", 0, "Выкл.", "Вкл."),
+                c("Переставить оси", "Swap axes", 0, "Off", "Transpose", "Anti-transpose")),
+        RESOLUTION("Resolution", 1, p("Ширина", "Width", 320, 1, 1920, 1), p("Высота", "Height", 180, 1, 1080, 1),
+                c("Фильтр", "Filter", 1, "Nearest", "Linear"), c("Режим", "Mode", 2, "Contain", "Cover", "Stretch"),
+                c("Качественное уменьшение", "High-quality downsampling", 0, "Выкл.", "Вкл.")),
+        TILE("Tile", 1, p("Повторы X", "X repeats", 2, .1f, 16, .1f), p("Повторы Y", "Y repeats", 2, .1f, 16, .1f),
+                p("Сдвиг X", "X shift", 0, -1, 1, .01f), p("Сдвиг Y", "Y shift", 0, -1, 1, .01f),
+                c("Границы", "Extend mode", 0, "Repeat", "Mirror", "Clamp", "Transparent"), p("Обрезка слева", "Crop left", 0, 0, 1, .01f),
+                p("Обрезка справа", "Crop right", 0, 0, 1, .01f), p("Обрезка сверху", "Crop top", 0, 0, 1, .01f),
+                p("Обрезка снизу", "Crop bottom", 0, 0, 1, .01f)),
+        CORNER_PIN("CornerPin", "Corner Pin", 1, p("Верхний левый X", "Top left X", 0, -1, 2, .01f),
+                p("Верхний левый Y", "Top left Y", 0, -1, 2, .01f), p("Верхний правый X", "Top right X", 1, -1, 2, .01f),
+                p("Верхний правый Y", "Top right Y", 0, -1, 2, .01f), p("Нижний правый X", "Bottom right X", 1, -1, 2, .01f),
+                p("Нижний правый Y", "Bottom right Y", 1, -1, 2, .01f), p("Нижний левый X", "Bottom left X", 0, -1, 2, .01f),
+                p("Нижний левый Y", "Bottom left Y", 1, -1, 2, .01f), c("Фильтр", "Filter", 1, "Nearest", "Linear"), c("Режим", "Mode", 0, "Pin", "Extract")),
+        LENS_DISTORT("LensDistort", "Lens Distort", 1, p("Радиальная дисторсия K1", "Radial distortion K1", 0, -2, 2, .01f),
+                p("Радиальная дисторсия K2", "Radial distortion K2", 0, -2, 2, .01f), p("Центр X", "X center", .5f, 0, 1, .01f),
+                p("Центр Y", "Y center", .5f, 0, 1, .01f), p("Масштаб", "Scale", 1, .1f, 3, .01f),
+                c("Края", "Extend mode", 0, "Transparent", "Clamp", "Repeat"), p("Радиальная K3", "Radial K3", 0, -2, 2, .01f),
+                p("Тангенциальная P1", "Tangential P1", 0, -2, 2, .01f), p("Тангенциальная P2", "Tangential P2", 0, -2, 2, .01f),
+                c("Обратная дисторсия", "Inverse distortion", 0, "Выкл.", "Вкл.")),
+        BLOOM("Bloom", 1, p("Порог", "Threshold", .7f, 0, 1, .01f), p("Мягкость порога", "Threshold softness", .15f, 0, 1, .01f),
+                p("Радиус, px", "Radius, px", 30, 0, 160, 1), p("Интенсивность", "Intensity", .9f, 0, 5, .01f),
+                c("Режим", "Mode", 0, "Add", "Screen", "Glow with alpha", "Input", "Preprocess", "Opaque glow"),
+                p("Чёрный на входе", "Input black point", 0, 0, 1, .01f), p("Гамма на входе", "Input gamma", 1, .05f, 10, .01f),
+                p("Яркость на входе", "Input brightness", 1, 0, 10, .01f), p("Мин. доля радиуса", "Min radius fraction", .2f, 0, 1, .01f),
+                p("Макс. доля радиуса", "Max radius fraction", 1, 0, 1, .01f), p("S-кривая", "S-curve", 0, 0, 1, .01f),
+                p("Заполнение", "Fill", 0, 0, 1, .01f), p("Усиление фона", "Background gain", 1, 0, 10, .01f)),
+        LUMA_BLUR("LumaBlur", "Luma Blur", 2, p("Мин. радиус, px", "Min radius, px", 0, 0, 64, 1),
+                p("Макс. радиус, px", "Max radius, px", 36, 0, 160, 1), p("Гамма карты", "Map gamma", 1, .05f, 5, .01f),
+                c("Инверсия карты", "Invert map", 0, "Выкл.", "Вкл."),
+                c("Канал карты", "Map channel", 0, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average", "RGBA Average"),
+                p("Чёрный карты", "Map black point", 0, 0, 1, .01f), p("Белый карты", "Map white point", 1, 0, 1, .01f)),
+        MONOCHROME("Monochrome", 1, c("Канал", "Channel", 0, "Luminance", "Red", "Green", "Blue", "Alpha", "Average", "Custom", "RGBA Average"),
+                p("Смешивание", "Blend", 1, 0, 1, .01f), p("Вес R", "R weight", .2126f, 0, 1, .001f),
+                p("Вес G", "G weight", .7152f, 0, 1, .001f), p("Вес B", "B weight", .0722f, 0, 1, .001f),
+                p("Оттенок R", "R tint", 1, 0, 1, .01f), p("Оттенок G", "G tint", 1, 0, 1, .01f),
+                p("Оттенок B", "B tint", 1, 0, 1, .01f),
+                c("Альфа", "Alpha", 0, "Preserve", "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average", "RGBA Average")),
+        RGB_KEY("RGBKey", "RGB Key", 1, p("Красный", "Red", 0, 0, 1, .01f), p("Зелёный", "Green", 1, 0, 1, .01f),
+                p("Синий", "Blue", 0, 0, 1, .01f), p("Допуск", "Tolerance", .22f, 0, 1, .01f),
+                p("Мягкость", "Softness", .10f, 0, 1, .01f), p("Сила удаления оттенка", "Despill strength", 0, 0, 1, .01f),
+                c("Вывод", "Output", 0, "RGBA", "Маска", "Инвертированная маска"), c("Метод", "Method", 1, "RGB distance", "Channel ranges"),
+                p("R от", "R minimum", 0, 0, 1, .01f), p("R до", "R maximum", .36f, 0, 1, .01f),
+                p("R мягкость снизу", "R lower softness", 0, 0, 1, .01f), p("R мягкость сверху", "R upper softness", .08f, 0, 1, .01f),
+                p("G от", "G minimum", .45f, 0, 1, .01f), p("G до", "G maximum", 1, 0, 1, .01f),
+                p("G мягкость снизу", "G lower softness", .08f, 0, 1, .01f), p("G мягкость сверху", "G upper softness", 0, 0, 1, .01f),
+                p("B от", "B minimum", 0, 0, 1, .01f), p("B до", "B maximum", .36f, 0, 1, .01f),
+                p("B мягкость снизу", "B lower softness", 0, 0, 1, .01f), p("B мягкость сверху", "B upper softness", .08f, 0, 1, .01f),
+                c("Инвертировать новую альфу", "Invert new alpha", 0, "Выкл.", "Вкл."), c("Альфа", "Alpha", 0, "Source × New", "New")),
+        MATTE("Matte", 3, c("Канал маски", "Mask channel", 4, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average",
                 "RGBA Average", "RGB Max", "RGBA Max"),
-                c("Комбинация", 0, "Multiply", "Replace", "Min", "Max"),
-                c("Инверсия", 0, "Выкл.", "Вкл."), p("Сила", 1, 0, 1, .01f),
-                p("Уровень чёрного", 0, 0, 1, .01f), p("Уровень белого", 1, 0, 1, .01f),
-                c("Поменять входы", 0, "Выкл.", "Вкл.")),
-        LOOKUP("Lookup", 2, c("Индекс", 6, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB отдельно",
+                c("Комбинация", "Combine", 0, "Multiply", "Replace", "Min", "Max"),
+                c("Инверсия", "Invert", 0, "Выкл.", "Вкл."), p("Сила", "Strength", 1, 0, 1, .01f),
+                p("Уровень чёрного", "Black level", 0, 0, 1, .01f), p("Уровень белого", "White level", 1, 0, 1, .01f),
+                c("Поменять входы", "Swap inputs", 0, "Выкл.", "Вкл.")),
+        LOOKUP("Lookup", 2, c("Индекс", "Index", 6, "Luminance", "Red", "Green", "Blue", "Alpha", "RGB отдельно",
                 "RGBA отдельно", "RGBA Average"),
-                p("Строка таблицы", .5f, 0, 1, .01f), p("Сдвиг индекса", 0, -1, 1, .01f),
-                p("Масштаб индекса", 1, -2, 2, .01f), p("Смешивание", 1, 0, 1, .01f),
-                c("Линия UV", 0, "Выкл.", "Вкл."), p("Тёмное U", 0, 0, 1, .01f), p("Тёмное V", .5f, 0, 1, .01f),
-                p("Светлое U", 1, 0, 1, .01f), p("Светлое V", .5f, 0, 1, .01f),
-                p("Минимум индекса", 0, 0, 1, .01f), p("Максимум индекса", 1, 0, 1, .01f)),
-        OPTICAL_FLOW("OpticalFlow", "Optical Flow", 1, p("Радиус поиска, px", 8, 1, 24, 1),
-                p("Размер блока, px", 8, 3, 32, 1), p("Чувствительность", .04f, 0, .5f, .01f),
-                p("Усиление", 1, 0, 8, .01f), c("Вывод", 0, "Vectors RG", "Magnitude", "Направление в цвете"),
-                c("Сетка", 0, "Legacy", "1×1", "2×2", "4×4"), c("Качество", 1, "Low", "Medium", "High"),
-                c("Ошибка в синем", 0, "Выкл.", "Вкл."), p("Доп. усиление Y", 1, 0, 8, .01f),
-                c("Ручное время", 0, "Выкл.", "Вкл."), p("Отметка времени, с", 0, 0, 300, .01f),
-                c("Единицы", 0, "Per frame (legacy)", "Screen widths/s")),
-        SLOPE("Slope", 1, p("Шаг, px", 1, 1, 16, 1), p("Усиление", 1, 0, 10, .01f),
-                c("Канал", 0, "Luminance", "Red", "Green", "Blue", "Alpha"),
-                c("Вывод", 0, "XY → RG", "Magnitude", "Normal map"), p("Нулевой уровень", .5f, 0, 1, .01f),
-                c("Границы", 0, "Hold", "Repeat", "Transparent", "Mirror"),
-                c("Канал Y", 0, "Same", "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average", "RGBA Average"),
-                c("Ось Y вверх", 0, "Выкл.", "Вкл."),
-                c("Разность", 0, "Previous / Next", "Previous / Current", "Current / Next")),
-        GLSL("GLSL", 4, p("Параметр uValue", 1, -10, 10, .01f),
-                p("Скорость uTime", 1, -4, 4, .01f), c("Кадры с uTime", 1, "Выкл.", "Вкл.")),
-        TEXTURE_3D("Texture3D", "Texture 3D", 1, p("Глубина, кадры", 16, 1, 120, 1),
-                p("Положение среза", 1, 0, 1, .01f), c("Интерполяция", 0, "Nearest", "Blend"),
-                c("Плоскость среза", 0, "XY", "XZ", "YZ"), c("Тип", 0, "3D Texture", "2D Texture Array"),
-                c("Активно", 1, "Выкл.", "Вкл."), p("Шаг, кадры", 1, 1, 120, 1),
-                c("Сброс", 0, "Выкл.", "Вкл.")),
-        DEVICE_IN("DeviceIn", "Device In", 0, c("Камера", 0, "Задняя", "Передняя"),
-                p("Частота захвата", 24, 5, 60, 1), c("Зеркало", 0, "Выкл.", "Вкл."),
-                p("Дополнительный поворот, °", 0, -180, 180, 1), c("Активно", 1, "Выкл.", "Вкл."),
-                c("Захват", 1, "Выкл.", "Вкл."), p("Экспокоррекция, EV", 0, -6, 6, .1f)),
+                p("Строка таблицы", "Lookup row", .5f, 0, 1, .01f), p("Сдвиг индекса", "Index offset", 0, -1, 1, .01f),
+                p("Масштаб индекса", "Index scale", 1, -2, 2, .01f), p("Смешивание", "Blend", 1, 0, 1, .01f),
+                c("Линия UV", "UV line", 0, "Выкл.", "Вкл."), p("Тёмное U", "Dark U", 0, 0, 1, .01f), p("Тёмное V", "Dark V", .5f, 0, 1, .01f),
+                p("Светлое U", "Light U", 1, 0, 1, .01f), p("Светлое V", "Light V", .5f, 0, 1, .01f),
+                p("Минимум индекса", "Minimum index", 0, 0, 1, .01f), p("Максимум индекса", "Maximum index", 1, 0, 1, .01f)),
+        OPTICAL_FLOW("OpticalFlow", "Optical Flow", 1, p("Радиус поиска, px", "Search radius, px", 8, 1, 24, 1),
+                p("Размер блока, px", "Block size, px", 8, 3, 32, 1), p("Чувствительность", "Sensitivity", .04f, 0, .5f, .01f),
+                p("Усиление", "Gain", 1, 0, 8, .01f), c("Вывод", "Output", 0, "Vectors RG", "Magnitude", "Направление в цвете"),
+                c("Сетка", "Grid", 0, "Legacy", "1×1", "2×2", "4×4"), c("Качество", "Quality", 1, "Low", "Medium", "High"),
+                c("Ошибка в синем", "Error in blue channel", 0, "Выкл.", "Вкл."), p("Доп. усиление Y", "Additional Y gain", 1, 0, 8, .01f),
+                c("Ручное время", "Manual time", 0, "Выкл.", "Вкл."), p("Отметка времени, с", "Timestamp, s", 0, 0, 300, .01f),
+                c("Единицы", "Units", 0, "Per frame (legacy)", "Screen widths/s")),
+        SLOPE("Slope", 1, p("Шаг, px", "Step, px", 1, 1, 16, 1), p("Усиление", "Gain", 1, 0, 10, .01f),
+                c("Канал", "Channel", 0, "Luminance", "Red", "Green", "Blue", "Alpha"),
+                c("Вывод", "Output", 0, "XY → RG", "Magnitude", "Normal map"), p("Нулевой уровень", "Zero level", .5f, 0, 1, .01f),
+                c("Границы", "Extend mode", 0, "Hold", "Repeat", "Transparent", "Mirror"),
+                c("Канал Y", "Y channel", 0, "Same", "Luminance", "Red", "Green", "Blue", "Alpha", "RGB Average", "RGBA Average"),
+                c("Ось Y вверх", "Y axis points up", 0, "Выкл.", "Вкл."),
+                c("Разность", "Difference", 0, "Previous / Next", "Previous / Current", "Current / Next")),
+        GLSL("GLSL", 4, p("Параметр uValue", "uValue parameter", 1, -10, 10, .01f),
+                p("Скорость uTime", "uTime speed", 1, -4, 4, .01f), c("Кадры с uTime", "Animate uTime", 1, "Выкл.", "Вкл.")),
+        TEXTURE_3D("Texture3D", "Texture 3D", 1, p("Глубина, кадры", "Depth, frames", 16, 1, 120, 1),
+                p("Положение среза", "Slice position", 1, 0, 1, .01f), c("Интерполяция", "Interpolation", 0, "Nearest", "Blend"),
+                c("Плоскость среза", "Slice plane", 0, "XY", "XZ", "YZ"), c("Тип", "Type", 0, "3D Texture", "2D Texture Array"),
+                c("Активно", "Active", 1, "Выкл.", "Вкл."), p("Шаг, кадры", "Step, frames", 1, 1, 120, 1),
+                c("Сброс", "Reset", 0, "Выкл.", "Вкл.")),
+        DEVICE_IN("DeviceIn", "Device In", 0, c("Камера", "Camera", 0, "Задняя", "Передняя"),
+                p("Частота захвата", "Capture rate", 24, 5, 60, 1), c("Зеркало", "Mirror", 0, "Выкл.", "Вкл."),
+                p("Дополнительный поворот, °", "Extra rotation, °", 0, -180, 180, 1), c("Активно", "Active", 1, "Выкл.", "Вкл."),
+                c("Захват", "Capture", 1, "Выкл.", "Вкл."), p("Экспокоррекция, EV", "Exposure compensation, EV", 0, -6, 6, .1f)),
         MATH_CONSTANT("MathConstant", "Constant", 0, p("chan1", 1, -10, 10, .01f),
                 p("chan2", 0, -10, 10, .01f), p("chan3", 0, -10, 10, .01f), p("chan4", 0, -10, 10, .01f),
                 p("chan5", 0, -10, 10, .01f), p("chan6", 0, -10, 10, .01f)),
-        MATH_NULL("Null", "Null", 1, p("Резервное значение", 0, -10, 10, .01f)),
-        MATH_OP("Math", "Math", 2, c("Операция", 0, "Add", "Subtract", "Multiply", "Divide", "Min", "Max",
+        MATH_NULL("Null", "Null", 1, p("Резервное значение", "Fallback value", 0, -10, 10, .01f)),
+        MATH_OP("Math", "Math", 2, c("Операция", "Operation", 0, "Add", "Subtract", "Multiply", "Divide", "Min", "Max",
                 "Power", "Modulo", "Average", "Length"),
-                p("Резерв A", 0, -10, 10, .01f), p("Резерв B", 1, -10, 10, .01f),
-                p("Прибавить до усиления", 0, -10, 10, .01f), p("Умножить на", 1, -10, 10, .01f),
-                p("Прибавить после усиления", 0, -10, 10, .01f),
-                c("Операция перед объединением", 0, "Off", "Negate", "Abs", "Sqrt", "Square", "Reciprocal"),
-                c("Операция после объединения", 0, "Off", "Negate", "Abs", "Sqrt", "Square", "Reciprocal"),
-                c("Округление", 0, "Off", "Floor", "Ceil", "Round")),
+                p("Резерв A", "Fallback A", 0, -10, 10, .01f), p("Резерв B", "Fallback B", 1, -10, 10, .01f),
+                p("Прибавить до усиления", "Pre-gain offset", 0, -10, 10, .01f), p("Умножить на", "Multiply by", 1, -10, 10, .01f),
+                p("Прибавить после усиления", "Post-gain offset", 0, -10, 10, .01f),
+                c("Операция перед объединением", "Pre-combine operation", 0, "Off", "Negate", "Abs", "Sqrt", "Square", "Reciprocal"),
+                c("Операция после объединения", "Post-combine operation", 0, "Off", "Negate", "Abs", "Sqrt", "Square", "Reciprocal"),
+                c("Округление", "Rounding", 0, "Off", "Floor", "Ceil", "Round")),
         LFO("LFO", "LFO", 2, lfoParameters()),
-        MATH_RANGE("Range", "Range", 1, p("Вход от", 0, -5, 5, .01f), p("Вход до", 1, -5, 5, .01f),
-                p("Выход от", 0, -5, 5, .01f), p("Выход до", 1, -5, 5, .01f),
-                c("За пределами", 1, "Extrapolate", "Clamp", "Loop", "ZigZag"), p("Резервное значение", 0, -5, 5, .01f)),
-        AUDIO_IN("AudioIn", "Audio In", 0, p("Усиление", 1, 0, 8, .01f), c("Активно", 1, "Выкл.", "Вкл.")),
-        AUDIO_FILE("AudioFile", "Audio File In", 0, p("Усиление", 1, 0, 8, .01f),
-                p("Скорость", 1, .1f, 4, .01f), c("Воспроизведение", 1, "Выкл.", "Вкл.")),
+        MATH_RANGE("Range", "Range", 1, p("Вход от", "Input minimum", 0, -5, 5, .01f), p("Вход до", "Input maximum", 1, -5, 5, .01f),
+                p("Выход от", "Output minimum", 0, -5, 5, .01f), p("Выход до", "Output maximum", 1, -5, 5, .01f),
+                c("За пределами", "Outside range", 1, "Extrapolate", "Clamp", "Loop", "ZigZag"), p("Резервное значение", "Fallback value", 0, -5, 5, .01f)),
+        AUDIO_IN("AudioIn", "Audio In", 0, p("Усиление", "Gain", 1, 0, 8, .01f), c("Активно", "Active", 1, "Выкл.", "Вкл.")),
+        AUDIO_FILE("AudioFile", "Audio File In", 0, p("Усиление", "Gain", 1, 0, 8, .01f),
+                p("Скорость", "Speed", 1, .1f, 4, .01f), c("Воспроизведение", "Playback", 1, "Выкл.", "Вкл.")),
         AUDIO_ANALYZE("AudioAnalyze", "Audio Analyze", 1,
-                c("Канал chan1", 0, "RMS", "Peak", "Bass", "Mid", "Treble"), p("Усиление", 1, 0, 8, .01f),
-                p("Сглаживание, с", 0, 0, 5, .01f)),
-        AUDIO_OUT("AudioOut", "Audio Out", 1, p("Громкость", 1, 0, 1, .01f),
-                c("Без звука", 0, "Выкл.", "Вкл."), c("Активно", 1, "Выкл.", "Вкл.")),
+                c("Канал chan1", "chan1 source", 0, "RMS", "Peak", "Bass", "Mid", "Treble"), p("Усиление", "Gain", 1, 0, 8, .01f),
+                p("Сглаживание, с", "Smoothing, s", 0, 0, 5, .01f)),
+        AUDIO_OUT("AudioOut", "Audio Out", 1, p("Громкость", "Volume", 1, 0, 1, .01f),
+                c("Без звука", "Mute", 0, "Выкл.", "Вкл."), c("Активно", "Active", 1, "Выкл.", "Вкл.")),
         AUDIO_NULL("AudioNull", "Null", 1),
-        AUDIO_COUNT("AudioCount", "Count", 3, p("Порог", .25f, 0, 1, .01f),
-                p("Начальное значение", 0, -16, 16, 1), p("Шаг", 1, -16, 16, 1),
-                c("Фронт", 0, "Rising", "Falling", "Both"),
-                c("Предел", 0, "None", "Clamp", "Wrap"),
-                p("Минимум", 0, -16, 16, 1), p("Максимум", 16, 0, 64, 1),
-                c("Сброс", 0, "Выкл.", "Вкл."), c("Отдельный порог спада", 0, "Выкл.", "Вкл."),
-                p("Порог спада", .25f, 0, 1, .01f), p("Задержка нового счёта, с", 0, 0, 30, .01f),
-                c("Условие сброса", 0, "Rising", "While On", "Falling", "While Off")),
+        AUDIO_COUNT("AudioCount", "Count", 3, p("Порог", "Threshold", .25f, 0, 1, .01f),
+                p("Начальное значение", "Initial value", 0, -16, 16, 1), p("Шаг", "Step", 1, -16, 16, 1),
+                c("Фронт", "Edge", 0, "Rising", "Falling", "Both"),
+                c("Предел", "Limit", 0, "None", "Clamp", "Wrap"),
+                p("Минимум", "Minimum", 0, -16, 16, 1), p("Максимум", "Maximum", 16, 0, 64, 1),
+                c("Сброс", "Reset", 0, "Выкл.", "Вкл."), c("Отдельный порог спада", "Separate falling threshold", 0, "Выкл.", "Вкл."),
+                p("Порог спада", "Falling threshold", .25f, 0, 1, .01f), p("Задержка нового счёта, с", "Count interval, s", 0, 0, 30, .01f),
+                c("Условие сброса", "Reset condition", 0, "Rising", "While On", "Falling", "While Off")),
         AUDIO_LFO("AudioLFO", "LFO", 2, lfoParameters()),
         PLUGIN("Plugin", "Плагин", 0),
         SCREEN_IN("ScreenIn", "Screen In", 0),
-        SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", .75f, 0f, 1f, .01f));
+        SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", "Layer opacity", .75f, 0f, 1f, .01f));
 
         private final String namePrefix;
         private final String title;
@@ -398,12 +463,23 @@ public final class GraphDocument {
         }
 
         public String title() {
-            return title;
+            return tr(englishTitle(), title);
         }
 
         public String displayName() {
             if (this == TRANSFORM) return namePrefix;
-            return this == VIDEO || isEffect() ? title : namePrefix;
+            return this == VIDEO || isEffect() ? title() : namePrefix;
+        }
+
+        public String[] searchNames() {
+            return new String[]{name(), namePrefix, title, englishTitle()};
+        }
+
+        private String englishTitle() {
+            return switch (this) {
+                case IMAGE, TRANSFORM, OUTPUT, PLUGIN -> namePrefix;
+                default -> title;
+            };
         }
 
         public Category category() {
@@ -554,7 +630,7 @@ public final class GraphDocument {
         public int inputCount() { return plugin == null ? type.inputs() : plugin.inputCount(); }
 
         public String inputLabel(int port) {
-            return plugin == null ? "Вход " + (port + 1) : plugin.inputLabel(port);
+            return plugin == null ? tr("Input ", "Вход ") + (port + 1) : plugin.displayInputLabel(port);
         }
 
         public List<Parameter> parameters() { return plugin == null ? type.parameters() : plugin.parameters(); }
@@ -578,7 +654,7 @@ public final class GraphDocument {
         }
 
         public String title() {
-            return plugin == null ? type.title : plugin.name();
+            return plugin == null ? type.title() : plugin.displayName();
         }
 
         public float value(int index) {
@@ -937,7 +1013,7 @@ public final class GraphDocument {
     }
 
     public Node add(Type type, float x, float y) {
-        if (type == Type.PLUGIN) throw new IllegalArgumentException("Нужно описание плагина");
+        if (type == Type.PLUGIN) throw new IllegalArgumentException(tr("A plugin manifest is required", "Нужно описание плагина"));
         Node node = new Node(UUID.randomUUID().toString(), type, x, y);
         return addNamedNode(node);
     }
@@ -986,14 +1062,14 @@ public final class GraphDocument {
     public String renameError(String id, String name) {
         Node node = find(id);
         if (node == null) {
-            return "Нода не найдена";
+            return tr("Node not found", "Нода не найдена");
         }
         if (name == null || name.trim().isEmpty()) {
-            return "Введи имя ноды";
+            return tr("Enter a node name", "Введи имя ноды");
         }
         Node owningName = findByName(name);
         if (owningName != null && owningName != node) {
-            return "Это имя уже используется";
+            return tr("This name is already in use", "Это имя уже используется");
         }
         return null;
     }
@@ -1055,12 +1131,12 @@ public final class GraphDocument {
         Node source = find(sourceId);
         Node target = find(targetId);
         if (source == null || target == null || !source.hasOutput() || port < 0 || port >= target.inputCount()) {
-            return "Соедини выход одной ноды со входом другой";
+            return tr("Connect one node's output to another node's input", "Соедини выход одной ноды со входом другой");
         }
         if ((source.type.category() == Category.TOP) != (target.type.category() == Category.TOP)) {
-            return "Числовой канал подключается к параметру через формулу";
+            return tr("Use an expression to bind a numeric channel to a parameter", "Числовой канал подключается к параметру через формулу");
         }
-        return depends(source, target, new HashSet<>()) ? "Связь образует цикл" : null;
+        return depends(source, target, new HashSet<>()) ? tr("This connection creates a cycle", "Связь образует цикл") : null;
     }
 
     private boolean depends(Node from, Node target, Set<String> visited) {
