@@ -63,6 +63,7 @@ import java.util.function.Consumer;
 public final class VideoPreview extends LinearLayout implements TextureView.SurfaceTextureListener {
     private static final String TAG = "TouchSensorPreview";
     private static final int STAGE = Color.rgb(6, 9, 13);
+    private static final int VIEWPORT_RADIUS = 12;
     private static final int IMAGE_MAX_EDGE = 1280;
     private static final int IMAGE_OUTPUT_WIDTH = 960;
     private static final long EFFECT_START_TIMEOUT = 20_000;
@@ -179,17 +180,14 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         status = new LinearLayout(context);
         status.setOrientation(VERTICAL);
         status.setGravity(Gravity.CENTER);
-        status.setBackgroundColor(STAGE);
         status.setPadding(dp(8), dp(3), dp(8), dp(3));
         viewport.addView(status, new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         statusTitle = label(11);
-        statusTitle.setTextColor(0xFFE2EBF1);
         statusTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         status.addView(statusTitle);
         statusDetail = label(10);
-        statusDetail.setTextColor(0xFF8F9EAD);
         statusDetail.setMaxLines(4);
         LayoutParams detailParams = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         detailParams.topMargin = dp(3);
@@ -197,12 +195,12 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
 
         transport = new LinearLayout(context);
         transport.setGravity(Gravity.CENTER_VERTICAL);
-        transport.setPadding(0, 0, dp(8), 0);
-        addView(transport, new LayoutParams(LayoutParams.MATCH_PARENT, dp(34)));
+        transport.setPadding(dp(2), dp(3), dp(8), dp(3));
+        addView(transport, new LayoutParams(LayoutParams.MATCH_PARENT, dp(44)));
 
         playButton = new PlayButton(context);
         playButton.setOnClickListener(view -> togglePlayback());
-        transport.addView(playButton, new LayoutParams(dp(38), LayoutParams.MATCH_PARENT));
+        transport.addView(playButton, new LayoutParams(dp(46), LayoutParams.MATCH_PARENT));
         transport.addView(new View(context), new LayoutParams(0, 1, 1));
 
         timestamp = label(10);
@@ -219,16 +217,20 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     public void setAppearance(boolean light) {
-        setBackgroundColor(light ? 0xFFF2F5F8 : 0xFF0B1016);
-        timestamp.setTextColor(light ? 0xFF46566A : 0xFF8F9EAD);
-        playButton.accent = light ? 0xFF006744 : 0xFF74F1C1;
-        playButton.muted = light ? 0xFF506079 : 0xFF8F9EAD;
+        TouchSensorTheme.Palette palette = TouchSensorTheme.palette(light);
+        setBackgroundColor(palette.surface());
+        status.setBackgroundColor(palette.surfaceContainer());
+        statusTitle.setTextColor(palette.onSurface());
+        statusDetail.setTextColor(palette.onSurfaceVariant());
+        timestamp.setTextColor(palette.onSurfaceVariant());
+        playButton.accent = palette.onPrimaryContainer();
+        playButton.muted = palette.onSurfaceVariant();
         playButton.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(light ? 0x18006744 : 0x2474F1C1), null,
-                rounded(Color.WHITE, 8)));
+                ColorStateList.valueOf(palette.ripple()),
+                rounded(palette.primaryContainer(), 19), rounded(Color.WHITE, 19)));
         playButton.invalidate();
-        GradientDrawable border = rounded(Color.TRANSPARENT, 7);
-        border.setStroke(dp(1), light ? 0xFFB4BDCA : 0xFF26313D);
+        GradientDrawable border = rounded(Color.TRANSPARENT, VIEWPORT_RADIUS);
+        border.setStroke(dp(1), palette.outline());
         viewport.setForeground(border);
     }
 
@@ -1671,7 +1673,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         AspectStage(Context context) {
             super(context);
             viewport = new FrameLayout(context);
-            viewport.setBackground(rounded(STAGE, 7));
+            viewport.setBackground(rounded(STAGE, VIEWPORT_RADIUS));
             viewport.setClipToOutline(true);
             addView(viewport, new FrameLayout.LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER));

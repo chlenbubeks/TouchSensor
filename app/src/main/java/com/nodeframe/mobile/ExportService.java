@@ -17,6 +17,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.util.Log;
 
@@ -38,9 +39,11 @@ public final class ExportService extends Service {
         public final Bitmap preview;
         public final ExportProgress.Phase phase;
         public final boolean suspendNodePreviews;
+        /** Approximate time to the end of the measurable phase, or -1 while unavailable. */
+        public final long estimatedRemainingMs;
 
         Snapshot(long jobId, int progress, State state, String message, ExportProgress.Snapshot frames,
-                 boolean suspendNodePreviews) {
+                 boolean suspendNodePreviews, long estimatedRemainingMs) {
             this.jobId = jobId;
             this.progress = progress;
             this.state = state;
@@ -51,6 +54,7 @@ public final class ExportService extends Service {
             preview = frames.preview;
             phase = frames.phase;
             this.suspendNodePreviews = suspendNodePreviews;
+            this.estimatedRemainingMs = estimatedRemainingMs;
         }
     }
 
@@ -62,7 +66,7 @@ public final class ExportService extends Service {
     private static final int NOTIFICATION_ID = 1707;
     private static final long WORK_TIMEOUT_MS = 6 * 60 * 60 * 1_000L;
     private static volatile Snapshot status = new Snapshot(0, -1, State.IDLE, null,
-            new ExportProgress().snapshot(), false);
+            new ExportProgress().snapshot(), false, ExportTimeEstimate.UNKNOWN);
     private static long sequence;
     private static Request pending;
     private static WeakReference<ExportService> currentService = new WeakReference<>(null);
@@ -236,8 +240,10 @@ public final class ExportService extends Service {
         if (!cancelling) {
             cancelling = true;
             main.removeCallbacks(updateProgress);
+            status = request.snapshot(status.progress, State.RUNNING, null);
             if (exporter == null) finish(State.CANCELLED, tr("Export canceled", "Экспорт отменён"));
             else exporter.cancel(() -> finish(State.CANCELLED, tr("Export canceled", "Экспорт отменён")));
+            if (request != null) publishNotification();
         }
     }
 
@@ -245,10 +251,12 @@ public final class ExportService extends Service {
         if (request == null || cancelling || exporter == null) return;
         ExportProgress.Snapshot frames = request.progress.snapshot();
         int progress = exporter.getProgress(frames);
+        long remaining = request.estimatedTime(frames, SystemClock.elapsedRealtime());
         if (status.progress != progress || status.frame != frames.frame || status.totalFrames != frames.totalFrames
-                || status.phase != frames.phase || status.previewFrame != frames.previewFrame) {
+                || status.phase != frames.phase || status.previewFrame != frames.previewFrame
+                || status.estimatedRemainingMs != remaining) {
             status = new Snapshot(request.id, progress, State.RUNNING, null, frames,
-                    request.options.suspendNodePreviews);
+                    request.options.suspendNodePreviews, remaining);
             publishNotification();
         }
         main.postDelayed(updateProgress, 500L);
@@ -277,8 +285,11 @@ public final class ExportService extends Service {
         if (snapshot.state == State.RUNNING) {
             PendingIntent cancel = PendingIntent.getService(this, (int) snapshot.jobId, cancelIntent(this, snapshot.jobId),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            String text = frameStatus(snapshot);
+            String eta = estimateLabel(snapshot);
+            if (eta != null) text = eta + " · " + text;
             return builder.setContentTitle(tr("TouchSensor · Video export", "TouchSensor · Экспорт видео"))
-                    .setContentText(frameStatus(snapshot))
+                    .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                     .setProgress(100, Math.max(0, snapshot.progress), snapshot.progress < 0).setOngoing(true)
                     .addAction(new Notification.Action.Builder(null, tr("Cancel", "Отменить"), cancel).build()).build();
         }
@@ -295,6 +306,26 @@ public final class ExportService extends Service {
         }
         if (snapshot.phase == ExportProgress.Phase.PREPARING) return tr("Preparing…", "Подготовка…");
         return snapshot.progress < 0 ? tr("Encoding…", "Кодирование…") : tr("Encoding · ", "Кодирование · ") + snapshot.progress + "%";
+    }
+
+    static String estimateLabel(Snapshot snapshot) {
+        if (snapshot.state != State.RUNNING || snapshot.estimatedRemainingMs < 0) return null;
+        long seconds = Math.max(1, (snapshot.estimatedRemainingMs + 999) / 1_000);
+        long step = seconds >= 600 ? 60 : seconds >= 120 ? 10 : seconds >= 30 ? 5 : 1;
+        seconds = (seconds + step - 1) / step * step;
+        long hours = seconds / 3_600;
+        long minutes = seconds / 60 % 60;
+        String duration;
+        if (hours > 0) {
+            duration = hours + tr(" h", " ч");
+            if (minutes > 0) duration += " " + minutes + tr(" min", " мин");
+        } else if (minutes > 0) {
+            duration = minutes + tr(" min", " мин");
+            if (seconds % 60 != 0) duration += " " + seconds % 60 + tr(" sec", " сек");
+        } else {
+            duration = seconds + tr(" sec", " сек");
+        }
+        return String.format(AppLanguage.locale(), tr("About %s left", "Осталось ≈ %s"), duration);
     }
 
     private void finish(State state, String message) {
@@ -366,6 +397,8 @@ public final class ExportService extends Service {
         final ExportSettings options;
         final ProjectSettings project;
         final ExportProgress progress;
+        final ExportTimeEstimate renderEstimate = new ExportTimeEstimate();
+        final ExportTimeEstimate saveEstimate = new ExportTimeEstimate();
 
         Request(long id, GraphDocument.RenderPlan plan, TopProgram program, GraphDocument.AudioRoute audio,
                 Uri destination, ExportSettings options, ProjectSettings project) {
@@ -380,7 +413,16 @@ public final class ExportService extends Service {
         }
 
         Snapshot snapshot(int percent, State state, String message) {
-            return new Snapshot(id, percent, state, message, progress.snapshot(), options.suspendNodePreviews);
+            return new Snapshot(id, percent, state, message, progress.snapshot(), options.suspendNodePreviews,
+                    ExportTimeEstimate.UNKNOWN);
+        }
+
+        long estimatedTime(ExportProgress.Snapshot frames, long now) {
+            return switch (frames.phase) {
+                case RENDERING, ENCODING -> renderEstimate.remaining(now, frames.frame, frames.totalFrames);
+                case SAVING -> saveEstimate.remaining(now, frames.copiedBytes, frames.totalBytes);
+                default -> ExportTimeEstimate.UNKNOWN;
+            };
         }
     }
 }

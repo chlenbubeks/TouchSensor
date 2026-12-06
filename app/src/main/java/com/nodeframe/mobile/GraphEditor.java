@@ -46,15 +46,20 @@ public final class GraphEditor extends View {
     private static final float PORT_Y = 51.5f;
     private static final float MAX_INPUT_SPACING = 32f;
     private static final float INPUT_SPAN = 76f;
-    private static final float FRAME = 1.5f;
-    private static final float LABEL_HEIGHT = 10.5f;
-    private static final float CORNER = 2.5f;
+    private static final float PREVIEW_INSET = 5f;
+    private static final float LABEL_HEIGHT = 18f;
+    private static final float CORNER = 12f;
+    private static final float PREVIEW_CORNER = 8f;
     private static final float MIN_ZOOM = .36f;
     private static final float MAX_ZOOM = 2f;
-    private static final Palette DARK = new Palette(0xFF242529, 0xFF404247, 0xFF55575D,
-            0xFF696D75, 0xFF191A1D, 0xFF303238, 0xFFF1F2F3, 0xFF989DA6, 0xFF9FC6FF);
-    private static final Palette LIGHT = new Palette(0xFFF4F5F6, 0xFFCCD0D5, 0xFFAAB0B7,
-            0xFF838B93, 0xFFE5E7EA, 0xFFDBDEE2, 0xFF20262D, 0xFF5D6672, 0xFF2C5C9B);
+    private static final Palette DARK = new Palette(
+            0xFF11151D, 0xFF31394B, 0xFF455069, 0xFF59677E, 0xFF171D29,
+            0xFFF0F3FA, 0xFFAAB6CA, 0xFF8DA0BD, 0xFFADC7FF,
+            0xFF283952, 0xFF223D39, 0xFF383047);
+    private static final Palette LIGHT = new Palette(
+            0xFFFFF8F3, 0xFFD8D0CB, 0xFFB7AFAE, 0xFF8594AE, 0xFFF1F3F8,
+            0xFF17243D, 0xFF455775, 0xFF6D7F9D, 0xFF36578D,
+            0xFFDDE9FF, 0xFFD9EEE2, 0xFFECE2FF);
 
     private enum Gesture { NONE, PAN, NODE, PORT, PINCH }
 
@@ -63,7 +68,9 @@ public final class GraphEditor extends View {
     private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final Path path = new Path();
-    private final Path majorGrid = new Path();
+    private final Path gridDots = new Path();
+    private final Path majorGridDots = new Path();
+    private final Path previewClip = new Path();
     private final Set<String> linkedOutputs = new HashSet<>();
     private final Set<String> visibleNodes = new HashSet<>();
     private final ScaleGestureDetector scaleDetector;
@@ -94,6 +101,9 @@ public final class GraphEditor extends View {
     private float zoom = 1f;
     private float translationX;
     private float translationY;
+    private float gridStep;
+    private int gridWidth;
+    private int gridHeight;
 
     public GraphEditor(Context context, GraphDocument document, Listener listener) {
         super(context);
@@ -342,41 +352,43 @@ public final class GraphEditor extends View {
     }
 
     private void drawGrid(Canvas canvas) {
-        float step = density * 28f * zoom;
-        while (step < density * 9f) {
-            step *= 2f;
-        }
+        float step = 24f * pixelsPerUnit();
+        if (!(step > 0f) || !Float.isFinite(step)) return;
+        while (step < density * 13f) step *= 2f;
         float period = step * 4f;
+        if (!Float.isFinite(period)) return;
         float firstX = translationX % period;
         float firstY = translationY % period;
-        if (firstX > 0f) {
-            firstX -= period;
+        if (firstX > 0f) firstX -= period;
+        if (firstY > 0f) firstY -= period;
+        if (gridStep != step || gridWidth != getWidth() || gridHeight != getHeight()) {
+            updateGrid(step, period);
         }
-        if (firstY > 0f) {
-            firstY -= period;
-        }
-        path.reset();
-        majorGrid.reset();
-        int column = 0;
-        for (float x = firstX; x <= getWidth(); x += step) {
-            Path grid = column++ % 4 == 0 ? majorGrid : path;
-            grid.moveTo(x, 0f);
-            grid.lineTo(x, getHeight());
-        }
-        int row = 0;
-        for (float y = firstY; y <= getHeight(); y += step) {
-            Path grid = row++ % 4 == 0 ? majorGrid : path;
-            grid.moveTo(0f, y);
-            grid.lineTo(getWidth(), y);
-        }
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.BUTT);
-        paint.setStrokeWidth(Math.max(1f, .65f * density));
-        paint.setColor(palette.grid);
-        canvas.drawPath(path, paint);
-        paint.setColor(palette.majorGrid);
-        canvas.drawPath(majorGrid, paint);
+        int save = canvas.save();
+        canvas.translate(firstX, firstY);
         paint.setStyle(Paint.Style.FILL);
+        paint.setColor(palette.grid);
+        canvas.drawPath(gridDots, paint);
+        paint.setColor(palette.majorGrid);
+        canvas.drawPath(majorGridDots, paint);
+        canvas.restoreToCount(save);
+    }
+
+    private void updateGrid(float step, float period) {
+        gridStep = step;
+        gridWidth = getWidth();
+        gridHeight = getHeight();
+        gridDots.rewind();
+        majorGridDots.rewind();
+        int column = 0;
+        for (float x = 0f; x <= gridWidth + period; x += step, column++) {
+            int row = 0;
+            for (float y = 0f; y <= gridHeight + period; y += step, row++) {
+                boolean major = column % 4 == 0 && row % 4 == 0;
+                Path dots = major ? majorGridDots : gridDots;
+                dots.addCircle(x, y, density * (major ? 1.35f : .8f), Path.Direction.CW);
+            }
+        }
     }
 
     private void drawNode(Canvas canvas, GraphDocument.Node node, boolean selected) {
@@ -389,39 +401,51 @@ public final class GraphEditor extends View {
             return;
         }
         if (previewProvider != null) visibleNodes.add(node.id);
-        float labelTop = bottom - LABEL_HEIGHT - FRAME;
-        paint.setColor(0x28000000);
-        rect.set(x, y + 2.5f, right, bottom + 2.5f);
+        GraphDocument.Category category = node.type.category();
+        boolean inspected = node.id.equals(firstInspector) || node.id.equals(secondInspector);
+        float labelTop = bottom - LABEL_HEIGHT;
+        paint.setColor(withAlpha(0, selected ? 42 : 22));
+        rect.set(x, y + 2f, right, bottom + 2f);
         canvas.drawRoundRect(rect, CORNER, CORNER, paint);
-        paint.setColor(palette.label);
+        paint.setColor(palette.nodeSurface(category));
         rect.set(x, y, right, bottom);
         canvas.drawRoundRect(rect, CORNER, CORNER, paint);
 
-        rect.set(x + FRAME, y + FRAME, right - FRAME, labelTop);
+        rect.set(x + PREVIEW_INSET, y + PREVIEW_INSET, right - PREVIEW_INSET, labelTop);
         paint.setColor(palette.screen);
-        canvas.drawRect(rect, paint);
+        canvas.drawRoundRect(rect, PREVIEW_CORNER, PREVIEW_CORNER, paint);
         NodePreviews.Frame frame = previewProvider == null ? null : previewProvider.getPreview(node.id);
         if (frame != null) {
+            int save = canvas.save();
+            previewClip.rewind();
+            previewClip.addRoundRect(rect, PREVIEW_CORNER, PREVIEW_CORNER, Path.Direction.CW);
+            canvas.clipPath(previewClip);
             frame.draw(canvas, rect);
+            canvas.restoreToCount(save);
         } else if (node.type.isSource() || node.type.isEffect()) {
+            paint.setColor(palette.nodeSurface(category));
+            canvas.drawCircle(rect.centerX(), rect.centerY(), 16f, paint);
             drawEmptyNode(canvas, node.type, rect.centerX(), rect.centerY());
         }
 
         rect.set(x, y, right, bottom);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(outlineWidth(selected ? 1.7f : .9f));
-        boolean inspected = node.id.equals(firstInspector) || node.id.equals(secondInspector);
+        paint.setStrokeWidth(outlineWidth(selected ? 2f : inspected ? 1.55f : .85f));
         paint.setColor(selected || inspected ? palette.accent : palette.frame);
         canvas.drawRoundRect(rect, CORNER, CORNER, paint);
         paint.setStyle(Paint.Style.FILL);
 
+        float labelCenter = labelTop + LABEL_HEIGHT / 2f - .5f;
+        String categoryLabel = category.name();
+        textPaint.setColor(palette.secondaryText);
+        textPaint.setTextSize(8f);
+        float categoryStart = right - 10f - textPaint.measureText(categoryLabel);
+        drawCenteredText(canvas, categoryLabel, categoryStart, labelCenter);
         textPaint.setColor(palette.text);
-        textPaint.setTextSize(9.5f);
-        float labelCenter = labelTop + LABEL_HEIGHT / 2f;
-        float baseline = labelCenter - (textPaint.ascent() + textPaint.descent()) / 2f;
-        CharSequence name = TextUtils.ellipsize(node.name(), textPaint, NODE_WIDTH - 14f,
+        textPaint.setTextSize(11f);
+        CharSequence name = TextUtils.ellipsize(node.name(), textPaint, categoryStart - x - 18f,
                 TextUtils.TruncateAt.END);
-        canvas.drawText(name, 0, name.length(), x + 6f, baseline, textPaint);
+        drawCenteredText(canvas, name, x + 9f, labelCenter);
 
         int inputCount = node.inputCount();
         for (int input = 0; input < inputCount; input++) {
@@ -429,7 +453,7 @@ public final class GraphEditor extends View {
             boolean hovered = hoverInput != null && hoverInput.node == node && hoverInput.index == input;
             drawPort(canvas, x, portY, node.input(input) != null, hovered);
             if (inputCount > 1) {
-                drawInputNumber(canvas, x, portY,
+                drawInputNumber(canvas, x, portY, category,
                         node.type == GraphDocument.Type.COMPOSITE ? input + 1 : input, hovered);
             }
         }
@@ -441,8 +465,13 @@ public final class GraphEditor extends View {
         }
     }
 
+    private void drawCenteredText(Canvas canvas, CharSequence content, float x, float centerY) {
+        float baseline = centerY - (textPaint.ascent() + textPaint.descent()) / 2f;
+        canvas.drawText(content, 0, content.length(), x, baseline, textPaint);
+    }
+
     private void drawEmptyNode(Canvas canvas, GraphDocument.Type type, float x, float y) {
-        paint.setColor(withAlpha(palette.wire, 155));
+        paint.setColor(palette.secondaryText);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.35f);
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -517,16 +546,16 @@ public final class GraphEditor extends View {
         }
     }
 
-    private void drawInputNumber(Canvas canvas, float x, float y, int index, boolean hovered) {
+    private void drawInputNumber(Canvas canvas, float x, float y, GraphDocument.Category category,
+                                 int index, boolean hovered) {
         String label = Integer.toString(index);
         textPaint.setTextSize(8.5f);
         float left = x + 9f;
         rect.set(left - 2f, y - 6f, left + textPaint.measureText(label) + 2f, y + 6f);
-        paint.setColor(palette.label);
-        canvas.drawRoundRect(rect, 2f, 2f, paint);
+        paint.setColor(palette.nodeSurface(category));
+        canvas.drawRoundRect(rect, 4f, 4f, paint);
         textPaint.setColor(hovered ? palette.accent : palette.text);
-        float baseline = y - (textPaint.ascent() + textPaint.descent()) / 2f;
-        canvas.drawText(label, left, baseline, textPaint);
+        drawCenteredText(canvas, label, left, y);
     }
 
     private static float inputPortY(GraphDocument.Node node, int index) {
@@ -804,22 +833,36 @@ public final class GraphEditor extends View {
         final int majorGrid;
         final int frame;
         final int screen;
-        final int label;
         final int text;
+        final int secondaryText;
         final int wire;
         final int accent;
+        final int top;
+        final int math;
+        final int audio;
 
-        Palette(int background, int grid, int majorGrid, int frame, int screen,
-                int label, int text, int wire, int accent) {
+        Palette(int background, int grid, int majorGrid, int frame, int screen, int text,
+                int secondaryText, int wire, int accent, int top, int math, int audio) {
             this.background = background;
             this.grid = grid;
             this.majorGrid = majorGrid;
             this.frame = frame;
             this.screen = screen;
-            this.label = label;
             this.text = text;
+            this.secondaryText = secondaryText;
             this.wire = wire;
             this.accent = accent;
+            this.top = top;
+            this.math = math;
+            this.audio = audio;
+        }
+
+        int nodeSurface(GraphDocument.Category category) {
+            return switch (category) {
+                case TOP -> top;
+                case MATH -> math;
+                case AUDIO -> audio;
+            };
         }
     }
 

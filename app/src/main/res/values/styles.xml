@@ -1,12 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="NodeframeTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B1016</item>
-        <item name="android:statusBarColor">#0B1016</item>
-        <item name="android:navigationBarColor">#0B1016</item>
+        <item name="android:windowBackground">#11151D</item>
+        <item name="android:statusBarColor">#11151D</item>
+        <item name="android:navigationBarColor">#11151D</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:colorAccent">#74F1C1</item>
+        <item name="android:colorAccent">#ADC7FF</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="TouchSensorAlertLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#36578D</item>
+        <item name="android:colorBackground">#FFFCF8</item>
+        <item name="android:textColorPrimary">#221D1B</item>
+        <item name="android:textColorSecondary">#554E4A</item>
+    </style>
+
+    <style name="TouchSensorAlertDark" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#ADC7FF</item>
+        <item name="android:colorBackground">#1C2330</item>
+        <item name="android:textColorPrimary">#E9EDF7</item>
+        <item name="android:textColorSecondary">#C1C9DA</item>
     </style>
 </resources>

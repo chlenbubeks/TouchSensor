@@ -17,6 +17,8 @@ public final class ExportProgress {
     private Phase phase = Phase.PREPARING;
     private long previewAttemptAt = Long.MIN_VALUE;
     private boolean stopped;
+    private long copiedBytes;
+    private long totalBytes;
 
     public ExportProgress() {
         this(0L);
@@ -81,12 +83,18 @@ public final class ExportProgress {
         phase(Phase.SAVING);
     }
 
+    synchronized void copying(long copiedBytes, long totalBytes) {
+        if (stopped || phase != Phase.SAVING) return;
+        this.copiedBytes = copiedBytes;
+        this.totalBytes = totalBytes;
+    }
+
     synchronized void stop() {
         stopped = true;
     }
 
     synchronized Snapshot snapshot() {
-        return new Snapshot(frame, totalFrames, previewFrame, preview, phase);
+        return new Snapshot(frame, totalFrames, previewFrame, preview, phase, copiedBytes, totalBytes);
     }
 
     static final class Snapshot {
@@ -95,13 +103,18 @@ public final class ExportProgress {
         final long previewFrame;
         final Bitmap preview;
         final Phase phase;
+        final long copiedBytes;
+        final long totalBytes;
 
-        Snapshot(long frame, long totalFrames, long previewFrame, Bitmap preview, Phase phase) {
+        Snapshot(long frame, long totalFrames, long previewFrame, Bitmap preview, Phase phase,
+                 long copiedBytes, long totalBytes) {
             this.frame = frame;
             this.totalFrames = totalFrames;
             this.previewFrame = previewFrame;
             this.preview = preview;
             this.phase = phase;
+            this.copiedBytes = copiedBytes;
+            this.totalBytes = totalBytes;
         }
     }
 }

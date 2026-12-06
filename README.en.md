@@ -1,12 +1,18 @@
-# TouchSensor 0.7
+# TouchSensor 0.7.2
 
 [Русский](README.md) · **English**
 
 TouchSensor is a node-based Android editor for video, images, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[Download TouchSensor 0.7](../../releases/tag/v0.7)** · **[Release archive](RELEASES.md)** · **[Node and project guide (Russian)](SKILL.md)**
+**[Download TouchSensor 0.7.2](https://github.com/chlenbubeks/TouchSensor/releases/tag/v0.7.2)** · **[Release archive](RELEASES.md)** · **[Node and project guide (Russian)](SKILL.md)**
 
 The app defaults to English. To switch to Russian, go to **Settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
+
+In the **+** menu, tap **?** next to a node to see what it does. Tap its name to add it to the graph.
+
+Open **Settings → Credits** to see who made TouchSensor.
+
+Home, the editor, and tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, and AUDIO.
 
 ## Features
 
@@ -48,7 +54,7 @@ The **Plugins** tab includes templates for a generator, a one-input effect, and 
 ## Export, recording, and screen output
 
 - **MP4 export** renders the project timeline at the chosen resolution, frame rate, and duration. You can select H.264 or H.265, set a bitrate, and include audio. Codec support depends on the device.
-- **Optimized export** reuses static parts of the graph and reduces repeated reads when the source format supports it. Both optimization and pausing node-card previews are enabled by default. The export panel shows the current frame and the latest rendered preview. The background notification shows progress and offers cancellation when notifications are allowed.
+- **Optimized export** reuses static parts of the graph and reduces repeated reads when the source format supports it. Both optimization and pausing node-card previews are enabled by default. The export panel shows the current frame, latest preview, and estimated time remaining as the app measures render or file-write speed. The background notification includes the estimate and offers cancellation when notifications are allowed.
 - **Live output recording** saves the preview between **Start** and **Stop**. It supports graphs that use a camera, microphone, or `Screen In`. Recording has independent resolution and frame-rate settings. Its MP4 audio track comes from the active file-based audio route.
 
 `Screen In` captures the display after you approve Android’s capture prompt. `Screen Out` draws a touch-through overlay on Android 8.0 or later after you grant permission to display over other apps. The inspector’s opacity slider updates the active overlay.

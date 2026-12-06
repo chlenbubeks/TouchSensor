@@ -413,6 +413,7 @@ public final class VideoExporter {
     }
 
     private void copyFile(Job job) throws IOException {
+        long totalBytes = job.file.length();
         try (FileInputStream input = new FileInputStream(job.file);
              OutputStream output = context.getContentResolver()
                      .openOutputStream(job.destination, "wt")) {
@@ -420,9 +421,12 @@ public final class VideoExporter {
                 throw new IOException("Destination is unavailable");
             }
             byte[] buffer = new byte[64 * 1024];
+            long copiedBytes = 0;
             int read;
             while (!job.cancelled && (read = input.read(buffer)) != -1) {
                 output.write(buffer, 0, read);
+                copiedBytes += read;
+                job.exportProgress.copying(copiedBytes, totalBytes);
             }
         }
     }
