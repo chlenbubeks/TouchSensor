@@ -1,0 +1,133 @@
+package com.nodeframe.mobile;
+
+import static com.nodeframe.mobile.AppLanguage.tr;
+
+/** Short descriptions displayed in the node picker. */
+final class NodeHelp {
+    private NodeHelp() { }
+
+    static String description(GraphDocument.Type type) {
+        return switch (type) {
+            case VIDEO -> tr("Reads frames from a video file using the timeline, playback controls, or a fixed position.",
+                    "Читает кадры видеофайла по таймлайну, с настройками воспроизведения или из заданной позиции.");
+            case IMAGE -> tr("Loads a still image as a texture.", "Загружает изображение как текстуру.");
+            case TRANSFORM -> tr("Moves, scales, and rotates an image around an adjustable pivot.",
+                    "Перемещает, масштабирует и поворачивает изображение вокруг заданной опорной точки.");
+            case OUTPUT -> tr("Marks the final image in a graph for preview or export.",
+                    "Обозначает итоговое изображение графа для предпросмотра или экспорта.");
+            case BLOB_TRACK -> tr("Tracks bright or dark regions across frames and marks them with boxes or center points.",
+                    "Отслеживает светлые или тёмные области между кадрами и отмечает их рамками или точками в центре.");
+            case CHROMA_KEY -> tr("Makes pixels near a selected hue transparent to remove a colored background.",
+                    "Делает пиксели близкого оттенка прозрачными, чтобы убрать цветной фон.");
+            case BLUR -> tr("Softens an image by blurring neighboring pixels.",
+                    "Сглаживает изображение, размывая соседние пиксели.");
+            case LEVEL -> tr("Remaps brightness and adjusts black and white levels, gamma, and contrast.",
+                    "Меняет яркость, уровни чёрного и белого, гамму и контраст.");
+            case HSV_ADJUST -> tr("Adjusts the hue, saturation, and value of the input colors.",
+                    "Меняет оттенок, насыщенность и яркость цветов изображения.");
+            case INVERT -> tr("Inverts selected color or alpha channels.", "Инвертирует выбранные цветовые каналы или альфа-канал.");
+            case EDGE_DETECT -> tr("Draws edges where neighboring pixels differ in brightness.",
+                    "Рисует контуры там, где соседние пиксели различаются по яркости.");
+            case PIXELATE -> tr("Makes an image look blocky using adjustable pixel blocks.",
+                    "Разбивает изображение на крупные блоки с настраиваемым размером.");
+            case MIRROR -> tr("Reflects parts of the image across adjustable axes to create symmetry.",
+                    "Отражает части изображения относительно настраиваемых осей, создавая симметрию.");
+            case THRESHOLD -> tr("Compares a channel against a threshold to build a mask or update transparency.",
+                    "Сравнивает выбранный канал с порогом, чтобы создать маску или изменить прозрачность.");
+            case NULL -> tr("Passes its input texture through as a named point in the graph.",
+                    "Передаёт входную текстуру дальше и служит именованной точкой в графе.");
+            case COMPOSITE -> tr("Combines up to four textures using blend modes such as Over, Add, or Multiply.",
+                    "Объединяет до четырёх текстур в режимах наложения, сложения, умножения и других.");
+            case SWITCH -> tr("Selects one of up to four inputs by index, with optional interpolation between inputs.",
+                    "Выбирает один из четырёх входов по индексу и может плавно смешивать соседние входы.");
+            case SELECT -> tr("Reads a texture from a named TOP node without drawing a wire to it.",
+                    "Получает текстуру выбранной TOP-ноды по имени без провода.");
+            case CACHE -> tr("Stores recent input frames so you can retrieve older frames by index.",
+                    "Хранит последние входные кадры и позволяет выбрать прошлый кадр по индексу.");
+            case FEEDBACK -> tr("Reuses and transforms a previous frame to create trails or feedback loops.",
+                    "Переиспользует и преобразует прошлый кадр для шлейфов и петель обратной связи.");
+            case TIME_MACHINE -> tr("Uses a delay map to sample different parts of an image from different points in its frame history.",
+                    "По карте задержки берёт разные участки изображения из разных кадров истории.");
+            case DISPLACE -> tr("Warps an image by shifting pixels according to a second texture.",
+                    "Искажает изображение, смещая пиксели по карте из второй текстуры.");
+            case NOISE -> tr("Generates procedural noise with adjustable scale, detail, and animation.",
+                    "Генерирует процедурный шум с настраиваемым масштабом, детализацией и анимацией.");
+            case RAMP -> tr("Generates a color gradient in a linear, radial, angular, or diamond shape.",
+                    "Создаёт линейный, радиальный, угловой или ромбовидный цветовой градиент.");
+            case CONSTANT -> tr("Fills an entire texture with one color and alpha value.",
+                    "Заполняет текстуру одним цветом с заданной прозрачностью.");
+            case CIRCLE -> tr("Draws a circle or ellipse with adjustable position, size, and color.",
+                    "Рисует круг или эллипс с заданными положением, размером и цветом.");
+            case RECTANGLE -> tr("Draws a rectangle with adjustable size, color, and corner rounding.",
+                    "Рисует прямоугольник с заданным размером, цветом и скруглением углов.");
+            case TEXT -> tr("Draws text into a texture with adjustable layout and styling.",
+                    "Рисует текст на текстуре с настраиваемым оформлением и расположением.");
+            case CROP -> tr("Cuts away parts of an image using adjustable margins on each side.",
+                    "Обрезает изображение по заданным отступам с каждой стороны.");
+            case FIT -> tr("Fits an image inside a target canvas using modes such as Contain, Cover, or Stretch.",
+                    "Укладывает изображение в заданный холст с подгонкой, заполнением или растяжением.");
+            case FLIP -> tr("Flips the entire image horizontally, vertically, or both.",
+                    "Переворачивает всё изображение по горизонтали, вертикали или обеим осям.");
+            case RESOLUTION -> tr("Changes the texture resolution using a selected scaling filter.",
+                    "Меняет разрешение текстуры с выбранным фильтром масштабирования.");
+            case TILE -> tr("Repeats a texture across the canvas to make a pattern.",
+                    "Повторяет текстуру по всему холсту, создавая узор.");
+            case CORNER_PIN -> tr("Maps an image onto a quadrilateral by moving its four corners independently.",
+                    "Вписывает изображение в четырёхугольник, позволяя двигать каждый угол отдельно.");
+            case LENS_DISTORT -> tr("Applies radial and tangential warping to mimic or correct lens distortion.",
+                    "Применяет радиальное и тангенциальное искажение, чтобы имитировать или исправить эффект объектива.");
+            case BLOOM -> tr("Spreads light from bright pixels to produce a soft glow.",
+                    "Размывает свет вокруг ярких пикселей, создавая мягкое свечение.");
+            case LUMA_BLUR -> tr("Varies blur strength across the image using the brightness of a control texture.",
+                    "Меняет силу размытия по изображению в зависимости от яркости управляющей текстуры.");
+            case MONOCHROME -> tr("Converts an image to a single tone using a selected channel or channel mix.",
+                    "Делает изображение однотонным по выбранному каналу или смеси каналов.");
+            case RGB_KEY -> tr("Isolates pixels close to a target RGB color to create transparency or a mask.",
+                    "Выделяет пиксели, близкие к заданному цвету RGB, чтобы создать прозрачность или маску.");
+            case MATTE -> tr("Uses a mask to control foreground transparency and optionally reveal a background.",
+                    "Управляет прозрачностью переднего плана по маске и может показывать фон под ним.");
+            case LOOKUP -> tr("Remaps image channels by sampling colors from a lookup texture.",
+                    "Преобразует каналы изображения, подбирая цвета из текстуры-таблицы.");
+            case OPTICAL_FLOW -> tr("Estimates pixel movement between frames and shows its direction or strength.",
+                    "Оценивает движение между кадрами и показывает его направление или величину.");
+            case SLOPE -> tr("Measures changes between neighboring pixels to produce gradients or a normal map.",
+                    "Вычисляет разницу между соседними пикселями для получения градиентов или карты нормалей.");
+            case GLSL -> tr("Runs a custom fragment shader with up to four texture inputs.",
+                    "Выполняет пользовательский фрагментный шейдер с поддержкой до четырёх текстурных входов.");
+            case TEXTURE_3D -> tr("Stacks frames into a volume and shows a slice along one of its planes.",
+                    "Складывает кадры в объёмную текстуру и показывает срез по выбранной плоскости.");
+            case DEVICE_IN -> tr("Supplies live video from the front or rear camera after permission is granted.",
+                    "Передаёт видео с передней или задней камеры после получения разрешения.");
+            case MATH_CONSTANT -> tr("Outputs fixed values on up to six numeric channels for use in expressions.",
+                    "Выдаёт постоянные числа в шести каналах для использования в формулах.");
+            case MATH_NULL -> tr("Passes numeric channels through and supplies a fallback value when disconnected.",
+                    "Передаёт числовые каналы дальше и даёт запасное значение при отсутствии входа.");
+            case MATH_OP -> tr("Combines or transforms numeric channels with operations such as addition, multiplication, or comparison.",
+                    "Обрабатывает числовые каналы операциями сложения, умножения, сравнения и другими.");
+            case LFO -> tr("Generates a repeating control waveform to animate parameters over time.",
+                    "Генерирует повторяющийся сигнал для анимации параметров во времени.");
+            case MATH_RANGE -> tr("Maps numeric values from one configurable range into another.",
+                    "Переводит числовые значения из одного настраиваемого диапазона в другой.");
+            case AUDIO_IN -> tr("Reads microphone levels and frequency bands after permission is granted.",
+                    "После получения разрешения считывает уровень и полосы частот сигнала с микрофона.");
+            case AUDIO_FILE -> tr("Reads audio from a file or video track for playback and analysis.",
+                    "Читает звук из аудиофайла или видеодорожки для воспроизведения и анализа.");
+            case AUDIO_ANALYZE -> tr("Exposes audio level, peaks, or frequency bands as control values with optional smoothing.",
+                    "Выдаёт уровень, пики или полосы частот звука как управляющие значения с настраиваемым сглаживанием.");
+            case AUDIO_OUT -> tr("Plays the connected file-based audio route with volume and mute controls.",
+                    "Воспроизводит подключённый звук из файла с настройками громкости и отключения звука.");
+            case AUDIO_NULL -> tr("Passes audio analysis channels through as a named point in the graph.",
+                    "Передаёт каналы анализа звука дальше и служит именованной точкой в графе.");
+            case AUDIO_COUNT -> tr("Counts signal crossings of a threshold, with adjustable steps and reset.",
+                    "Считает пересечения порога сигналом с настраиваемым шагом и сбросом.");
+            case AUDIO_LFO -> tr("Produces a slow repeating numeric signal with adjustable frequency and phase for audio-driven graphs.",
+                    "Создаёт медленный повторяющийся числовой сигнал с настраиваемыми частотой и фазой для графов обработки звука.");
+            case PLUGIN -> tr("Runs a GLSL plugin with inputs and controls defined in its manifest.",
+                    "Выполняет GLSL-плагин со входами и настройками из его манифеста.");
+            case SCREEN_IN -> tr("Supplies screen frames after you approve capture in Android.",
+                    "Передаёт кадры экрана после подтверждения захвата в Android.");
+            case SCREEN_OUT -> tr("Shows the graph result over other apps with adjustable opacity.",
+                    "Показывает результат графа поверх других приложений с настраиваемой прозрачностью.");
+        };
+    }
+}

@@ -192,6 +192,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private EdgeButton addButton;
     private FrameLayout menuOverlay;
     private Dialog settingsDialog;
+    private Dialog nodeHelpDialog;
     private Dialog exportDialog;
     private TextView exportProgress;
     private TextView exportBadge;
@@ -1189,7 +1190,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         setting(content, tr("Open output on startup", "Открывать вывод при запуске"),
                 preferences.getBoolean(SHOW_OUTPUT_ON_START, false), (button, checked) ->
                         preferences.edit().putBoolean(SHOW_OUTPUT_ON_START, checked).apply());
+        addRow(content, button(tr("Credits", "Об авторах"), false, false, this::showCredits), 8, dp(43));
         settingsDialog = showDialog(content);
+    }
+
+    private void showCredits() {
+        showImmersive(alertBuilder().setTitle(tr("Credits", "Об авторах"))
+                .setMessage(tr("TouchSensor creator · chlenbubeks\nDevelopment assistance · OpenAI Codex",
+                        "Автор TouchSensor · chlenbubeks\nПомощь в разработке · OpenAI Codex"))
+                .setPositiveButton(tr("Close", "Закрыть"), null).create());
     }
 
     private void changeLanguage(int choice) {
@@ -1387,26 +1396,20 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 if (type == GraphDocument.Type.PLUGIN) continue;
                 if (type.category() != categories[selection[0]]) continue;
                 if (!matchesNodeSearch(normalized, type.searchNames())) continue;
-                TextView choice = button(type.displayName(), false, false, () -> {
+                addNodeMenuRow(list, type.displayName(), NodeHelp.description(type), search, () -> {
                     hideKeyboard(search);
                     dismissSettings();
                     addNode(type);
                 });
-                choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-                choice.setBackground(ripple(Color.TRANSPARENT, 0, 8));
-                addRow(list, choice, 1, dp(40));
             }
             if (categories[selection[0]] == GraphDocument.Category.TOP) {
                 for (NodePlugin plugin : pluginStore.plugins()) {
                     if (!matchesNodeSearch(normalized, plugin.name(), plugin.displayName(), "plugin", "плагин")) continue;
-                    TextView choice = button(plugin.displayName(), false, false, () -> {
+                    addNodeMenuRow(list, plugin.displayName(), pluginHelp(plugin), search, () -> {
                         hideKeyboard(search);
                         dismissSettings();
                         addNode(GraphDocument.Type.PLUGIN, plugin);
                     });
-                    choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                    choice.setBackground(ripple(Color.TRANSPARENT, 0, 8));
-                    addRow(list, choice, 1, dp(40));
                 }
             }
             if (list.getChildCount() == 0) {
@@ -1429,12 +1432,61 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         watchText(search, filter);
         search.setOnEditorActionListener((field, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
-            if (list.getChildCount() == 1 && list.getChildAt(0).isClickable()) list.getChildAt(0).performClick();
-            else hideKeyboard(search);
+            if (list.getChildCount() == 1 && list.getChildAt(0) instanceof LinearLayout choiceRow) {
+                choiceRow.getChildAt(0).performClick();
+            } else {
+                hideKeyboard(search);
+            }
             return true;
         });
         filter.accept("");
         settingsDialog = showPanelDialog(searchPanel, true);
+    }
+
+    private void addNodeMenuRow(LinearLayout list, String title, String description, EditText search, Runnable add) {
+        LinearLayout item = row();
+        int size = Math.max(dp(44), dp(48 / uiScale));
+        TextView choice = button(title, false, false, add);
+        choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        choice.setSingleLine(true);
+        choice.setEllipsize(TextUtils.TruncateAt.END);
+        choice.setBackground(ripple(Color.TRANSPARENT, 0, 8));
+        item.addView(choice, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView help = button("?", false, false, () -> showNodeHelp(title, description, search));
+        help.setContentDescription(String.format(AppLanguage.locale(), tr("About %s", "О ноде %s"), title));
+        help.setPadding(0, 0, 0, 0);
+        item.addView(help, new LinearLayout.LayoutParams(size, -1));
+        addRow(list, item, 2, size);
+    }
+
+    private void showNodeHelp(String title, String description, View search) {
+        if (nodeHelpDialog != null) return;
+        hideKeyboard(search);
+        AlertDialog help = alertBuilder().setTitle(title).setMessage(description)
+                .setPositiveButton(tr("Close", "Закрыть"), null).create();
+        Window window = help.getWindow();
+        if (window != null) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        showImmersive(help);
+        nodeHelpDialog = help;
+        help.setOnDismissListener(dialog -> {
+            if (nodeHelpDialog == dialog) nodeHelpDialog = null;
+            hideSystemBars();
+        });
+    }
+
+    private static String pluginHelp(NodePlugin plugin) {
+        return switch (plugin.id()) {
+            case "touchsensor-color-flow" -> tr("Generates a moving color wave without an input.",
+                    "Создаёт движущуюся цветовую волну без входного изображения.");
+            case "touchsensor-image-gain" -> tr("Changes the brightness of an image and can invert its colors.",
+                    "Меняет яркость изображения и может инвертировать его цвета.");
+            case "touchsensor-texture-mixer" -> tr("Blends two input images using the selected blend mode.",
+                    "Смешивает два изображения в выбранном режиме наложения.");
+            default -> String.format(AppLanguage.locale(),
+                    tr("Runs a custom GLSL shader. Image inputs: %1$d. Parameters: %2$d.",
+                            "Выполняет пользовательский шейдер GLSL. Входов для изображений: %1$d. Параметров: %2$d."),
+                    plugin.inputCount(), plugin.parameters().size());
+        };
     }
 
     private static String nodeSearchKey(String source) {
@@ -2216,6 +2268,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void dismissSettings() {
         flushLiveChanges();
+        if (nodeHelpDialog != null) {
+            Dialog help = nodeHelpDialog;
+            nodeHelpDialog = null;
+            help.dismiss();
+        }
         if (settingsDialog != null) {
             settingsDialog.dismiss();
             settingsDialog = null;
