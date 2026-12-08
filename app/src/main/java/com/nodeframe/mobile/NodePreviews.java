@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -103,6 +104,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private final Runnable cameraObserver = this::cameraFrameChanged;
     private final long startedAt = SystemClock.elapsedRealtime();
     private LongSupplier timelineClock;
+    private IntSupplier projectFrameRate;
     private BooleanSupplier timelinePlaying;
     private long settleUntil;
     private long videoWarmupUntil;
@@ -138,8 +140,9 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         this.changed = changed;
     }
 
-    void setTimelineClock(LongSupplier positionMs, BooleanSupplier playing) {
-        timelineClock = positionMs;
+    void setTimelineClock(LongSupplier frame, IntSupplier fps, BooleanSupplier playing) {
+        timelineClock = frame;
+        projectFrameRate = fps;
         timelinePlaying = playing;
         updateTimelinePosition();
     }
@@ -345,7 +348,9 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         long captureGeneration = ScreenFrames.snapshot().generation;
         int width = renderWidth == 0 ? DEFAULT_WIDTH : renderWidth;
         long clock = SystemClock.elapsedRealtime();
-        long elapsed = timelineClock == null ? clock - startedAt : timelineClock.getAsLong();
+        long projectFrame = timelineClock == null ? -1 : timelineClock.getAsLong();
+        int projectRate = projectFrameRate == null ? 0 : projectFrameRate.getAsInt();
+        long elapsed = projectRate > 0 ? projectFrame * 1_000L / projectRate : clock - startedAt;
         boolean paused = timelinePlaying != null && !timelinePlaying.getAsBoolean();
         sourceRefreshPending = false;
         rendering = true;
@@ -378,7 +383,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                     if (!isBatchActive()) break;
                     GraphDocument.RenderPlan plan = item.getValue();
                     moving |= moving(plan);
-                    Frame frame = batch.computeIfAbsent(plan, key -> render(key, elapsed, width, height));
+                    Frame frame = batch.computeIfAbsent(plan,
+                            key -> render(key, elapsed, width, height, projectFrame, projectRate));
                     if (frame != null) {
                         result.put(item.getKey(), frame);
                     } else if (plan.sourceType == GraphDocument.Type.VIDEO) {
@@ -404,7 +410,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         return plan.program == null ? plan.sourceType == GraphDocument.Type.VIDEO : plan.program.animated;
     }
 
-    private Frame render(GraphDocument.RenderPlan plan, long elapsed, int width, int height) {
+    private Frame render(GraphDocument.RenderPlan plan, long elapsed, int width, int height, long projectFrame,
+                         int projectRate) {
         CachedFrame previous = rendered.get(plan);
         if (previous != null && !moving(plan)) {
             return previous.frame;
@@ -416,7 +423,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 if (session == null) {
                     session = new TopProgram.Session(context, this::videoFrame);
                 }
-                input = session.render(plan.program, width, height, elapsed);
+                input = session.render(plan.program, width, height, elapsed, projectFrame, projectRate);
                 bitmap = input;
             } else {
                 input = plan.sourceType == GraphDocument.Type.VIDEO

@@ -376,7 +376,10 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         if (!hasTimeline()) {
             return 0;
         }
-        long position = timelinePositionNs();
+        return timelineFrameAt(timelinePositionNs());
+    }
+
+    private long timelineFrameAt(long position) {
         return position / SECOND_NS * timelineFps + position % SECOND_NS * timelineFps / SECOND_NS;
     }
 
@@ -964,10 +967,13 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         long captureGeneration = program != null && program.screenInput ? ScreenFrames.snapshot().generation : -1;
         Context app = getContext().getApplicationContext();
         int generation = requestGeneration;
-        long requested = hasTimeline() ? timelinePositionMs() : fallbackPosition();
+        boolean projectTimed = hasTimeline();
+        long positionNs = projectTimed ? timelinePositionNs() : 0;
+        long requested = projectTimed ? positionNs / 1_000_000L : fallbackPosition();
+        long projectFrame = projectTimed ? timelineFrameAt(positionNs) : -1;
+        int projectRate = timelineFps;
         int quality = renderMode;
         int chosenWidth = renderWidth;
-        boolean projectTimed = hasTimeline();
         int automaticWidth = quality == 1 ? 320 : program != null && !program.animated
                 ? IMAGE_OUTPUT_WIDTH : quality == 2 ? 720 : 480;
         int[] output = renderSize(chosenWidth == 0 ? automaticWidth : chosenWidth);
@@ -983,7 +989,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                     }
                     total = programSession.duration(program);
                     long time = !projectTimed && total > 0 ? requested % total : requested;
-                    frame = programSession.render(program, output[0], output[1], time);
+                    frame = programSession.render(program, output[0], output[1], time, projectFrame, projectRate);
                 } else {
                     if (frameReader == null) {
                         frameReader = new FrameReader(app, target);

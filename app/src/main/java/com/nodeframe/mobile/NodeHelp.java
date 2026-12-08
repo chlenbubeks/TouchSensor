@@ -98,16 +98,46 @@ final class NodeHelp {
                     "Складывает кадры в объёмную текстуру и показывает срез по выбранной плоскости.");
             case DEVICE_IN -> tr("Supplies live video from the front or rear camera after permission is granted.",
                     "Передаёт видео с передней или задней камеры после получения разрешения.");
+            case CHECKERBOARD -> tr("Generates alternating tiles with independent RGBA colors, rows, columns, and offsets.",
+                    "Генерирует шахматный узор с двумя цветами RGBA, настройками числа клеток и смещения.");
+            case GRID -> tr("Draws a grid with adjustable spacing, line width, and separate colors for the lines and background.",
+                    "Рисует сетку с настраиваемым числом ячеек, толщиной линий и отдельными цветами линий и фона.");
+            case KALEIDOSCOPE -> tr("Reflects the input around a point to build a circular pattern with repeating sectors.",
+                    "Отражает входное изображение вокруг точки и создаёт круговой узор из повторяющихся секторов.");
+            case SHARPEN -> tr("Makes details more distinct while preserving the original transparency.",
+                    "Повышает резкость деталей и сохраняет исходную прозрачность.");
+            case CHANNEL_SHUFFLE -> tr("Builds an RGBA texture by picking each output channel from either input or a constant.",
+                    "Собирает RGBA-текстуру, выбирая каждый выходной канал из одного из двух входов или константы.");
+            case POSTERIZE -> tr("Reduces the number of color or brightness levels with adjustable blend, while preserving alpha.",
+                    "Сокращает число уровней цвета или яркости с настройкой смешивания и сохраняет альфа-канал.");
+            case ALPHA_LEVELS -> tr("Adjusts gain and bias for alpha, optionally inverts it, or shows it as a grayscale matte.",
+                    "Усиливает и смещает альфа-канал, может инвертировать его или вывести как серую маску.");
             case MATH_CONSTANT -> tr("Outputs fixed values on up to six numeric channels for use in expressions.",
                     "Выдаёт постоянные числа в шести каналах для использования в формулах.");
             case MATH_NULL -> tr("Passes numeric channels through and supplies a fallback value when disconnected.",
                     "Передаёт числовые каналы дальше и даёт запасное значение при отсутствии входа.");
-            case MATH_OP -> tr("Combines or transforms numeric channels with operations such as addition, multiplication, or comparison.",
-                    "Обрабатывает числовые каналы операциями сложения, умножения, сравнения и другими.");
+            case MATH_OP -> tr("Combines or transforms numeric channels with operations such as addition and multiplication.",
+                    "Обрабатывает числовые каналы операциями сложения, умножения и другими.");
             case LFO -> tr("Generates a repeating control waveform to animate parameters over time.",
                     "Генерирует повторяющийся сигнал для анимации параметров во времени.");
             case MATH_RANGE -> tr("Maps numeric values from one configurable range into another.",
                     "Переводит числовые значения из одного настраиваемого диапазона в другой.");
+            case MATH_CLAMP -> tr("Limits each numeric channel to an adjustable minimum and maximum.",
+                    "Ограничивает каждый числовой канал заданными минимумом и максимумом.");
+            case MATH_QUANTIZE -> tr("Snaps numeric values to multiples of a chosen step, with rounding options.",
+                    "Округляет числа по заданному шагу. Можно выбрать направление округления.");
+            case MATH_LOGIC -> tr("Converts numbers into on and off signals, then combines them with Boolean operations.",
+                    "Преобразует числа в сигналы «вкл.» и «выкл.» и сочетает их логическими операциями.");
+            case MATH_COMPARE -> tr("Compares two numeric signals and outputs a result for each channel.",
+                    "Сравнивает два числовых сигнала и выдаёт результат для каждого канала.");
+            case MATH_TRIG -> tr("Applies a trigonometric function to each numeric channel.",
+                    "Применяет тригонометрическую функцию к каждому числовому каналу.");
+            case MATH_MIX -> tr("Blends two numeric signals, optionally using a third signal to control the mix.",
+                    "Смешивает два числовых сигнала. Третий вход может управлять долей смешивания.");
+            case MATH_RANDOM -> tr("Generates a seeded random signal that repeats at the same project time.",
+                    "Генерирует случайный сигнал с заданным seed. На том же времени проекта значения повторяются.");
+            case MATH_TIMELINE -> tr("Supplies the current render time and frame as channels for parameter bindings.",
+                    "Передаёт время и номер текущего кадра в виде каналов для привязок параметров.");
             case AUDIO_IN -> tr("Reads microphone levels and frequency bands after permission is granted.",
                     "После получения разрешения считывает уровень и полосы частот сигнала с микрофона.");
             case AUDIO_FILE -> tr("Reads audio from a file or video track for playback and analysis.",

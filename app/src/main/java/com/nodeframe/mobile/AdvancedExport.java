@@ -351,8 +351,9 @@ final class AdvancedExport implements AutoCloseable {
         private long timestamp(long frame) { return frame * 1_000_000L / fps; }
     }
 
-    private Bitmap frame(long timestampUs) throws IOException {
-        Bitmap source = session.render(program, sceneWidth, sceneHeight, timestampUs / 1_000L);
+    private Bitmap frame(long timestampUs, long frameIndex) throws IOException {
+        double projectRate = project == null ? frameRate : (double) project.frameRate;
+        Bitmap source = session.render(program, sceneWidth, sceneHeight, timestampUs / 1_000L, frameIndex, projectRate);
         boolean matches = source.getWidth() == width && source.getHeight() == height;
         if (settings.optimized && matches && source.getConfig() == Bitmap.Config.ARGB_8888 && !source.hasAlpha()
                 && (Build.VERSION.SDK_INT < 26 || source.getColorSpace() != null && source.getColorSpace().isSrgb())) {
@@ -481,7 +482,7 @@ final class AdvancedExport implements AutoCloseable {
                 throws IOException, InterruptedException {
             if (closed.get()) return false;
             exportProgress.rendering(frameIndex, totalFrames);
-            Bitmap bitmap = frame(timestampUs);
+            Bitmap bitmap = frame(timestampUs, frameIndex - 1);
             TimestampIterator times = individual
                     ? new ConstantRateTimestampIterator(timestampUs, timestampUs + 1, 1f)
                     : timeline();

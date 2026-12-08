@@ -1,10 +1,10 @@
-# TouchSensor 0.7.2
+# TouchSensor 0.7.3
 
 [Русский](README.md) · **English**
 
 TouchSensor is a node-based Android editor for video, images, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[Download TouchSensor 0.7.2](https://github.com/chlenbubeks/TouchSensor/releases/tag/v0.7.2)** · **[Release archive](RELEASES.md)** · **[Node and project guide (Russian)](SKILL.md)**
+**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
 
 The app defaults to English. To switch to Russian, go to **Settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
@@ -16,12 +16,12 @@ Home, the editor, and tool panels share light and dark themes. Node labels use d
 
 ## Features
 
-TouchSensor includes 61 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 76 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
-| TOP · 49 types | Video, image, camera, and screen sources. Shapes, generators, transforms, compositing, color effects, masks, frame history, GLSL plugins, and output. |
-| MATH · 5 types | Constants, pass-through channels, math operations, range remapping, and LFOs. |
+| TOP · 56 types | Image and video I/O, shapes and patterns, transforms and compositing, sharpening and posterization, channel routing and alpha controls, masks, frame history, and GLSL. |
+| MATH · 13 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, and Timeline. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
 
 MATH and AUDIO nodes can drive image parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.

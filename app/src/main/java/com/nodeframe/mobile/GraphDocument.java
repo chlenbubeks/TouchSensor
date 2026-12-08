@@ -98,6 +98,17 @@ public final class GraphDocument {
                 case "Направление в цвете" -> "Color-coded direction";
                 case "Задняя" -> "Rear";
                 case "Передняя" -> "Front";
+                case "До ближайшего" -> "Nearest";
+                case "Вниз" -> "Floor";
+                case "Вверх" -> "Ceil";
+                case "A И B" -> "A AND B";
+                case "A ИЛИ B" -> "A OR B";
+                case "A ИСКЛ. ИЛИ B" -> "A XOR B";
+                case "НЕ (A И B)" -> "NOT (A AND B)";
+                case "НЕ (A ИЛИ B)" -> "NOT (A OR B)";
+                case "НЕ A" -> "NOT A";
+                case "Радианы" -> "Radians";
+                case "Градусы" -> "Degrees";
                 default -> choice;
             };
         }
@@ -117,6 +128,11 @@ public final class GraphDocument {
 
     private static Parameter c(String label, String englishLabel, int value, String... choices) {
         return new Parameter(label, englishLabel, value, choices, true);
+    }
+
+    private static Parameter shuffleChannel(String label, String englishLabel, int value) {
+        return c(label, englishLabel, value, "In 0 R", "In 0 G", "In 0 B", "In 0 A",
+                "In 1 R", "In 1 G", "In 1 B", "In 1 A", "0", "1");
     }
 
     private static Parameter[] lfoParameters() {
@@ -405,6 +421,29 @@ public final class GraphDocument {
         MATH_RANGE("Range", "Range", 1, p("Вход от", "Input minimum", 0, -5, 5, .01f), p("Вход до", "Input maximum", 1, -5, 5, .01f),
                 p("Выход от", "Output minimum", 0, -5, 5, .01f), p("Выход до", "Output maximum", 1, -5, 5, .01f),
                 c("За пределами", "Outside range", 1, "Extrapolate", "Clamp", "Loop", "ZigZag"), p("Резервное значение", "Fallback value", 0, -5, 5, .01f)),
+        MATH_CLAMP("Clamp", "Ограничение", 1, p("Минимум", "Minimum", 0, -10, 10, .01f),
+                p("Максимум", "Maximum", 1, -10, 10, .01f), p("Резервное значение", "Fallback value", 0, -10, 10, .01f)),
+        MATH_QUANTIZE("Quantize", "Квантование", 1, p("Шаг", "Step", .25f, 0, 10, .01f),
+                p("Начало сетки", "Grid origin", 0, -10, 10, .01f),
+                c("Округление", "Rounding", 0, "До ближайшего", "Вниз", "Вверх"),
+                p("Резервное значение", "Fallback value", 0, -10, 10, .01f)),
+        MATH_LOGIC("Logic", "Логика", 2, c("Операция", "Operation", 0, "A И B", "A ИЛИ B", "A ИСКЛ. ИЛИ B",
+                "НЕ (A И B)", "НЕ (A ИЛИ B)", "НЕ A"), p("Порог модуля", "Magnitude threshold", 0, 0, 10, .01f),
+                p("Резерв A", "Fallback A", 0, -10, 10, .01f), p("Резерв B", "Fallback B", 0, -10, 10, .01f)),
+        MATH_COMPARE("Compare", "Сравнение", 2, c("Условие", "Condition", 0, "A = B", "A ≠ B", "A < B", "A ≤ B", "A > B", "A ≥ B"),
+                p("Допуск", "Tolerance", 0, 0, 10, .001f), p("Резерв A", "Fallback A", 0, -10, 10, .01f),
+                p("Резерв B", "Fallback B", 0, -10, 10, .01f)),
+        MATH_TRIG("Trig", "Тригонометрия", 1, c("Функция", "Function", 0, "sin", "cos", "tan", "asin", "acos", "atan"),
+                c("Единицы угла", "Angle units", 0, "Радианы", "Градусы"),
+                p("Резервное значение", "Fallback value", 0, -360, 360, .01f)),
+        MATH_MIX("Mix", "Интерполяция", 3, p("Резерв A", "Fallback A", 0, -10, 10, .01f),
+                p("Резерв B", "Fallback B", 1, -10, 10, .01f), p("Доля B", "Amount of B", .5f, 0, 1, .01f),
+                c("Ограничить долю", "Clamp amount", 1, "Выкл.", "Вкл.")),
+        MATH_RANDOM("Random", "Случайное число", 0, p("Зерно", "Seed", 0, -1000, 1000, 1),
+                p("Обновлений в секунду", "Samples per second", 1, 0, 60, .01f),
+                p("Минимум", "Minimum", 0, -10, 10, .01f), p("Максимум", "Maximum", 1, -10, 10, .01f)),
+        MATH_TIMELINE("Timeline", "Шкала времени", 0,
+                p("Опорный FPS (0 = FPS проекта)", "Reference FPS (0 = project FPS)", 0, 0, 240, 1)),
         AUDIO_IN("AudioIn", "Audio In", 0, p("Усиление", "Gain", 1, 0, 8, .01f), c("Активно", "Active", 1, "Выкл.", "Вкл.")),
         AUDIO_FILE("AudioFile", "Audio File In", 0, p("Усиление", "Gain", 1, 0, 8, .01f),
                 p("Скорость", "Speed", 1, .1f, 4, .01f), c("Воспроизведение", "Playback", 1, "Выкл.", "Вкл.")),
@@ -423,7 +462,41 @@ public final class GraphDocument {
                 p("Порог спада", "Falling threshold", .25f, 0, 1, .01f), p("Задержка нового счёта, с", "Count interval, s", 0, 0, 30, .01f),
                 c("Условие сброса", "Reset condition", 0, "Rising", "While On", "Falling", "While Off")),
         AUDIO_LFO("AudioLFO", "LFO", 2, lfoParameters()),
+        CHECKERBOARD("Checkerboard", 0, p("Столбцы", "Columns", 8, 1, 200, 1),
+                p("Строки", "Rows", 6, 1, 200, 1), p("Сдвиг X, клетки", "X offset, cells", 0, -8, 8, .01f),
+                p("Сдвиг Y, клетки", "Y offset, cells", 0, -8, 8, .01f),
+                p("Светлый R", "Light R", .85f, 0, 1, .01f), p("Светлый G", "Light G", .85f, 0, 1, .01f),
+                p("Светлый B", "Light B", .85f, 0, 1, .01f), p("Светлый A", "Light A", 1, 0, 1, .01f),
+                p("Тёмный R", "Dark R", .15f, 0, 1, .01f), p("Тёмный G", "Dark G", .15f, 0, 1, .01f),
+                p("Тёмный B", "Dark B", .15f, 0, 1, .01f), p("Тёмный A", "Dark A", 1, 0, 1, .01f)),
+        GRID("Grid", 0, p("Столбцы", "Columns", 8, 1, 200, 1), p("Строки", "Rows", 6, 1, 200, 1),
+                p("Сдвиг X, клетки", "X offset, cells", 0, -8, 8, .01f),
+                p("Сдвиг Y, клетки", "Y offset, cells", 0, -8, 8, .01f),
+                p("Толщина линии, доля клетки", "Line width, fraction of cell", .08f, 0, 1, .01f),
+                p("Линия R", "Line R", .9f, 0, 1, .01f), p("Линия G", "Line G", .95f, 0, 1, .01f),
+                p("Линия B", "Line B", 1, 0, 1, .01f), p("Линия A", "Line A", 1, 0, 1, .01f),
+                p("Фон R", "Background R", 0, 0, 1, .01f), p("Фон G", "Background G", 0, 0, 1, .01f),
+                p("Фон B", "Background B", 0, 0, 1, .01f), p("Фон A", "Background A", 0, 0, 1, .01f)),
+        KALEIDOSCOPE("Kaleidoscope", 1, p("Секторы", "Sectors", 6, 1, 32, 1),
+                p("Поворот, °", "Rotation, °", 0, -180, 180, 1), p("Приближение", "Zoom", 1, .1f, 8, .01f),
+                p("Центр X", "Center X", .5f, 0, 1, .01f), p("Центр Y", "Center Y", .5f, 0, 1, .01f),
+                c("Границы", "Extend mode", 0, "Hold", "Repeat", "Transparent", "Mirror"),
+                c("Фильтр", "Filter", 1, "Nearest", "Linear")),
+        SHARPEN("Sharpen", 1, p("Сила", "Amount", 1, 0, 4, .01f),
+                p("Радиус, px", "Radius, px", 1, 1, 24, 1), p("Порог", "Threshold", 0, 0, 1, .01f)),
         PLUGIN("Plugin", "Плагин", 0),
+        CHANNEL_SHUFFLE("ChannelShuffle", "Channel Shuffle", 2,
+                shuffleChannel("Источник красного", "Red source", 0),
+                shuffleChannel("Источник зелёного", "Green source", 1),
+                shuffleChannel("Источник синего", "Blue source", 2),
+                shuffleChannel("Источник альфы", "Alpha source", 3),
+                c("Фильтр второго входа", "Secondary filter", 1, "Nearest", "Linear")),
+        POSTERIZE("Posterize", 1, p("Уровни", "Levels", 8, 2, 256, 1),
+                c("Режим", "Mode", 0, "RGB", "Luminance"), p("Смешивание", "Blend", 1, 0, 1, .01f)),
+        ALPHA_LEVELS("AlphaLevels", "Alpha Levels", 1,
+                p("Усиление альфы", "Alpha gain", 1, 0, 8, .01f),
+                p("Смещение альфы", "Alpha bias", 0, -1, 1, .01f),
+                c("Инверсия", "Invert", 0, "Выкл.", "Вкл."), c("Вывод", "Output", 0, "RGBA", "Маска")),
         SCREEN_IN("ScreenIn", "Screen In", 0),
         SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", "Layer opacity", .75f, 0f, 1f, .01f));
 
@@ -478,6 +551,8 @@ public final class GraphDocument {
         private String englishTitle() {
             return switch (this) {
                 case IMAGE, TRANSFORM, OUTPUT, PLUGIN -> namePrefix;
+                case MATH_CLAMP, MATH_QUANTIZE, MATH_LOGIC, MATH_COMPARE,
+                        MATH_TRIG, MATH_MIX, MATH_RANDOM, MATH_TIMELINE -> namePrefix;
                 default -> title;
             };
         }
@@ -485,6 +560,8 @@ public final class GraphDocument {
         public Category category() {
             switch (this) {
                 case MATH_CONSTANT: case MATH_NULL: case MATH_OP: case LFO: case MATH_RANGE:
+                case MATH_CLAMP: case MATH_QUANTIZE: case MATH_LOGIC: case MATH_COMPARE:
+                case MATH_TRIG: case MATH_MIX: case MATH_RANDOM: case MATH_TIMELINE:
                     return Category.MATH;
                 case AUDIO_IN: case AUDIO_FILE: case AUDIO_ANALYZE: case AUDIO_OUT:
                 case AUDIO_NULL: case AUDIO_COUNT: case AUDIO_LFO:
@@ -501,19 +578,27 @@ public final class GraphDocument {
         }
 
         public boolean hasExtraScalarChannels() {
-            return this == MATH_CONSTANT || this == MATH_NULL || this == MATH_OP || this == MATH_RANGE;
+            return switch (this) {
+                case MATH_CONSTANT, MATH_NULL, MATH_OP, MATH_RANGE, MATH_CLAMP, MATH_QUANTIZE,
+                        MATH_LOGIC, MATH_COMPARE, MATH_TRIG, MATH_MIX -> true;
+                default -> false;
+            };
         }
 
         public int channelIndex(String channel) {
             if (channel == null || category() == Category.TOP || this == AUDIO_OUT) return -1;
             switch (channel.trim().toLowerCase(Locale.ROOT)) {
                 case "chan1": case "value": return 0;
-                case "chan2": return hasExtraScalarChannels() || hasSpectrumChannels() ? 1 : -1;
-                case "chan3": return hasExtraScalarChannels() || hasSpectrumChannels() ? 2 : -1;
-                case "chan4": return hasExtraScalarChannels() || hasSpectrumChannels() ? 3 : -1;
+                case "chan2": return hasExtraScalarChannels() || hasSpectrumChannels() || this == MATH_TIMELINE ? 1 : -1;
+                case "chan3": return hasExtraScalarChannels() || hasSpectrumChannels() || this == MATH_TIMELINE ? 2 : -1;
+                case "chan4": return hasExtraScalarChannels() || hasSpectrumChannels() || this == MATH_TIMELINE ? 3 : -1;
                 case "chan5": return hasExtraScalarChannels() || hasSpectrumChannels() ? 4 : -1;
                 case "chan6": return hasExtraScalarChannels() || hasSpectrumChannels() ? 5 : -1;
                 case "count": return this == AUDIO_COUNT ? 0 : -1;
+                case "seconds": return this == MATH_TIMELINE ? 0 : -1;
+                case "frame": return this == MATH_TIMELINE ? 1 : -1;
+                case "phase": return this == MATH_TIMELINE ? 2 : -1;
+                case "milliseconds": return this == MATH_TIMELINE ? 3 : -1;
                 case "rms": case "level": return hasSpectrumChannels() ? 1 : -1;
                 case "peak": return hasSpectrumChannels() ? 2 : -1;
                 case "bass": case "low": return hasSpectrumChannels() ? 3 : -1;
@@ -630,7 +715,13 @@ public final class GraphDocument {
         public int inputCount() { return plugin == null ? type.inputs() : plugin.inputCount(); }
 
         public String inputLabel(int port) {
-            return plugin == null ? tr("Input ", "Вход ") + (port + 1) : plugin.displayInputLabel(port);
+            if (plugin != null) return plugin.displayInputLabel(port);
+            if (type == Type.MATH_MIX && port == 2) return tr("Amount of B", "Доля B");
+            if (type == Type.MATH_MIX || type == Type.MATH_COMPARE || type == Type.MATH_LOGIC) {
+                if (port == 0) return "A";
+                if (port == 1) return "B";
+            }
+            return tr("Input ", "Вход ") + (port + 1);
         }
 
         public List<Parameter> parameters() { return plugin == null ? type.parameters() : plugin.parameters(); }

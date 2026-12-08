@@ -44,6 +44,11 @@ final class ValueSignals implements AutoCloseable {
 
     float[] evaluate(String nodeId, GraphDocument.Step step, float[] first, float[] second, float[] third,
                      String uri, long ms) {
+        return evaluate(nodeId, step, first, second, third, uri, ms, -1, 0);
+    }
+
+    float[] evaluate(String nodeId, GraphDocument.Step step, float[] first, float[] second, float[] third,
+                     String uri, long ms, long projectFrame, double projectRate) {
         switch (step.type) {
             case MATH_CONSTANT:
                 float[] constants = new float[CHANNELS];
@@ -55,6 +60,22 @@ final class ValueSignals implements AutoCloseable {
                 return math(step, first, second);
             case MATH_RANGE:
                 return range(step, first);
+            case MATH_CLAMP:
+                return clamp(step, first);
+            case MATH_QUANTIZE:
+                return quantize(step, first);
+            case MATH_LOGIC:
+                return logic(step, first, second);
+            case MATH_COMPARE:
+                return compare(step, first, second);
+            case MATH_TRIG:
+                return trig(step, first);
+            case MATH_MIX:
+                return mix(step, first, second, third);
+            case MATH_RANDOM:
+                return random(step, seconds(ms, projectFrame, projectRate));
+            case MATH_TIMELINE:
+                return timeline(step, ms, projectFrame, projectRate);
             case LFO:
             case AUDIO_LFO:
                 return one(lfo(nodeId, step, first, second, ms));
@@ -274,6 +295,137 @@ final class ValueSignals implements AutoCloseable {
         return channels;
     }
 
+    private static float[] clamp(GraphDocument.Step step, float[] input) {
+        float low = Math.min(step.value(0), step.value(1));
+        float high = Math.max(step.value(0), step.value(1));
+        float[] channels = new float[CHANNELS];
+        for (int index = 0; index < channels.length; index++) {
+            float value = sample(input, index, index == 0 ? step.value(2) : 0f);
+            channels[index] = Math.max(low, Math.min(high, value));
+        }
+        return channels;
+    }
+
+    private static float[] quantize(GraphDocument.Step step, float[] input) {
+        double spacing = Math.abs((double) step.value(0));
+        if (spacing == 0) return input == null ? one(step.value(3)) : input;
+        double origin = step.value(1) % spacing;
+        int mode = Math.round(step.value(2));
+        float[] channels = new float[CHANNELS];
+        for (int index = 0; index < channels.length; index++) {
+            double value = sample(input, index, index == 0 ? step.value(3) : 0f);
+            double offset = (value % spacing - origin) % spacing;
+            if (offset < 0d) offset += spacing;
+            double delta = switch (mode) {
+                case 1 -> -offset;
+                case 2 -> offset == 0d ? 0d : spacing - offset;
+                default -> offset < spacing * .5d ? -offset : spacing - offset;
+            };
+            channels[index] = boundedSignal(value + delta);
+        }
+        return channels;
+    }
+
+    private static float[] logic(GraphDocument.Step step, float[] first, float[] second) {
+        int operation = Math.round(step.value(0));
+        double threshold = Math.max(0d, step.value(1));
+        float[] channels = new float[CHANNELS];
+        for (int index = 0; index < channels.length; index++) {
+            boolean a = Math.abs(sample(first, index, index == 0 ? step.value(2) : 0f)) > threshold;
+            boolean b = Math.abs(sample(second, index, index == 0 ? step.value(3) : 0f)) > threshold;
+            boolean output = switch (operation) {
+                case 1 -> a || b;
+                case 2 -> a ^ b;
+                case 3 -> !(a && b);
+                case 4 -> !(a || b);
+                case 5 -> !a;
+                default -> a && b;
+            };
+            channels[index] = output ? 1f : 0f;
+        }
+        return channels;
+    }
+
+    private static float[] compare(GraphDocument.Step step, float[] first, float[] second) {
+        int comparison = Math.round(step.value(0));
+        double tolerance = Math.abs((double) step.value(1));
+        float[] channels = new float[CHANNELS];
+        for (int index = 0; index < channels.length; index++) {
+            double a = sample(first, index, index == 0 ? step.value(2) : 0f);
+            double b = sample(second, index, index == 0 ? step.value(3) : 0f);
+            double difference = a - b;
+            boolean output = switch (comparison) {
+                case 1 -> Math.abs(difference) > tolerance;
+                case 2 -> difference < -tolerance;
+                case 3 -> difference <= tolerance;
+                case 4 -> difference > tolerance;
+                case 5 -> difference >= -tolerance;
+                default -> Math.abs(difference) <= tolerance;
+            };
+            channels[index] = output ? 1f : 0f;
+        }
+        return channels;
+    }
+
+    private static float[] trig(GraphDocument.Step step, float[] input) {
+        int operation = Math.round(step.value(0));
+        boolean degrees = step.value(1) >= .5f;
+        boolean inverse = operation >= 3 && operation <= 5;
+        float[] channels = new float[CHANNELS];
+        for (int index = 0; index < channels.length; index++) {
+            double value = sample(input, index, index == 0 ? step.value(2) : 0f);
+            if (!inverse && degrees) value = Math.toRadians(Math.IEEEremainder(value, 360d));
+            double output = switch (operation) {
+                case 1 -> Math.cos(value);
+                case 2 -> Math.tan(value);
+                case 3 -> Math.asin(Math.max(-1d, Math.min(1d, value)));
+                case 4 -> Math.acos(Math.max(-1d, Math.min(1d, value)));
+                case 5 -> Math.atan(value);
+                default -> Math.sin(value);
+            };
+            channels[index] = finite(inverse && degrees ? Math.toDegrees(output) : output);
+        }
+        return channels;
+    }
+
+    private static float[] mix(GraphDocument.Step step, float[] first, float[] second, float[] control) {
+        double amount = sample(control, 0, step.value(2));
+        if (step.value(3) >= .5f) amount = Math.max(0d, Math.min(1d, amount));
+        float[] channels = new float[CHANNELS];
+        for (int index = 0; index < channels.length; index++) {
+            double a = sample(first, index, index == 0 ? step.value(0) : 0f);
+            double b = sample(second, index, index == 0 ? step.value(1) : 0f);
+            channels[index] = a == b ? (float) a : boundedSignal((1d - amount) * a + amount * b);
+        }
+        return channels;
+    }
+
+    private static float[] random(GraphDocument.Step step, double seconds) {
+        double rate = Math.max(0d, Math.min(1_000d, step.value(1)));
+        long bucket = (long) Math.floor(Math.nextUp(seconds * rate));
+        long seed = Float.floatToIntBits(step.value(0) + 0f);
+        // SplitMix64 finalizer maps each seed and time bucket directly to a sample.
+        long bits = (bucket + 1) * 0x9e3779b97f4a7c15L + seed * 0xd1b54a32d192ed03L;
+        bits = (bits ^ (bits >>> 30)) * 0xbf58476d1ce4e5b9L;
+        bits = (bits ^ (bits >>> 27)) * 0x94d049bb133111ebL;
+        double amount = ((bits ^ (bits >>> 31)) >>> 11) * 0x1.0p-53;
+        double low = Math.min(step.value(2), step.value(3));
+        double high = Math.max(step.value(2), step.value(3));
+        return one(low + (high - low) * amount);
+    }
+
+    private static double seconds(long ms, long projectFrame, double projectRate) {
+        return projectFrame >= 0 && projectRate > 0 ? projectFrame / projectRate : Math.max(0L, ms) / 1_000d;
+    }
+
+    private static float[] timeline(GraphDocument.Step step, long ms, long projectFrame, double projectRate) {
+        double seconds = seconds(ms, projectFrame, projectRate);
+        double referenceRate = step.value(0);
+        double frame = referenceRate <= 0 && projectFrame >= 0 && projectRate > 0 ? projectFrame
+                : Math.floor(Math.nextUp(seconds * (referenceRate > 0 ? referenceRate : 30d)));
+        return new float[]{finite(seconds), finite(frame), finite(fraction(seconds)), finite(seconds * 1_000d), 0, 0};
+    }
+
     private float[] analyze(String nodeId, GraphDocument.Step step, float[] input, long ms) {
         float[] found = gain(input == null ? ZERO : input, step.value(1));
         int channel = 1 + Math.max(0, Math.min(4, Math.round(step.value(0))));
@@ -327,6 +479,10 @@ final class ValueSignals implements AutoCloseable {
     private static float finite(double value) {
         float rounded = (float) value;
         return Float.isFinite(rounded) ? rounded : 0;
+    }
+
+    private static float boundedSignal(double value) {
+        return (float) Math.max(-Float.MAX_VALUE, Math.min(Float.MAX_VALUE, value));
     }
 
     static float channel(float[] values, GraphDocument.Type type, String channel) {

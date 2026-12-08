@@ -60,6 +60,10 @@ final class TopRaster {
                 return constant(step, width, height);
             case CIRCLE: case RECTANGLE:
                 return shape(step, width, height);
+            case CHECKERBOARD:
+                return TopPatternNodes.checkerboard(step, width, height);
+            case GRID:
+                return TopPatternNodes.grid(step, width, height);
             case TEXT:
                 return text(op, width, height);
             case CROP:
@@ -76,10 +80,20 @@ final class TopRaster {
                 return cornerPin(primary, step, width, height);
             case LENS_DISTORT:
                 return lensDistort(primary, step, width, height);
+            case KALEIDOSCOPE:
+                return TopPatternNodes.kaleidoscope(primary, step);
+            case SHARPEN:
+                return TopPatternNodes.sharpen(primary, step);
             case BLOOM:
                 return bloom(primary, step, width, height);
             case LUMA_BLUR:
                 return lumaBlur(sources, step, width, height);
+            case CHANNEL_SHUFFLE:
+                return TopColorNodes.shuffle(primary, input(sources, 1), step, width, height);
+            case POSTERIZE:
+                return TopColorNodes.posterize(primary, step);
+            case ALPHA_LEVELS:
+                return TopColorNodes.alphaLevels(primary, step);
             case MONOCHROME:
                 return monochrome(primary, step, width, height);
             case RGB_KEY:
@@ -1360,7 +1374,7 @@ final class TopRaster {
         return new int[]{Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))};
     }
 
-    private static int[] pixels(Bitmap bitmap) {
+    static int[] pixels(Bitmap bitmap) {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
         int[] result = new int[width * height];
@@ -1368,11 +1382,15 @@ final class TopRaster {
         return result;
     }
 
-    private static Bitmap bitmap(int[] values, int width, int height) {
+    static Bitmap bitmap(int[] values, int width, int height) {
         return Bitmap.createBitmap(values, width, height, Bitmap.Config.ARGB_8888);
     }
 
     private static int sample(int[] colors, int width, int height, float x, float y, int mode) {
+        return sample(colors, width, height, x, y, mode, true);
+    }
+
+    static int sample(int[] colors, int width, int height, float x, float y, int mode, boolean linear) {
         if (mode == TRANSPARENT && (x < 0f || x > 1f || y < 0f || y > 1f)) {
             return 0;
         }
@@ -1382,6 +1400,9 @@ final class TopRaster {
         } else {
             x = clamp(x);
             y = clamp(y);
+        }
+        if (!linear) {
+            return colors[Math.min((int) (y * height), height - 1) * width + Math.min((int) (x * width), width - 1)];
         }
         float u = x * width - .5f;
         float v = y * height - .5f;
@@ -1451,7 +1472,7 @@ final class TopRaster {
         return (alpha << 24) | (red << 16) | (green << 8) | blue;
     }
 
-    private static int parameterColor(GraphDocument.Step step, int start) {
+    static int parameterColor(GraphDocument.Step step, int start) {
         return color(unit(step.value(start + 3)), unit(step.value(start)), unit(step.value(start + 1)),
                 unit(step.value(start + 2)));
     }
@@ -1489,7 +1510,7 @@ final class TopRaster {
         }
     }
 
-    private static int mix(int first, int second, float fraction) {
+    static int mix(int first, int second, float fraction) {
         if (fraction <= 0f || first == second) return first;
         if (fraction >= 1f) return second;
         int a1 = alpha(first);

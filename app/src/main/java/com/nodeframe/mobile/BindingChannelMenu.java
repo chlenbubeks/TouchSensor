@@ -32,7 +32,11 @@ final class BindingChannelMenu {
         THIRD("chan3", "Channel 3", "Канал 3"),
         FOURTH("chan4", "Channel 4", "Канал 4"),
         FIFTH("chan5", "Channel 5", "Канал 5"),
-        SIXTH("chan6", "Channel 6", "Канал 6");
+        SIXTH("chan6", "Channel 6", "Канал 6"),
+        SECONDS("seconds", "Time in seconds", "Время в секундах"),
+        FRAME("frame", "Frame number, starting at zero", "Номер кадра, начиная с нуля"),
+        PHASE("phase", "Fraction of the current second", "Доля текущей секунды"),
+        MILLISECONDS("milliseconds", "Time in milliseconds", "Время в миллисекундах");
 
         final String name;
         final String english;
@@ -51,6 +55,7 @@ final class BindingChannelMenu {
 
     private static final Channel[] AUDIO_CHANNELS = {Channel.RMS, Channel.PEAK, Channel.BASS, Channel.MID, Channel.TREBLE};
     private static final Channel[] SCALAR_CHANNELS = {Channel.SECOND, Channel.THIRD, Channel.FOURTH, Channel.FIFTH, Channel.SIXTH};
+    private static final Channel[] TIMELINE_CHANNELS = {Channel.SECONDS, Channel.FRAME, Channel.PHASE, Channel.MILLISECONDS};
 
     private BindingChannelMenu() {
     }
@@ -88,6 +93,10 @@ final class BindingChannelMenu {
                 continue;
             }
             rows.add(new Row(source, null));
+            if (source.type == GraphDocument.Type.MATH_TIMELINE) {
+                for (Channel channel : TIMELINE_CHANNELS) rows.add(new Row(source, channel));
+                continue;
+            }
             rows.add(new Row(source, Channel.PRIMARY));
             if (source.type.hasSpectrumChannels()) {
                 for (Channel channel : AUDIO_CHANNELS) rows.add(new Row(source, channel));

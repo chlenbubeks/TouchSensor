@@ -365,7 +365,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         preview.setRenderMode(renderMode);
         preview.setFrameRate(previewRate);
         preview.setRenderWidth(previewWidth);
-        nodePreviews.setTimelineClock(() -> preview.currentTimelineFrame() * 1_000L / projectSettings.frameRate,
+        nodePreviews.setTimelineClock(preview::currentTimelineFrame, () -> projectSettings.frameRate,
                 preview::isTimelinePlaying);
         LinearLayout.LayoutParams previewSize = new LinearLayout.LayoutParams(-1, 0, 1);
         previewSize.topMargin = dp(7);
@@ -2021,6 +2021,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private static String inputGuide(GraphDocument.Type type) {
         switch (type) {
+            case CHANNEL_SHUFFLE: return tr("0 · Primary texture   1 · Secondary texture",
+                    "0 · Основная текстура   1 · Дополнительная текстура");
+            case MATH_LOGIC: case MATH_COMPARE: return tr("0 · A   1 · B", "0 · A   1 · B");
+            case MATH_MIX: return tr("0 · A   1 · B   2 · Mix amount", "0 · A   1 · B   2 · Доля смешивания");
+            case MATH_TIMELINE: return tr("Channels: seconds, frame (starts at 0), phase, milliseconds",
+                    "Каналы: seconds, frame (с нуля), phase, milliseconds");
             case DISPLACE: return tr("0 · Image   1 · Displacement map", "0 · Изображение   1 · Карта смещения");
             case LOOKUP: return tr("0 · Image   1 · Color lookup table", "0 · Изображение   1 · Таблица цветов");
             case LUMA_BLUR: return tr("0 · Image   1 · Blur map", "0 · Изображение   1 · Карта размытия");

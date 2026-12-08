@@ -102,8 +102,11 @@ final class TopProgram {
                 case PLUGIN:
                     if (mightReadShaderTime()) return false;
                     break;
+                case MATH_RANDOM:
+                    if (step.value(1) > 0f || bindings.containsKey(1)) return false;
+                    break;
                 case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
-                case LFO: case AUDIO_LFO: case AUDIO_COUNT: case BLOB_TRACK:
+                case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case BLOB_TRACK:
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     return false;
                 default:
@@ -214,7 +217,10 @@ final class TopProgram {
                 case SCREEN_IN:
                     screenInput = true;
                     break;
-                case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT:
+                case MATH_RANDOM:
+                    dynamic |= op.step.value(1) > 0f || op.bindings.containsKey(1);
+                    break;
+                case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE:
                     dynamic = true;
                     break;
                 default:
@@ -234,8 +240,11 @@ final class TopProgram {
         List<Operation> inputs = new ArrayList<>(inputCount);
         GraphDocument.Step selector = node.type == GraphDocument.Type.SWITCH
                 || node.type == GraphDocument.Type.COMPOSITE ? new GraphDocument.Step(node) : null;
+        boolean skipSecondInput = node.type == GraphDocument.Type.CHANNEL_SHUFFLE
+                && node.bindings().keySet().stream().noneMatch(index -> index < 4)
+                && !TopColorNodes.usesSecondInput(new GraphDocument.Step(node));
         for (int i = 0; i < inputCount; i++) {
-            if (selector != null && ((node.type == GraphDocument.Type.SWITCH
+            if ((i == 1 && skipSecondInput) || selector != null && ((node.type == GraphDocument.Type.SWITCH
                     && node.binding(0) == null && node.binding(1) == null && node.binding(2) == null
                     && !usesSwitchInput(selector, i, inputCount))
                     || (node.type == GraphDocument.Type.COMPOSITE && node.binding(6) == null && node.binding(7) == null
@@ -251,6 +260,7 @@ final class TopProgram {
         } else if (node.hasInput() && node.type.category() == GraphDocument.Category.TOP
                 && node.type != GraphDocument.Type.GLSL
                 && node.type != GraphDocument.Type.PLUGIN
+                && node.type != GraphDocument.Type.CHANNEL_SHUFFLE
                 && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
                 && inputs.stream().allMatch(Objects::isNull)) return null;
         Map<String, Operation> channels = new LinkedHashMap<>();
@@ -339,6 +349,8 @@ final class TopProgram {
         private int frameWidth;
         private int frameHeight;
         private long frameTime = Long.MIN_VALUE;
+        private long projectFrame = -1;
+        private double projectRate;
         private Bitmap screenFrame;
         private long screenGeneration = Long.MIN_VALUE;
         private long cameraRevision = Long.MIN_VALUE;
@@ -363,6 +375,11 @@ final class TopProgram {
         }
 
         Bitmap render(TopProgram program, int width, int height, long timeMs) throws IOException {
+            return render(program, width, height, timeMs, -1, 0);
+        }
+
+        Bitmap render(TopProgram program, int width, int height, long timeMs, long projectFrame, double projectRate)
+                throws IOException {
             if (staticFrames != null && (frameWidth != width || frameHeight != height)) {
                 staticFrames.clear();
                 retainedVideoFrames.clear();
@@ -391,14 +408,17 @@ final class TopProgram {
                 }
                 cameraRevision = currentCamera;
             }
+            boolean newFrame = frameTime != timeMs || this.projectFrame != projectFrame || this.projectRate != projectRate;
             if (frameTime != timeMs) advanceFeedback();
-            if (frameTime != timeMs || frameWidth != width || frameHeight != height || frame.size() > 128) {
+            if (newFrame || frameWidth != width || frameHeight != height || frame.size() > 128) {
                 frame.clear();
                 numeric.clear();
                 videoFrames.clear();
                 textures.clear();
                 frameFeedbackTargets.clear();
                 frameTime = timeMs;
+                this.projectFrame = projectFrame;
+                this.projectRate = projectRate;
                 frameWidth = width;
                 frameHeight = height;
             }
@@ -482,9 +502,12 @@ final class TopProgram {
             } else {
                 GraphDocument.Step resolved = resolveStep(op, ms);
                 Bitmap[] sources = new Bitmap[op.inputs.size()];
+                boolean skipSecondInput = op.step.type == GraphDocument.Type.CHANNEL_SHUFFLE
+                        && !TopColorNodes.usesSecondInput(resolved);
                 for (int i = 0; i < sources.length; i++) {
                     if (op.step.type == GraphDocument.Type.SWITCH && !usesSwitchInput(resolved, i, sources.length)) continue;
                     if (op.step.type == GraphDocument.Type.COMPOSITE && !usesCompositeInput(resolved, i, sources.length)) continue;
+                    if (i == 1 && skipSecondInput) continue;
                     sources[i] = evaluate(op.inputs.get(i), width, height, ms, !invariant);
                 }
                 if (op.step.type == GraphDocument.Type.TEXTURE_3D) {
@@ -628,7 +651,7 @@ final class TopProgram {
             float[] second = op.inputs.size() < 2 ? null : evaluateSignal(op.inputs.get(1), ms);
             float[] third = op.inputs.size() < 3 ? null : evaluateSignal(op.inputs.get(2), ms);
             float[] result = op.common[0] >= .5f && first != null ? first
-                    : signals.evaluate(op.id, step, first, second, third, op.uri, ms);
+                    : signals.evaluate(op.id, step, first, second, third, op.uri, ms, projectFrame, projectRate);
             numeric.put(op, result);
             return result;
         }
