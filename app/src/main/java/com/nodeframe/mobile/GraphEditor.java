@@ -55,11 +55,11 @@ public final class GraphEditor extends View {
     private static final Palette DARK = new Palette(
             0xFF11151D, 0xFF31394B, 0xFF455069, 0xFF59677E, 0xFF171D29,
             0xFFF0F3FA, 0xFFAAB6CA, 0xFF8DA0BD, 0xFFADC7FF,
-            0xFF283952, 0xFF223D39, 0xFF383047);
+            0xFF283952, 0xFF223D39, 0xFF383047, 0xFF4B3423, 0xFFFFC384);
     private static final Palette LIGHT = new Palette(
             0xFFFFF8F3, 0xFFD8D0CB, 0xFFB7AFAE, 0xFF8594AE, 0xFFF1F3F8,
             0xFF17243D, 0xFF455775, 0xFF6D7F9D, 0xFF36578D,
-            0xFFDDE9FF, 0xFFD9EEE2, 0xFFECE2FF);
+            0xFFDDE9FF, 0xFFD9EEE2, 0xFFECE2FF, 0xFFFAE8CD, 0xFF8D470A);
 
     private enum Gesture { NONE, PAN, NODE, PORT, PINCH }
 
@@ -324,7 +324,7 @@ public final class GraphEditor extends View {
                             || source.id.equals(selectedNodeId);
                     drawLink(canvas, source.x + NODE_WIDTH, source.y + PORT_Y,
                             target.x, inputPortY(target, input),
-                            selected ? palette.accent : palette.wire, selected);
+                            palette.wireColor(target.inputCategory(input), selected), selected);
                 }
             }
         }
@@ -333,7 +333,7 @@ public final class GraphEditor extends View {
             float endX = hoverInput == null ? worldX(lastX) : hoverInput.node.x;
             float endY = hoverInput == null ? worldY(lastY) : inputPortY(hoverInput.node, hoverInput.index);
             drawLink(canvas, source.x + NODE_WIDTH, source.y + PORT_Y,
-                    endX, endY, palette.accent, true);
+                    endX, endY, palette.wireColor(source.type.category(), true), true);
         }
         GraphDocument.Node selected = null;
         visibleNodes.clear();
@@ -437,7 +437,7 @@ public final class GraphEditor extends View {
 
         float labelCenter = labelTop + LABEL_HEIGHT / 2f - .5f;
         String categoryLabel = category.name();
-        textPaint.setColor(palette.secondaryText);
+        textPaint.setColor(category == GraphDocument.Category.GEO ? palette.geoWire : palette.secondaryText);
         textPaint.setTextSize(8f);
         float categoryStart = right - 10f - textPaint.measureText(categoryLabel);
         drawCenteredText(canvas, categoryLabel, categoryStart, labelCenter);
@@ -451,17 +451,20 @@ public final class GraphEditor extends View {
         for (int input = 0; input < inputCount; input++) {
             float portY = inputPortY(node, input);
             boolean hovered = hoverInput != null && hoverInput.node == node && hoverInput.index == input;
-            drawPort(canvas, x, portY, node.input(input) != null, hovered);
+            GraphDocument.Category inputCategory = node.inputCategory(input);
+            drawPort(canvas, x, portY, node.input(input) != null, hovered, inputCategory);
             if (inputCount > 1) {
-                drawInputNumber(canvas, x, portY, category,
-                        node.type == GraphDocument.Type.COMPOSITE ? input + 1 : input, hovered);
+                int number = node.type == GraphDocument.Type.COMPOSITE ? input + 1 : input;
+                drawInputLabel(canvas, x, portY, inputCategory, Integer.toString(number), hovered);
+            } else if (inputCategory != category) {
+                drawInputLabel(canvas, x, portY, inputCategory, inputCategory.name(), hovered);
             }
         }
         if (node.hasOutput()) {
             boolean sourceOfDrag = gesture == Gesture.PORT && moved && pressedPort != null
                     && pressedPort.isOutput() && node.id.equals(pressedPort.node.id);
             drawPort(canvas, right, y + PORT_Y, linkedOutputs.contains(node.id),
-                    node.id.equals(armedOutputId) || sourceOfDrag);
+                    node.id.equals(armedOutputId) || sourceOfDrag, category);
         }
     }
 
@@ -471,17 +474,31 @@ public final class GraphEditor extends View {
     }
 
     private void drawEmptyNode(Canvas canvas, GraphDocument.Type type, float x, float y) {
-        paint.setColor(palette.secondaryText);
+        boolean geometry = type.category() == GraphDocument.Category.GEO;
+        paint.setColor(geometry ? palette.geoWire : palette.secondaryText);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.35f);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        if (type.isSource()) {
+        if (!geometry && type.isSource()) {
             rect.set(x - 9f, y - 6.5f, x + 9f, y + 6.5f);
             canvas.drawRoundRect(rect, 1.7f, 1.7f, paint);
         }
         path.reset();
-        if (type == GraphDocument.Type.VIDEO) {
+        if (geometry) {
+            path.moveTo(x, y - 9f);
+            path.lineTo(x + 8f, y - 4.5f);
+            path.lineTo(x + 8f, y + 4.5f);
+            path.lineTo(x, y + 9f);
+            path.lineTo(x - 8f, y + 4.5f);
+            path.lineTo(x - 8f, y - 4.5f);
+            path.close();
+            path.moveTo(x - 8f, y - 4.5f);
+            path.lineTo(x, y);
+            path.lineTo(x + 8f, y - 4.5f);
+            path.moveTo(x, y);
+            path.lineTo(x, y + 9f);
+        } else if (type == GraphDocument.Type.VIDEO) {
             path.moveTo(x - 1.8f, y - 2.8f);
             path.lineTo(x + 3.2f, y);
             path.lineTo(x - 1.8f, y + 2.8f);
@@ -530,15 +547,17 @@ public final class GraphEditor extends View {
         paint.setStyle(Paint.Style.FILL);
     }
 
-    private void drawPort(Canvas canvas, float x, float y, boolean connected, boolean armed) {
+    private void drawPort(Canvas canvas, float x, float y, boolean connected, boolean armed,
+                          GraphDocument.Category category) {
         float radius = Math.max(4f, Math.min(6f, 3f / zoom));
+        int color = palette.wireColor(category, armed);
         if (armed) {
-            paint.setColor(withAlpha(palette.accent, 60));
+            paint.setColor(withAlpha(color, 60));
             canvas.drawCircle(x, y, radius + 3.9f, paint);
         }
         paint.setColor(palette.background);
         canvas.drawCircle(x, y, radius + .8f, paint);
-        paint.setColor(armed ? palette.accent : palette.wire);
+        paint.setColor(color);
         canvas.drawCircle(x, y, radius, paint);
         if (!connected && !armed) {
             paint.setColor(palette.background);
@@ -546,15 +565,15 @@ public final class GraphEditor extends View {
         }
     }
 
-    private void drawInputNumber(Canvas canvas, float x, float y, GraphDocument.Category category,
-                                 int index, boolean hovered) {
-        String label = Integer.toString(index);
+    private void drawInputLabel(Canvas canvas, float x, float y, GraphDocument.Category category,
+                                String label, boolean hovered) {
         textPaint.setTextSize(8.5f);
         float left = x + 9f;
         rect.set(left - 2f, y - 6f, left + textPaint.measureText(label) + 2f, y + 6f);
         paint.setColor(palette.nodeSurface(category));
         canvas.drawRoundRect(rect, 4f, 4f, paint);
-        textPaint.setColor(hovered ? palette.accent : palette.text);
+        textPaint.setColor(category == GraphDocument.Category.GEO ? palette.geoWire
+                : hovered ? palette.accent : palette.text);
         drawCenteredText(canvas, label, left, y);
     }
 
@@ -840,9 +859,11 @@ public final class GraphEditor extends View {
         final int top;
         final int math;
         final int audio;
+        final int geo;
+        final int geoWire;
 
         Palette(int background, int grid, int majorGrid, int frame, int screen, int text,
-                int secondaryText, int wire, int accent, int top, int math, int audio) {
+                int secondaryText, int wire, int accent, int top, int math, int audio, int geo, int geoWire) {
             this.background = background;
             this.grid = grid;
             this.majorGrid = majorGrid;
@@ -855,6 +876,8 @@ public final class GraphEditor extends View {
             this.top = top;
             this.math = math;
             this.audio = audio;
+            this.geo = geo;
+            this.geoWire = geoWire;
         }
 
         int nodeSurface(GraphDocument.Category category) {
@@ -862,7 +885,13 @@ public final class GraphEditor extends View {
                 case TOP -> top;
                 case MATH -> math;
                 case AUDIO -> audio;
+                case GEO -> geo;
             };
+        }
+
+        int wireColor(GraphDocument.Category category, boolean emphasized) {
+            if (category == GraphDocument.Category.GEO) return geoWire;
+            return emphasized ? accent : wire;
         }
     }
 

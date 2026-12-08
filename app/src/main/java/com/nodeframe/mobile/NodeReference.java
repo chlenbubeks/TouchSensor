@@ -64,6 +64,16 @@ final class NodeReference {
             case SHARPEN -> "Blur_TOP";
             case CHANNEL_SHUFFLE -> "Reorder_TOP";
             case POSTERIZE, ALPHA_LEVELS -> "Level_TOP";
+            case GEO_BOX -> "Box_SOP";
+            case GEO_SPHERE -> "Sphere_SOP";
+            case GEO_PLANE -> "Grid_SOP";
+            case GEO_CYLINDER -> "Tube_SOP";
+            case GEO_TORUS -> "Torus_SOP";
+            case GEO_TRANSFORM -> "Transform_SOP";
+            case GEO_MERGE -> "Merge_SOP";
+            case GEO_COLOR -> "Point_SOP";
+            case GEO_NULL -> "Null_SOP";
+            case GEO_RENDER -> "Render_TOP";
             case MATH_CONSTANT -> "Constant_CHOP";
             case MATH_NULL, AUDIO_NULL -> "Null_CHOP";
             case MATH_OP, MATH_RANGE, MATH_MIX -> "Math_CHOP";

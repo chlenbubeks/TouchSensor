@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Immutable snapshot of the TOP graph reachable from an output. */
+/** Immutable snapshot of the graph reachable from an output. */
 final class TopProgram {
     static final class Operation {
         final String id;
@@ -260,6 +260,7 @@ final class TopProgram {
         } else if (node.hasInput() && node.type.category() == GraphDocument.Category.TOP
                 && node.type != GraphDocument.Type.GLSL
                 && node.type != GraphDocument.Type.PLUGIN
+                && node.type != GraphDocument.Type.GEO_RENDER
                 && node.type != GraphDocument.Type.CHANNEL_SHUFFLE
                 && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
                 && inputs.stream().allMatch(Objects::isNull)) return null;
@@ -267,7 +268,7 @@ final class TopProgram {
         for (String expression : node.bindings().values()) {
             for (ChannelExpression.Reference reference : ChannelExpression.parse(expression).references()) {
                 GraphDocument.Node referenced = graph.findByName(reference.node);
-                if (referenced == null || referenced.type.category() == GraphDocument.Category.TOP) continue;
+                if (referenced == null || !referenced.type.category().isNumeric()) continue;
                 Operation signal = compile(graph, referenced.id, visited);
                 if (signal != null) channels.put(reference.node, signal);
             }
@@ -330,6 +331,8 @@ final class TopProgram {
         private final LiveInputs devices;
         private final ValueSignals signals;
         private final Map<Operation, float[]> numeric = new HashMap<>();
+        private final Map<Operation, GeoScene> geometry = new LinkedHashMap<>(8, .75f, true);
+        private final Map<Operation, GeoScene> staticGeometry;
         private final Map<String, Clip> clips = new LinkedHashMap<>(8, .75f, true);
         private final Map<String, MediaTop.MovieState> movieStates = new LinkedHashMap<>(8, .75f, true);
         private final Map<String, Bitmap> videoFrames = new LinkedHashMap<>(8, .75f, true);
@@ -370,6 +373,7 @@ final class TopProgram {
             // Hold static boundaries, rather than every intermediate in an immutable subgraph.
             staticFrames = cacheStaticOperations ? new BitmapCache<>(128, Math.min(48L << 20, heap / 8)) : null;
             retainedVideoFrames = cacheStaticOperations ? new BitmapCache<>(4, Math.min(16L << 20, heap / 16)) : null;
+            staticGeometry = cacheStaticOperations ? new LinkedHashMap<>(8, .75f, true) : null;
             devices = LiveInputs.shared(this.context);
             signals = new ValueSignals(this.context, devices);
         }
@@ -413,6 +417,7 @@ final class TopProgram {
             if (newFrame || frameWidth != width || frameHeight != height || frame.size() > 128) {
                 frame.clear();
                 numeric.clear();
+                geometry.clear();
                 videoFrames.clear();
                 textures.clear();
                 frameFeedbackTargets.clear();
@@ -473,9 +478,11 @@ final class TopProgram {
                 }
             }
             Bitmap result;
-            if (op.step.type.category() != GraphDocument.Category.TOP) {
+            if (op.step.type.category().isNumeric()) {
                 result = ValueSignals.draw(evaluateSignal(op, ms),
                         op.step.type.hasSpectrumChannels(), width, height);
+            } else if (op.step.type.category() == GraphDocument.Category.GEO) {
+                result = GeoRenderer.render(evaluateGeometry(op, ms), null, width, height);
             } else if (op.common[0] >= .5f) {
                 if (op.feedbackTarget != null) feedback.remove(op.id);
                 result = op.inputs.isEmpty() ? null : evaluate(op.inputs.get(0), width, height, ms, !invariant);
@@ -499,6 +506,8 @@ final class TopProgram {
                         : sourcePlaceholder(width, height, tr("No screen capture frame", "Нет кадра экрана"));
             } else if (op.step.type == GraphDocument.Type.DEVICE_IN) {
                 result = deviceFrame(resolveStep(op, ms), width, height);
+            } else if (op.step.type == GraphDocument.Type.GEO_RENDER) {
+                result = GeoRenderer.render(evaluateGeometry(op.inputs.get(0), ms), resolveStep(op, ms), width, height);
             } else {
                 GraphDocument.Step resolved = resolveStep(op, ms);
                 Bitmap[] sources = new Bitmap[op.inputs.size()];
@@ -653,6 +662,26 @@ final class TopProgram {
             float[] result = op.common[0] >= .5f && first != null ? first
                     : signals.evaluate(op.id, step, first, second, third, op.uri, ms, projectFrame, projectRate);
             numeric.put(op, result);
+            return result;
+        }
+
+        private GeoScene evaluateGeometry(Operation op, long ms) {
+            if (op == null || op.step.type.category() != GraphDocument.Category.GEO) return null;
+            Map<Operation, GeoScene> cache = staticGeometry != null && op.frameInvariant ? staticGeometry : geometry;
+            if (cache.containsKey(op)) return cache.get(op);
+            GeoScene result;
+            if (op.common[0] >= .5f) {
+                result = op.inputs.isEmpty() ? null : evaluateGeometry(op.inputs.get(0), ms);
+            } else {
+                GeoScene[] inputs = new GeoScene[op.inputs.size()];
+                for (int index = 0; index < inputs.length; index++) {
+                    inputs[index] = evaluateGeometry(op.inputs.get(index), ms);
+                }
+                result = GeoScene.evaluate(resolveStep(op, ms), inputs);
+            }
+            cache.put(op, result);
+            int limit = cache == staticGeometry ? 8 : 24;
+            if (cache.size() > limit) cache.remove(cache.keySet().iterator().next());
             return result;
         }
 
@@ -833,6 +862,7 @@ final class TopProgram {
             historyClocks.clear();
             frame.clear();
             numeric.clear();
+            geometry.clear();
             videoFrames.clear();
             textures.clear();
             feedback.clear();
@@ -871,6 +901,7 @@ final class TopProgram {
             if (staticFrames != null) {
                 staticFrames.clear();
                 retainedVideoFrames.clear();
+                staticGeometry.clear();
             }
             resetHistory();
             signals.close();

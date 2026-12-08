@@ -1,8 +1,8 @@
-# TouchSensor 0.7.3
+# TouchSensor 0.8
 
 [Русский](README.md) · **English**
 
-TouchSensor is a node-based Android editor for video, images, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
+TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
 **[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
 
@@ -12,19 +12,20 @@ In the **+** menu, tap **?** next to a node to see what it does. Tap its name to
 
 Open **Settings → Credits** to see who made TouchSensor.
 
-Home, the editor, and tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, and AUDIO.
+Home, the editor, and tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
 
 ## Features
 
-TouchSensor includes 76 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 86 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
-| TOP · 56 types | Image and video I/O, shapes and patterns, transforms and compositing, sharpening and posterization, channel routing and alpha controls, masks, frame history, and GLSL. |
+| TOP · 57 types | Image and video I/O, Render 3D, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
 | MATH · 13 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, and Timeline. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
+| GEO · 9 types | Box, Sphere, Plane, Cylinder, Torus, Transform 3D, Merge, Color, and Null. |
 
-MATH and AUDIO nodes can drive image parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
+MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
 
 ## Quick start
 
@@ -34,6 +35,8 @@ MATH and AUDIO nodes can drive image parameters. For example, `0.8 + 0.18 * Wave
 4. Open the `Output` inspector and tap **Show in output**. Change the scale or rotation in `Transform`. Preview settings let you set separate render resolutions and frame-rate limits for node cards and the output window.
 
 To hear a soundtrack, choose the media file in `Audio File In` and connect it to `Audio Out`. To drive a parameter with sound, connect the same source to `Audio Analyze` and select a channel such as `rms`, `peak`, or a frequency band via the parameter’s **ƒ** button. `Movie File In` provides the picture. `Audio File In` can read a separate audio file or a track from a supported video file.
+
+For a 3D project, connect **Box GEO → Transform 3D GEO → Render 3D TOP → Output**. Render 3D offers perspective and orthographic cameras, shaded and wireframe views, a directional light, and a transparent or colored background. The resulting texture can go through TOP effects or to MP4 export.
 
 ## Projects and GLSL plugins
 
@@ -47,6 +50,7 @@ Save projects as `.touchsensor.json` from the project menu. You can edit the UTF
 
 - [Gradient and circle](examples/gradient-composite.touchsensor.json) demonstrates image compositing.
 - [LFO-driven transform](examples/audio-reactive-touchsensor.touchsensor.json) demonstrates parameter bindings and runs without external media.
+- [Geometry Studio](examples/geometry-scene.touchsensor.json) combines a rotating torus, a sphere, and a plane, with no external media. In **Projects**, choose **Save 3D sample JSON…**, then open that file using **Open project JSON…**.
 - [Luma Tint](examples/luma-tint.plugin.json) is a GLSL plugin that tints by luminance while preserving alpha. Import the JSON from the **Plugins** tab.
 
 The **Plugins** tab includes templates for a generator, a one-input effect, and a two-input mixer. The JSON manifest defines ports and parameters, and the shader receives parameter values as uniforms. [SKILL.md](SKILL.md) covers the project and plugin formats, node parameters, and how to add a Java node.
@@ -87,6 +91,7 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 | --- | --- |
 | Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
 | Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
+| 3D geometry | `GeoScene`, `GeoRenderer` |
 | Preview and MP4 | `VideoPreview`, `NodePreviews`, `VideoExporter`, `AdvancedExport`, `ExportService`, `LiveRecording` |
 | Plugins | `NodePlugin`, `PluginStore`, `TopShader` |
 | Capture and overlay | `LiveInputs`, `ScreenFrames`, `ScreenSessionService` |

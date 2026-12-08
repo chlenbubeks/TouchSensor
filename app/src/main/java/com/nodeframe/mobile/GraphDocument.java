@@ -109,6 +109,10 @@ public final class GraphDocument {
                 case "НЕ A" -> "NOT A";
                 case "Радианы" -> "Radians";
                 case "Градусы" -> "Degrees";
+                case "Перспектива" -> "Perspective";
+                case "Ортографическая" -> "Orthographic";
+                case "С освещением" -> "Shaded";
+                case "Каркас" -> "Wireframe";
                 default -> choice;
             };
         }
@@ -152,7 +156,11 @@ public final class GraphDocument {
             c("Фильтр выхода", "Output filter", 1, "Nearest", "Linear"),
             p("Непрозрачность выхода", "Output opacity", 1, 0, 1, .01f)));
 
-    public enum Category { TOP, MATH, AUDIO }
+    public enum Category {
+        TOP, MATH, AUDIO, GEO;
+
+        public boolean isNumeric() { return this == MATH || this == AUDIO; }
+    }
 
     public enum Type {
         VIDEO("Video", "Movie File In", c("Режим воспроизведения", "Playback mode", 0, "Timeline", "Sequential", "Specify Index"),
@@ -498,7 +506,62 @@ public final class GraphDocument {
                 p("Смещение альфы", "Alpha bias", 0, -1, 1, .01f),
                 c("Инверсия", "Invert", 0, "Выкл.", "Вкл."), c("Вывод", "Output", 0, "RGBA", "Маска")),
         SCREEN_IN("ScreenIn", "Screen In", 0),
-        SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", "Layer opacity", .75f, 0f, 1f, .01f));
+        SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", "Layer opacity", .75f, 0f, 1f, .01f)),
+        GEO_BOX("Box", "Параллелепипед", 0,
+                p("Ширина X", "Width X", 1.5f, .01f, 10, .01f),
+                p("Высота Y", "Height Y", 1.5f, .01f, 10, .01f),
+                p("Глубина Z", "Depth Z", 1.5f, .01f, 10, .01f)),
+        GEO_SPHERE("Sphere", "Сфера", 0,
+                p("Радиус", "Radius", 1, .01f, 10, .01f),
+                p("Сегменты по широте", "Latitude segments", 16, 3, 64, 1),
+                p("Сегменты по долготе", "Longitude segments", 24, 3, 64, 1)),
+        GEO_PLANE("Plane", "Плоскость", 0,
+                p("Ширина X", "Width X", 3, .01f, 10, .01f),
+                p("Глубина Z", "Depth Z", 3, .01f, 10, .01f)),
+        GEO_CYLINDER("Cylinder", "Цилиндр", 0,
+                p("Радиус", "Radius", .75f, .01f, 10, .01f),
+                p("Высота Y", "Height Y", 1.8f, .01f, 10, .01f),
+                p("Сегменты", "Segments", 24, 3, 64, 1),
+                c("Верхняя и нижняя грани", "Caps", 1, "Выкл.", "Вкл.")),
+        GEO_TORUS("Torus", "Тор", 0,
+                p("Радиус кольца", "Ring radius", 1, .01f, 10, .01f),
+                p("Радиус трубки", "Tube radius", .32f, .01f, 5, .01f),
+                p("Сегменты кольца", "Ring segments", 32, 3, 64, 1),
+                p("Сегменты трубки", "Tube segments", 16, 3, 64, 1)),
+        GEO_TRANSFORM("GeoTransform", "Преобразование 3D", 1,
+                p("Смещение X", "Translate X", 0, -10, 10, .01f),
+                p("Смещение Y", "Translate Y", 0, -10, 10, .01f),
+                p("Смещение Z", "Translate Z", 0, -10, 10, .01f),
+                p("Поворот X, °", "Rotate X, °", 0, -180, 180, 1),
+                p("Поворот Y, °", "Rotate Y, °", 0, -180, 180, 1),
+                p("Поворот Z, °", "Rotate Z, °", 0, -180, 180, 1),
+                p("Масштаб X", "Scale X", 1, -5, 5, .01f),
+                p("Масштаб Y", "Scale Y", 1, -5, 5, .01f),
+                p("Масштаб Z", "Scale Z", 1, -5, 5, .01f)),
+        GEO_MERGE("Merge", "Объединение", 4),
+        GEO_COLOR("GeoColor", "Цвет", 1,
+                p("Красный", "Red", .30f, 0, 1, .01f),
+                p("Зелёный", "Green", .65f, 0, 1, .01f),
+                p("Синий", "Blue", .95f, 0, 1, .01f)),
+        GEO_NULL("GeoNull", "Без изменений", 1),
+        GEO_RENDER("Render3D", "Рендер 3D", 1,
+                c("Проекция", "Projection", 0, "Перспектива", "Ортографическая"),
+                p("Камера X", "Camera X", 4, -20, 20, .01f),
+                p("Камера Y", "Camera Y", 3, -20, 20, .01f),
+                p("Камера Z", "Camera Z", 6, -20, 20, .01f),
+                p("Цель X", "Target X", 0, -20, 20, .01f),
+                p("Цель Y", "Target Y", 0, -20, 20, .01f),
+                p("Цель Z", "Target Z", 0, -20, 20, .01f),
+                p("Угол обзора, °", "Field of view, °", 45, 5, 160, 1),
+                p("Высота ортографического вида", "Orthographic height", 6, .01f, 30, .01f),
+                c("Режим", "Mode", 0, "С освещением", "Каркас"),
+                p("Фоновое освещение", "Ambient light", .25f, 0, 1, .01f),
+                p("Азимут света, °", "Light azimuth, °", 35, -180, 180, 1),
+                p("Высота света, °", "Light elevation, °", 50, -90, 90, 1),
+                p("Фон R", "Background R", 0, 0, 1, .01f),
+                p("Фон G", "Background G", 0, 0, 1, .01f),
+                p("Фон B", "Background B", 0, 0, 1, .01f),
+                p("Фон A", "Background A", 0, 0, 1, .01f));
 
         private final String namePrefix;
         private final String title;
@@ -553,6 +616,11 @@ public final class GraphDocument {
                 case IMAGE, TRANSFORM, OUTPUT, PLUGIN -> namePrefix;
                 case MATH_CLAMP, MATH_QUANTIZE, MATH_LOGIC, MATH_COMPARE,
                         MATH_TRIG, MATH_MIX, MATH_RANDOM, MATH_TIMELINE -> namePrefix;
+                case GEO_BOX, GEO_SPHERE, GEO_PLANE, GEO_CYLINDER, GEO_TORUS, GEO_MERGE -> namePrefix;
+                case GEO_TRANSFORM -> "Transform 3D";
+                case GEO_COLOR -> "Color";
+                case GEO_NULL -> "Null";
+                case GEO_RENDER -> "Render 3D";
                 default -> title;
             };
         }
@@ -566,9 +634,17 @@ public final class GraphDocument {
                 case AUDIO_IN: case AUDIO_FILE: case AUDIO_ANALYZE: case AUDIO_OUT:
                 case AUDIO_NULL: case AUDIO_COUNT: case AUDIO_LFO:
                     return Category.AUDIO;
+                case GEO_BOX: case GEO_SPHERE: case GEO_PLANE: case GEO_CYLINDER: case GEO_TORUS:
+                case GEO_TRANSFORM: case GEO_MERGE: case GEO_COLOR: case GEO_NULL:
+                    return Category.GEO;
                 default:
                     return Category.TOP;
             }
+        }
+
+        public Category inputCategory(int port) {
+            if (port < 0 || port >= inputs) return null;
+            return this == GEO_RENDER ? Category.GEO : category();
         }
 
         public boolean isMediaFile() { return isSource() || this == AUDIO_FILE; }
@@ -586,7 +662,7 @@ public final class GraphDocument {
         }
 
         public int channelIndex(String channel) {
-            if (channel == null || category() == Category.TOP || this == AUDIO_OUT) return -1;
+            if (channel == null || !category().isNumeric() || this == AUDIO_OUT) return -1;
             switch (channel.trim().toLowerCase(Locale.ROOT)) {
                 case "chan1": case "value": return 0;
                 case "chan2": return hasExtraScalarChannels() || hasSpectrumChannels() || this == MATH_TIMELINE ? 1 : -1;
@@ -714,8 +790,14 @@ public final class GraphDocument {
 
         public int inputCount() { return plugin == null ? type.inputs() : plugin.inputCount(); }
 
+        public Category inputCategory(int port) {
+            if (port < 0 || port >= inputCount()) return null;
+            return plugin == null ? type.inputCategory(port) : Category.TOP;
+        }
+
         public String inputLabel(int port) {
             if (plugin != null) return plugin.displayInputLabel(port);
+            if (type == Type.GEO_RENDER && port == 0) return tr("Geometry", "Геометрия");
             if (type == Type.MATH_MIX && port == 2) return tr("Amount of B", "Доля B");
             if (type == Type.MATH_MIX || type == Type.MATH_COMPARE || type == Type.MATH_LOGIC) {
                 if (port == 0) return "A";
@@ -1224,8 +1306,20 @@ public final class GraphDocument {
         if (source == null || target == null || !source.hasOutput() || port < 0 || port >= target.inputCount()) {
             return tr("Connect one node's output to another node's input", "Соедини выход одной ноды со входом другой");
         }
-        if ((source.type.category() == Category.TOP) != (target.type.category() == Category.TOP)) {
-            return tr("Use an expression to bind a numeric channel to a parameter", "Числовой канал подключается к параметру через формулу");
+        Category actual = source.type.category();
+        Category expected = target.inputCategory(port);
+        if (actual != expected && !(actual.isNumeric() && expected.isNumeric())) {
+            if (actual.isNumeric()) {
+                return tr("Use an expression to bind a numeric channel to a parameter",
+                        "Числовой канал подключается к параметру через формулу");
+            }
+            if (expected == Category.GEO) {
+                return tr("This input needs a GEO output", "К этому входу подключается выход GEO");
+            }
+            if (actual == Category.GEO) {
+                return tr("Connect GEO to a GEO input or Render 3D", "Подключите GEO ко входу GEO или Render 3D");
+            }
+            return tr("A TOP image cannot feed a numeric input", "Изображение TOP нельзя подключить к числовому входу");
         }
         return depends(source, target, new HashSet<>()) ? tr("This connection creates a cycle", "Связь образует цикл") : null;
     }
@@ -1266,7 +1360,7 @@ public final class GraphDocument {
 
     private boolean canBindFrom(Node target, Node source) {
         return target != null && source != null && source.hasOutput()
-                && source.type.category() != Category.TOP && !depends(source, target, new HashSet<>());
+                && source.type.category().isNumeric() && !depends(source, target, new HashSet<>());
     }
 
     public boolean bindParameter(String targetId, int index, String sourceId, String channel) {

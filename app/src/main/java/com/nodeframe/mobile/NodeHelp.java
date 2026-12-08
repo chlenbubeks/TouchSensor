@@ -112,6 +112,26 @@ final class NodeHelp {
                     "Сокращает число уровней цвета или яркости с настройкой смешивания и сохраняет альфа-канал.");
             case ALPHA_LEVELS -> tr("Adjusts gain and bias for alpha, optionally inverts it, or shows it as a grayscale matte.",
                     "Усиливает и смещает альфа-канал, может инвертировать его или вывести как серую маску.");
+            case GEO_BOX -> tr("Creates a 3D box with independent width, height, and depth.",
+                    "Создаёт объёмный параллелепипед с отдельными настройками ширины, высоты и глубины.");
+            case GEO_SPHERE -> tr("Creates a sphere. Latitude and longitude control how many polygons it has.",
+                    "Создаёт сферу. Число сегментов по широте и долготе определяет детализацию.");
+            case GEO_PLANE -> tr("Creates a flat surface in the XZ plane. Use Transform 3D to move or tilt it.",
+                    "Создаёт плоскую поверхность в плоскости XZ. Наклон и положение задаются в Transform 3D.");
+            case GEO_CYLINDER -> tr("Creates a cylinder with adjustable radius, height, segments, and caps.",
+                    "Создаёт цилиндр с настраиваемыми радиусом, высотой, числом сегментов и крышками.");
+            case GEO_TORUS -> tr("Creates a ring with separate radii for the ring and its tube.",
+                    "Создаёт кольцо с отдельными радиусами кольца и его трубки.");
+            case GEO_TRANSFORM -> tr("Moves, rotates, and scales a 3D mesh or an entire group.",
+                    "Перемещает, поворачивает и масштабирует 3D-модель или целую группу.");
+            case GEO_MERGE -> tr("Combines up to four geometry inputs into a single scene.",
+                    "Объединяет до четырёх входов GEO в одну сцену.");
+            case GEO_COLOR -> tr("Applies a solid RGB material to the connected geometry.",
+                    "Назначает подключённой геометрии однотонный материал RGB.");
+            case GEO_NULL -> tr("Passes geometry through unchanged so you can reuse a named point in the graph.",
+                    "Передаёт геометрию дальше и служит именованной точкой в графе.");
+            case GEO_RENDER -> tr("Renders a GEO scene to a TOP texture with camera, lighting, and background controls.",
+                    "Рисует сцену GEO в текстуру TOP. Можно настроить камеру, свет и фон.");
             case MATH_CONSTANT -> tr("Outputs fixed values on up to six numeric channels for use in expressions.",
                     "Выдаёт постоянные числа в шести каналах для использования в формулах.");
             case MATH_NULL -> tr("Passes numeric channels through and supplies a fallback value when disconnected.",

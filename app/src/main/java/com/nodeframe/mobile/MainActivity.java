@@ -825,8 +825,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeAction(actions, tr("Open project JSON…", "Открыть проект JSON…"), false,
                 () -> openDocument(IMPORT_PROJECT, "application/json", false));
         addRow(content, actions, 0, -2);
-        addRow(content, button(tr("Save sample JSON…", "Сохранить пример JSON…"), false, false,
-                this::saveProjectExample), 6, homeTouchSize());
+        LinearLayout examples = row();
+        addHomeAction(examples, tr("Save sample JSON…", "Сохранить пример JSON…"), false,
+                () -> saveProjectExample("gradient-composite"));
+        addHomeAction(examples, tr("Save 3D sample JSON…", "Сохранить 3D-пример JSON…"), false,
+                () -> saveProjectExample("geometry-scene"));
+        addRow(content, examples, 6, -2);
         String current = projectStore.current().id;
         for (ProjectStore.Project project : projectStore.projects()) {
             boolean active = project.id.equals(current);
@@ -1456,8 +1460,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         dismissSettings();
         LinearLayout content = dialogContent(tr("Nodes", "Ноды"), this::dismissSettings);
         View header = content.getChildAt(0);
-        GraphDocument.Category[] categories = {GraphDocument.Category.TOP, GraphDocument.Category.MATH,
-                GraphDocument.Category.AUDIO};
+        GraphDocument.Category[] categories = GraphDocument.Category.values();
         int[] selection = {0};
         LinearLayout tabs = row();
         TextView[] categoryButtons = new TextView[categories.length];
@@ -1521,13 +1524,22 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         };
         for (int index = 0; index < categories.length; index++) {
             int tab = index;
-            TextView choice = button(categories[index].name(), index == 0, false, () -> {
+            GraphDocument.Category category = categories[index];
+            TextView choice = button(category.name(), index == 0, false, () -> {
                 selection[0] = tab;
                 for (int i = 0; i < categoryButtons.length; i++) {
                     styleButton(categoryButtons[i], i == tab, false);
+                    categoryButtons[i].setSelected(i == tab);
                 }
                 filter.accept(search.getText().toString());
             });
+            choice.setPadding(0, 0, 0, 0);
+            choice.setSingleLine(true);
+            choice.setEllipsize(TextUtils.TruncateAt.END);
+            choice.setSelected(index == 0);
+            if (category == GraphDocument.Category.GEO) {
+                choice.setContentDescription(tr("GEO · 3D geometry nodes", "GEO · Ноды 3D-геометрии"));
+            }
             categoryButtons[index] = choice;
             addWeighted(tabs, choice, -1, index == 0 ? 0 : 5);
         }
@@ -1810,6 +1822,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void showInspector(GraphDocument.Node node, int panel) {
         closeInspector(panel);
         String title = node.plugin() == null ? node.type.displayName() : node.plugin().displayName();
+        boolean geometry = node.type.category() == GraphDocument.Category.GEO;
         LinearLayout content = dialogContent(title, () -> closeInspector(panel));
 
         EditText name = input(tr("Node name", "Имя ноды"), node.name(), false);
@@ -1888,14 +1901,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             guide.setTextColor(mutedColor());
             addRow(content, guide, 8, -2);
         }
-        boolean screenNode = node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT;
-        addRow(content, button(screenNode ? tr("Android help ↗", "Справка Android ↗") : tr("Derivative help ↗", "Справка Derivative ↗"), false, false, () -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NodeReference.url(node.type))));
-            } catch (android.content.ActivityNotFoundException unavailable) {
-                toast(tr("No app can open this link", "Не найдено приложение для открытия ссылки"));
-            }
-        }), 7, dp(36));
+        if (geometry || node.type == GraphDocument.Type.GEO_RENDER) {
+            addRow(content, button(tr("Node help", "Справка о ноде"), false, false,
+                    () -> showNodeHelp(title, NodeHelp.description(node.type), name)), 7, dp(36));
+        } else {
+            boolean screenNode = node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT;
+            addRow(content, button(screenNode ? tr("Android help ↗", "Справка Android ↗") : tr("Derivative help ↗", "Справка Derivative ↗"), false, false, () -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NodeReference.url(node.type))));
+                } catch (android.content.ActivityNotFoundException unavailable) {
+                    toast(tr("No app can open this link", "Не найдено приложение для открытия ссылки"));
+                }
+            }), 7, dp(36));
+        }
         if (node.type == GraphDocument.Type.TRANSFORM) {
             float[] defaults = {node.scale, node.rotation, node.offsetX, node.offsetY,
                     node.scaleX, node.scaleY, node.pivotX, node.pivotY};
@@ -1958,7 +1976,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             int slot = port;
             GraphDocument.Node upstream = document.find(node.input(port));
             if (upstream != null) {
-                String inputName = node.type == GraphDocument.Type.PLUGIN ? node.inputLabel(port)
+                String inputName = node.type == GraphDocument.Type.PLUGIN || node.type == GraphDocument.Type.GEO_RENDER
+                        ? node.inputLabel(port)
                         : Integer.toString(node.type == GraphDocument.Type.COMPOSITE ? port + 1 : port);
                 TextView disconnect = button(tr("Disconnect input ", "Отключить вход ") + inputName + " · " + upstream.name(),
                         false, false, () -> { });
@@ -1980,7 +1999,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             commonToggle.setText(show ? tr("Common settings  ▾", "Общие настройки  ▾") : tr("Common settings  ›", "Общие настройки  ›"));
         });
         addRow(content, commonToggle, 11, dp(41));
-        for (int index = 0; index < GraphDocument.COMMON.size(); index++) {
+        int commonCount = geometry ? 1 : GraphDocument.COMMON.size();
+        for (int index = 0; index < commonCount; index++) {
             int slot = index;
             addMetaProperty(common, GraphDocument.COMMON.get(index), node.common(index), value -> {
                 node.setCommon(slot, value);
@@ -2035,6 +2055,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             case FEEDBACK: return tr("0 · New frame   1 · Initial frame", "0 · Новый кадр   1 · Начальный кадр");
             case SWITCH: return tr("Indices 0–3 select the matching input", "Входы 0–3 соответствуют индексу");
             case TEXTURE_3D: return tr("Input frames stack along the Z axis. Choose a slice plane and position.", "Входные кадры складываются по оси Z. Выбери плоскость и положение среза.");
+            case GEO_TRANSFORM: return tr("Connect a GEO mesh to transform it in 3D.",
+                    "Подключи меш GEO, чтобы изменить его в 3D.");
+            case GEO_MERGE: return tr("Connect up to four GEO meshes to combine them. Unconnected inputs are ignored.",
+                    "Подключи до четырёх мешей GEO, чтобы объединить их. Свободные входы пропускаются.");
+            case GEO_RENDER: return tr("Connect a GEO mesh on the left. The right output is a TOP image that you can connect to effects or export as video.",
+                    "Подключи меш GEO слева. Справа выходит изображение TOP, к которому можно применить эффекты или экспортировать его в видео.");
             case AUDIO_COUNT: return tr("0 · Signal   1 · Reset   2 · Count step", "0 · Сигнал   1 · Сброс   2 · Шаг счёта");
             case LFO: case AUDIO_LFO: return tr("0 · Frequency offset in octaves   1 · Phase reset", "0 · Смещение частоты в октавах   1 · Сброс фазы");
             case VIDEO: return tr("Timeline follows the project. Sequential uses Speed and Cue. Specify Index shows the selected position.", "Timeline следует за проектом. Sequential использует скорость и Cue. Specify Index показывает выбранную позицию.");
@@ -2649,9 +2675,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         toast(message == null ? tr("Could not start screen capture or output", "Не удалось открыть режим захвата или вывода экрана") : message);
     }
 
-    private void saveProjectExample() {
-        try (InputStream input = getAssets().open("gradient-composite.touchsensor.json")) {
-            chooseJsonDestination(SHARE_PROJECT, "gradient-composite", readProjectText(input));
+    private void saveProjectExample(String name) {
+        try (InputStream input = getAssets().open(name + ".touchsensor.json")) {
+            chooseJsonDestination(SHARE_PROJECT, name, readProjectText(input));
         } catch (IOException error) {
             toast(tr("Could not open the example project", "Не удалось открыть пример проекта"));
         }

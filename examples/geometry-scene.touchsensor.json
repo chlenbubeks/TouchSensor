@@ -1,0 +1,55 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Geometry Studio",
+  "settings": {
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "durationUnit": "FRAMES",
+    "durationFrames": 180
+  },
+  "graph": {
+    "previewId": "out",
+    "outputId": "out",
+    "nodes": [
+      {"id": "ring", "type": "GEO_TORUS", "name": "Ring", "x": 24, "y": 24,
+        "values": [0.82, 0.25, 40, 20]},
+      {"id": "spin", "type": "GEO_TRANSFORM", "name": "RingPose", "x": 250, "y": 24,
+        "values": [-1.1, 0.05, 0, 58, 0, 0, 1, 1, 1],
+        "bindings": {"4": "Clock.seconds * 60"}},
+      {"id": "purple", "type": "GEO_COLOR", "name": "Lavender", "x": 476, "y": 24,
+        "values": [0.66, 0.39, 0.97]},
+      {"id": "sphere", "type": "GEO_SPHERE", "name": "Sphere", "x": 24, "y": 176,
+        "values": [0.72, 20, 28]},
+      {"id": "shift", "type": "GEO_TRANSFORM", "name": "SpherePose", "x": 250, "y": 176,
+        "values": [1.05, -0.27, 0]},
+      {"id": "blue", "type": "GEO_COLOR", "name": "Cyan", "x": 476, "y": 176,
+        "values": [0.20, 0.79, 0.92]},
+      {"id": "plane", "type": "GEO_PLANE", "name": "Stage", "x": 24, "y": 328,
+        "values": [8, 6]},
+      {"id": "floor", "type": "GEO_TRANSFORM", "name": "StagePose", "x": 250, "y": 328,
+        "values": [0, -1, 0]},
+      {"id": "slate", "type": "GEO_COLOR", "name": "Slate", "x": 476, "y": 328,
+        "values": [0.24, 0.29, 0.39]},
+      {"id": "clock", "type": "MATH_TIMELINE", "name": "Clock", "x": 24, "y": -130},
+      {"id": "scene", "type": "GEO_MERGE", "name": "Scene", "x": 702, "y": 176},
+      {"id": "render", "type": "GEO_RENDER", "name": "Render3D", "x": 928, "y": 176,
+        "values": [0, 3, 2.5, 6.5, 0, -0.15, 0, 42, 6, 0, 0.34, 35, 50, 0.055, 0.075, 0.12, 1]},
+      {"id": "out", "type": "OUTPUT", "name": "Output", "x": 1154, "y": 176}
+    ],
+    "connections": [
+      {"from": "ring", "to": "spin", "input": 0},
+      {"from": "spin", "to": "purple", "input": 0},
+      {"from": "sphere", "to": "shift", "input": 0},
+      {"from": "shift", "to": "blue", "input": 0},
+      {"from": "plane", "to": "floor", "input": 0},
+      {"from": "floor", "to": "slate", "input": 0},
+      {"from": "purple", "to": "scene", "input": 0},
+      {"from": "blue", "to": "scene", "input": 1},
+      {"from": "slate", "to": "scene", "input": 2},
+      {"from": "scene", "to": "render", "input": 0},
+      {"from": "render", "to": "out", "input": 0}
+    ]
+  }
+}

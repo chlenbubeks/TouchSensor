@@ -1,0 +1,399 @@
+package com.nodeframe.mobile;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Immutable triangle meshes in a right-handed, Y-up coordinate system. */
+final class GeoScene {
+    static final int MAX_MESHES = 128;
+    static final int MAX_VERTICES = 60_000;
+    static final int MAX_TRIANGLES = 90_000;
+    private static final int MAX_SEGMENTS = 128;
+    private static final float MAX_POSITION = 1_000_000f;
+    private static final float DEFAULT_RED = .30f;
+    private static final float DEFAULT_GREEN = .65f;
+    private static final float DEFAULT_BLUE = .95f;
+    private static final GeoScene EMPTY = new GeoScene(Collections.emptyList());
+
+    record Bounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+        private Bounds union(Bounds other) {
+            return new Bounds(Math.min(minX, other.minX), Math.min(minY, other.minY), Math.min(minZ, other.minZ),
+                    Math.max(maxX, other.maxX), Math.max(maxY, other.maxY), Math.max(maxZ, other.maxZ));
+        }
+
+        private static Bounds measure(float[] xyz) {
+            float minX = xyz[0], minY = xyz[1], minZ = xyz[2];
+            float maxX = minX, maxY = minY, maxZ = minZ;
+            for (int i = 3; i < xyz.length; i += 3) {
+                minX = Math.min(minX, xyz[i]);
+                minY = Math.min(minY, xyz[i + 1]);
+                minZ = Math.min(minZ, xyz[i + 2]);
+                maxX = Math.max(maxX, xyz[i]);
+                maxY = Math.max(maxY, xyz[i + 1]);
+                maxZ = Math.max(maxZ, xyz[i + 2]);
+            }
+            return new Bounds(minX, minY, minZ, maxX, maxY, maxZ);
+        }
+    }
+
+    /** Indexed triangles have counterclockwise winding when viewed from outside. */
+    static final class Mesh {
+        private final float[] positions;
+        private final float[] normals;
+        private final int[] indices;
+        private final Bounds bounds;
+        private final float red, green, blue;
+
+        private Mesh(float[] positions, float[] normals, int[] indices, Bounds bounds,
+                     float red, float green, float blue) {
+            this.positions = positions;
+            this.normals = normals;
+            this.indices = indices;
+            this.bounds = bounds;
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+        }
+
+        int vertexCount() { return positions.length / 3; }
+        int triangleCount() { return indices.length / 3; }
+        float position(int vertex, int axis) { return positions[vertex * 3 + axis]; }
+        float normal(int vertex, int axis) { return normals[vertex * 3 + axis]; }
+        int index(int triangle, int corner) { return indices[triangle * 3 + corner]; }
+        float red() { return red; }
+        float green() { return green; }
+        float blue() { return blue; }
+
+        private Mesh color(float newRed, float newGreen, float newBlue) {
+            if (red == newRed && green == newGreen && blue == newBlue) return this;
+            return new Mesh(positions, normals, indices, bounds, newRed, newGreen, newBlue);
+        }
+    }
+
+    private final List<Mesh> meshes;
+    private final Bounds bounds;
+
+    private GeoScene(List<Mesh> meshes) {
+        this.meshes = Collections.unmodifiableList(new ArrayList<>(meshes));
+        Bounds total = null;
+        for (Mesh mesh : meshes) total = total == null ? mesh.bounds : total.union(mesh.bounds);
+        bounds = total == null ? new Bounds(0, 0, 0, 0, 0, 0) : total;
+    }
+
+    List<Mesh> meshes() { return meshes; }
+    Bounds bounds() { return bounds; }
+
+    static GeoScene evaluate(GraphDocument.Step step, GeoScene[] inputs) {
+        return switch (step.type) {
+            case GEO_BOX -> box(size(step, 0), size(step, 1), size(step, 2));
+            case GEO_SPHERE -> sphere(size(step, 0), segments(step, 1, 2), segments(step, 2, 3));
+            case GEO_PLANE -> plane(size(step, 0), size(step, 1));
+            case GEO_CYLINDER -> cylinder(size(step, 0), size(step, 1), segments(step, 2, 3), step.safeValue(3) >= .5f);
+            case GEO_TORUS -> torus(size(step, 0), size(step, 1), segments(step, 2, 3), segments(step, 3, 3));
+            case GEO_TRANSFORM -> first(inputs).transform(step);
+            case GEO_MERGE -> merge(inputs);
+            case GEO_COLOR -> first(inputs).color(channel(step, 0), channel(step, 1), channel(step, 2));
+            case GEO_NULL -> first(inputs);
+            default -> EMPTY;
+        };
+    }
+
+    private static GeoScene first(GeoScene[] inputs) {
+        return inputs.length == 0 || inputs[0] == null ? EMPTY : inputs[0];
+    }
+
+    private static GeoScene merge(GeoScene[] inputs) {
+        List<Mesh> merged = new ArrayList<>();
+        int vertices = 0;
+        int triangles = 0;
+        for (GeoScene input : inputs) {
+            if (input == null) continue;
+            for (Mesh mesh : input.meshes) {
+                vertices += mesh.vertexCount();
+                triangles += mesh.triangleCount();
+                if (merged.size() >= MAX_MESHES || vertices > MAX_VERTICES || triangles > MAX_TRIANGLES) {
+                    return new GeoScene(merged);
+                }
+                merged.add(mesh);
+            }
+        }
+        return merged.isEmpty() ? EMPTY : new GeoScene(merged);
+    }
+
+    private GeoScene color(float red, float green, float blue) {
+        if (meshes.isEmpty()) return this;
+        List<Mesh> recolored = new ArrayList<>(meshes.size());
+        for (Mesh mesh : meshes) recolored.add(mesh.color(red, green, blue));
+        return new GeoScene(recolored);
+    }
+
+    private GeoScene transform(GraphDocument.Step step) {
+        if (meshes.isEmpty()) return this;
+        double tx = limit(step.safeValue(0), -MAX_POSITION, MAX_POSITION, 0f);
+        double ty = limit(step.safeValue(1), -MAX_POSITION, MAX_POSITION, 0f);
+        double tz = limit(step.safeValue(2), -MAX_POSITION, MAX_POSITION, 0f);
+        double rx = angle(step, 3), ry = angle(step, 4), rz = angle(step, 5);
+        double sx = limit(step.safeValue(6), -1_000f, 1_000f, 1f);
+        double sy = limit(step.safeValue(7), -1_000f, 1_000f, 1f);
+        double sz = limit(step.safeValue(8), -1_000f, 1_000f, 1f);
+        if (tx == 0 && ty == 0 && tz == 0 && rx == 0 && ry == 0 && rz == 0 && sx == 1 && sy == 1 && sz == 1) {
+            return this;
+        }
+        Rotation rotation = new Rotation(rx, ry, rz);
+        boolean mirrored = (sx < 0) ^ (sy < 0) ^ (sz < 0);
+        List<Mesh> transformed = new ArrayList<>(meshes.size());
+        for (Mesh mesh : meshes) {
+            float[] positions = new float[mesh.positions.length];
+            float[] normals = new float[mesh.normals.length];
+            for (int i = 0; i < positions.length; i += 3) {
+                double x = mesh.positions[i] * sx, y = mesh.positions[i + 1] * sy, z = mesh.positions[i + 2] * sz;
+                positions[i] = world(rotation.x(x, y, z) + tx);
+                positions[i + 1] = world(rotation.y(x, y, z) + ty);
+                positions[i + 2] = world(rotation.z(x, y, z) + tz);
+
+                // Cofactors implement the inverse transpose up to scale and also work when one axis is flat.
+                x = mesh.normals[i] * sy * sz;
+                y = mesh.normals[i + 1] * sz * sx;
+                z = mesh.normals[i + 2] * sx * sy;
+                double length = Math.sqrt(x * x + y * y + z * z);
+                if (length == 0) {
+                    x = mesh.normals[i];
+                    y = mesh.normals[i + 1];
+                    z = mesh.normals[i + 2];
+                    length = 1;
+                } else if (mirrored) {
+                    length = -length;
+                }
+                normals[i] = (float) (rotation.x(x, y, z) / length);
+                normals[i + 1] = (float) (rotation.y(x, y, z) / length);
+                normals[i + 2] = (float) (rotation.z(x, y, z) / length);
+            }
+            int[] indices = mesh.indices;
+            if (mirrored) {
+                indices = indices.clone();
+                for (int i = 0; i < indices.length; i += 3) {
+                    int swap = indices[i + 1];
+                    indices[i + 1] = indices[i + 2];
+                    indices[i + 2] = swap;
+                }
+            }
+            transformed.add(new Mesh(positions, normals, indices, Bounds.measure(positions), mesh.red, mesh.green, mesh.blue));
+        }
+        return new GeoScene(transformed);
+    }
+
+    private static final class Rotation {
+        private final double xx, xy, xz, yx, yy, yz, zx, zy, zz;
+
+        Rotation(double x, double y, double z) {
+            double cx = Math.cos(x), sx = Math.sin(x);
+            double cy = Math.cos(y), sy = Math.sin(y);
+            double cz = Math.cos(z), sz = Math.sin(z);
+            xx = cz * cy;
+            xy = cz * sy * sx - sz * cx;
+            xz = cz * sy * cx + sz * sx;
+            yx = sz * cy;
+            yy = sz * sy * sx + cz * cx;
+            yz = sz * sy * cx - cz * sx;
+            zx = -sy;
+            zy = cy * sx;
+            zz = cy * cx;
+        }
+
+        double x(double x, double y, double z) { return xx * x + xy * y + xz * z; }
+        double y(double x, double y, double z) { return yx * x + yy * y + yz * z; }
+        double z(double x, double y, double z) { return zx * x + zy * y + zz * z; }
+    }
+
+    private static GeoScene box(float width, float height, float depth) {
+        float x = width / 2f, y = height / 2f, z = depth / 2f;
+        Builder mesh = new Builder(24, 12);
+        mesh.face(x, 0, 0, 0, 0, -z, 0, y, 0, 1, 0, 0);
+        mesh.face(-x, 0, 0, 0, 0, z, 0, y, 0, -1, 0, 0);
+        mesh.face(0, y, 0, x, 0, 0, 0, 0, -z, 0, 1, 0);
+        mesh.face(0, -y, 0, x, 0, 0, 0, 0, z, 0, -1, 0);
+        mesh.face(0, 0, z, x, 0, 0, 0, y, 0, 0, 0, 1);
+        mesh.face(0, 0, -z, -x, 0, 0, 0, y, 0, 0, 0, -1);
+        return mesh.scene();
+    }
+
+    private static GeoScene plane(float width, float depth) {
+        Builder mesh = new Builder(4, 2);
+        mesh.face(0, 0, 0, width / 2f, 0, 0, 0, 0, -depth / 2f, 0, 1, 0);
+        return mesh.scene();
+    }
+
+    private static GeoScene sphere(float radius, int latitude, int longitude) {
+        int ringCount = latitude - 1;
+        Builder mesh = new Builder(2 + ringCount * longitude, 2 * ringCount * longitude);
+        Circle circle = new Circle(longitude);
+        for (int row = 0; row < ringCount; row++) {
+            double angle = (row + 1) * Math.PI / latitude;
+            double ring = Math.sin(angle);
+            double ny = Math.cos(angle);
+            for (int col = 0; col < longitude; col++) {
+                double nx = ring * circle.cos[col];
+                double nz = ring * circle.sin[col];
+                mesh.vertex(radius * nx, radius * ny, radius * nz, nx, ny, nz);
+            }
+        }
+        int north = mesh.vertex(0, radius, 0, 0, 1, 0);
+        int south = mesh.vertex(0, -radius, 0, 0, -1, 0);
+        int lastRing = (ringCount - 1) * longitude;
+        for (int col = 0; col < longitude; col++) {
+            int next = (col + 1) % longitude;
+            mesh.triangle(north, next, col);
+            mesh.triangle(lastRing + col, lastRing + next, south);
+        }
+        for (int row = 0; row < ringCount - 1; row++) {
+            mesh.connectRings(row * longitude, (row + 1) * longitude, longitude);
+        }
+        return mesh.scene();
+    }
+
+    private static GeoScene cylinder(float radius, float height, int count, boolean caps) {
+        Builder mesh = new Builder(caps ? count * 4 + 2 : count * 2, (caps ? 4 : 2) * count);
+        Circle circle = new Circle(count);
+        for (int side = 0; side < 2; side++) {
+            float y = side == 0 ? height / 2f : -height / 2f;
+            for (int i = 0; i < count; i++) {
+                double x = circle.cos[i], z = circle.sin[i];
+                mesh.vertex(x * radius, y, z * radius, x, 0, z);
+            }
+        }
+        mesh.connectRings(0, count, count);
+        if (caps) {
+            cap(mesh, circle, radius, height / 2f, 1);
+            cap(mesh, circle, radius, -height / 2f, -1);
+        }
+        return mesh.scene();
+    }
+
+    private static void cap(Builder mesh, Circle circle, float radius, float y, int normalY) {
+        int center = mesh.vertex(0, y, 0, 0, normalY, 0);
+        int count = circle.cos.length;
+        for (int i = 0; i < count; i++) {
+            mesh.vertex(circle.cos[i] * radius, y, circle.sin[i] * radius, 0, normalY, 0);
+        }
+        for (int i = 0; i < count; i++) {
+            int a = center + 1 + i;
+            int b = center + 1 + (i + 1) % count;
+            if (normalY > 0) mesh.triangle(center, b, a);
+            else mesh.triangle(center, a, b);
+        }
+    }
+
+    private static GeoScene torus(float major, float minor, int rowCount, int colCount) {
+        // Keep the radius of the ring strictly positive at the innermost surface.
+        double tube = Math.min(minor, major * .999);
+        Builder mesh = new Builder(rowCount * colCount, 2 * rowCount * colCount);
+        Circle ring = new Circle(rowCount);
+        Circle section = new Circle(colCount);
+        for (int row = 0; row < rowCount; row++) {
+            double cx = ring.cos[row], cz = ring.sin[row];
+            for (int col = 0; col < colCount; col++) {
+                double c = section.cos[col], s = section.sin[col];
+                double r = major + tube * c;
+                mesh.vertex(r * cx, tube * s, r * cz, c * cx, s, c * cz);
+            }
+        }
+        for (int row = 0; row < rowCount; row++) {
+            mesh.connectRings(row * colCount, ((row + 1) % rowCount) * colCount, colCount);
+        }
+        return mesh.scene();
+    }
+
+    private static final class Circle {
+        final double[] cos, sin;
+
+        Circle(int count) {
+            cos = new double[count];
+            sin = new double[count];
+            for (int i = 0; i < count; i++) {
+                double radians = i * (2 * Math.PI / count);
+                cos[i] = Math.cos(radians);
+                sin[i] = Math.sin(radians);
+            }
+        }
+    }
+
+    private static final class Builder {
+        private final float[] positions, normals;
+        private final int[] indices;
+        private int vertexCount, triangleCount;
+
+        Builder(int vertices, int triangles) {
+            positions = new float[vertices * 3];
+            normals = new float[vertices * 3];
+            indices = new int[triangles * 3];
+        }
+
+        int vertex(double x, double y, double z, double nx, double ny, double nz) {
+            int offset = vertexCount * 3;
+            positions[offset] = (float) x;
+            positions[offset + 1] = (float) y;
+            positions[offset + 2] = (float) z;
+            normals[offset] = (float) nx;
+            normals[offset + 1] = (float) ny;
+            normals[offset + 2] = (float) nz;
+            return vertexCount++;
+        }
+
+        void triangle(int a, int b, int c) {
+            int offset = triangleCount++ * 3;
+            indices[offset] = a;
+            indices[offset + 1] = b;
+            indices[offset + 2] = c;
+        }
+
+        void connectRings(int start, int end, int count) {
+            for (int i = 0; i < count; i++) {
+                int next = (i + 1) % count;
+                triangle(start + i, start + next, end + i);
+                triangle(start + next, end + next, end + i);
+            }
+        }
+
+        void face(float x, float y, float z, float ux, float uy, float uz,
+                  float vx, float vy, float vz, float nx, float ny, float nz) {
+            int a = vertex(x - ux - vx, y - uy - vy, z - uz - vz, nx, ny, nz);
+            int b = vertex(x + ux - vx, y + uy - vy, z + uz - vz, nx, ny, nz);
+            int c = vertex(x + ux + vx, y + uy + vy, z + uz + vz, nx, ny, nz);
+            int d = vertex(x - ux + vx, y - uy + vy, z - uz + vz, nx, ny, nz);
+            triangle(a, b, c);
+            triangle(a, c, d);
+        }
+
+        GeoScene scene() {
+            Mesh mesh = new Mesh(positions, normals, indices, Bounds.measure(positions),
+                    DEFAULT_RED, DEFAULT_GREEN, DEFAULT_BLUE);
+            return new GeoScene(Collections.singletonList(mesh));
+        }
+    }
+
+    private static float size(GraphDocument.Step step, int slot) {
+        return limit(step.safeValue(slot), .001f, 10_000f, 1f);
+    }
+
+    private static int segments(GraphDocument.Step step, int slot, int minimum) {
+        return Math.round(limit(step.safeValue(slot), minimum, MAX_SEGMENTS, minimum));
+    }
+
+    private static float channel(GraphDocument.Step step, int slot) {
+        return limit(step.safeValue(slot), 0f, 1f, 0f);
+    }
+
+    private static double angle(GraphDocument.Step step, int slot) {
+        float degrees = step.safeValue(slot);
+        return Float.isFinite(degrees) ? Math.toRadians(degrees % 360f) : 0;
+    }
+
+    private static float limit(float value, float min, float max, float fallback) {
+        return Float.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+    }
+
+    private static float world(double coordinate) {
+        return (float) Math.max(-MAX_POSITION, Math.min(MAX_POSITION, coordinate));
+    }
+}
