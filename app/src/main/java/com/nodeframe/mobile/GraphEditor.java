@@ -55,11 +55,11 @@ public final class GraphEditor extends View {
     private static final Palette DARK = new Palette(
             0xFF11151D, 0xFF31394B, 0xFF455069, 0xFF59677E, 0xFF171D29,
             0xFFF0F3FA, 0xFFAAB6CA, 0xFF8DA0BD, 0xFFADC7FF,
-            0xFF283952, 0xFF223D39, 0xFF383047, 0xFF4B3423, 0xFFFFC384);
+            0xFF283952, 0xFF223D39, 0xFF383047, 0xFF4B3423, 0xFFFFC384, 0xFFFFB4AB);
     private static final Palette LIGHT = new Palette(
             0xFFFFF8F3, 0xFFD8D0CB, 0xFFB7AFAE, 0xFF8594AE, 0xFFF1F3F8,
             0xFF17243D, 0xFF455775, 0xFF6D7F9D, 0xFF36578D,
-            0xFFDDE9FF, 0xFFD9EEE2, 0xFFECE2FF, 0xFFFAE8CD, 0xFF8D470A);
+            0xFFDDE9FF, 0xFFD9EEE2, 0xFFECE2FF, 0xFFFAE8CD, 0xFF8D470A, 0xFF9E2927);
 
     private enum Gesture { NONE, PAN, NODE, PORT, PINCH }
 
@@ -84,6 +84,7 @@ public final class GraphEditor extends View {
     private String selectedNodeId;
     private String armedOutputId;
     private Port hoverInput;
+    private boolean hoverInputRejected;
     private GraphDocument.Node pressedNode;
     private Port pressedPort;
     private Gesture gesture = Gesture.NONE;
@@ -254,6 +255,9 @@ public final class GraphEditor extends View {
         if (hoverInput != null && document.find(hoverInput.node.id) == null) {
             hoverInput = null;
         }
+        if (hoverInput != null && pressedPort != null) {
+            hoverInputRejected = document.connectionError(pressedPort.node.id, hoverInput.node.id, hoverInput.index) != null;
+        }
         if (selectedNodeId != null && document.find(selectedNodeId) == null) {
             updateSelection(null);
         }
@@ -333,7 +337,8 @@ public final class GraphEditor extends View {
             float endX = hoverInput == null ? worldX(lastX) : hoverInput.node.x;
             float endY = hoverInput == null ? worldY(lastY) : inputPortY(hoverInput.node, hoverInput.index);
             drawLink(canvas, source.x + NODE_WIDTH, source.y + PORT_Y,
-                    endX, endY, palette.wireColor(source.type.category(), true), true);
+                    endX, endY, hoverInput != null && hoverInputRejected ? palette.rejectedWire
+                            : palette.wireColor(source.type.category(), true), true);
         }
         GraphDocument.Node selected = null;
         visibleNodes.clear();
@@ -452,7 +457,8 @@ public final class GraphEditor extends View {
             float portY = inputPortY(node, input);
             boolean hovered = hoverInput != null && hoverInput.node == node && hoverInput.index == input;
             GraphDocument.Category inputCategory = node.inputCategory(input);
-            drawPort(canvas, x, portY, node.input(input) != null, hovered, inputCategory);
+            int color = hovered && hoverInputRejected ? palette.rejectedWire : palette.wireColor(inputCategory, hovered);
+            drawPort(canvas, x, portY, node.input(input) != null, hovered, color);
             if (inputCount > 1) {
                 int number = node.type == GraphDocument.Type.COMPOSITE ? input + 1 : input;
                 drawInputLabel(canvas, x, portY, inputCategory, Integer.toString(number), hovered);
@@ -463,8 +469,8 @@ public final class GraphEditor extends View {
         if (node.hasOutput()) {
             boolean sourceOfDrag = gesture == Gesture.PORT && moved && pressedPort != null
                     && pressedPort.isOutput() && node.id.equals(pressedPort.node.id);
-            drawPort(canvas, right, y + PORT_Y, linkedOutputs.contains(node.id),
-                    node.id.equals(armedOutputId) || sourceOfDrag, category);
+            boolean armed = node.id.equals(armedOutputId) || sourceOfDrag;
+            drawPort(canvas, right, y + PORT_Y, linkedOutputs.contains(node.id), armed, palette.wireColor(category, armed));
         }
     }
 
@@ -547,10 +553,8 @@ public final class GraphEditor extends View {
         paint.setStyle(Paint.Style.FILL);
     }
 
-    private void drawPort(Canvas canvas, float x, float y, boolean connected, boolean armed,
-                          GraphDocument.Category category) {
+    private void drawPort(Canvas canvas, float x, float y, boolean connected, boolean armed, int color) {
         float radius = Math.max(4f, Math.min(6f, 3f / zoom));
-        int color = palette.wireColor(category, armed);
         if (armed) {
             paint.setColor(withAlpha(color, 60));
             canvas.drawCircle(x, y, radius + 3.9f, paint);
@@ -668,7 +672,13 @@ public final class GraphEditor extends View {
                 break;
             case PORT:
                 if (pressedPort.isOutput()) {
-                    hoverInput = findPort(x, y, true);
+                    Port candidate = findPort(x, y, true);
+                    if (candidate == null || hoverInput == null || candidate.node != hoverInput.node
+                            || candidate.index != hoverInput.index) {
+                        hoverInput = candidate;
+                        hoverInputRejected = candidate != null
+                                && document.connectionError(pressedPort.node.id, candidate.node.id, candidate.index) != null;
+                    }
                 }
                 break;
             default:
@@ -726,9 +736,8 @@ public final class GraphEditor extends View {
             }
         } else if (!moved) {
             String sourceId = armedOutputId;
-            armedOutputId = null;
             if (sourceId != null) {
-                connect(sourceId, pressedPort);
+                if (connect(sourceId, pressedPort)) armedOutputId = null;
             } else {
                 updateSelection(node.id);
             }
@@ -754,17 +763,18 @@ public final class GraphEditor extends View {
         }
     }
 
-    private void connect(String source, Port target) {
+    private boolean connect(String source, Port target) {
         String targetId = target.node.id;
         String reason = document.connectionError(source, targetId, target.index);
         if (reason != null) {
             listener.onConnectionRejected(reason);
-            return;
+            return false;
         }
         if (document.connect(source, targetId, target.index)) {
             listener.onGraphChanged();
         }
         updateSelection(targetId);
+        return true;
     }
 
     private void updateSelection(String nodeId) {
@@ -861,9 +871,11 @@ public final class GraphEditor extends View {
         final int audio;
         final int geo;
         final int geoWire;
+        final int rejectedWire;
 
         Palette(int background, int grid, int majorGrid, int frame, int screen, int text,
-                int secondaryText, int wire, int accent, int top, int math, int audio, int geo, int geoWire) {
+                int secondaryText, int wire, int accent, int top, int math, int audio, int geo, int geoWire,
+                int rejectedWire) {
             this.background = background;
             this.grid = grid;
             this.majorGrid = majorGrid;
@@ -878,6 +890,7 @@ public final class GraphEditor extends View {
             this.audio = audio;
             this.geo = geo;
             this.geoWire = geoWire;
+            this.rejectedWire = rejectedWire;
         }
 
         int nodeSurface(GraphDocument.Category category) {

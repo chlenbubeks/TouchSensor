@@ -179,6 +179,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String microphoneNodeId;
     private final String[] inspectorIds = new String[2];
     private final ScrollView[] inspectors = new ScrollView[2];
+    private final LinearLayout[] inspectorInputs = new LinearLayout[2];
     private final TextView[] inspectorMediaNames = new TextView[2];
     private final TextView[] inspectorScreenStatuses = new TextView[2];
     private int nextInspector;
@@ -1465,8 +1466,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         LinearLayout tabs = row();
         TextView[] categoryButtons = new TextView[categories.length];
         addRow(content, tabs, 5, dp(38));
-        EditText search = input(tr("Search nodes", "Поиск нод"), "", false);
-        search.setHint(tr("Node name", "Название ноды"));
+        EditText search = input(tr("Search all nodes", "Поиск по всем нодам"), "", false);
+        search.setHint(tr("Search all nodes", "Поиск по всем нодам"));
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         int searchPadding = content.getPaddingTop();
@@ -1497,17 +1498,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         Consumer<String> filter = query -> {
             list.removeAllViews();
             String normalized = nodeSearchKey(query).replace("blocktrack", "blobtrack");
+            boolean searching = !normalized.isEmpty();
             for (GraphDocument.Type type : GraphDocument.Type.values()) {
                 if (type == GraphDocument.Type.PLUGIN) continue;
-                if (type.category() != categories[selection[0]]) continue;
+                if (!searching && type.category() != categories[selection[0]]) continue;
                 if (!matchesNodeSearch(normalized, type.searchNames())) continue;
-                addNodeMenuRow(list, type.displayName(), NodeHelp.description(type), search, () -> {
+                String name = searching ? type.displayName() + " · " + type.category().name() : type.displayName();
+                addNodeMenuRow(list, name, NodeHelp.description(type), search, () -> {
                     hideKeyboard(search);
                     dismissSettings();
                     addNode(type);
                 });
             }
-            if (categories[selection[0]] == GraphDocument.Category.TOP) {
+            if (searching || categories[selection[0]] == GraphDocument.Category.TOP) {
                 for (NodePlugin plugin : pluginStore.plugins()) {
                     if (!matchesNodeSearch(normalized, plugin.name(), plugin.displayName(), "plugin", "плагин")) continue;
                     addNodeMenuRow(list, plugin.displayName(), pluginHelp(plugin), search, () -> {
@@ -1531,7 +1534,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     styleButton(categoryButtons[i], i == tab, false);
                     categoryButtons[i].setSelected(i == tab);
                 }
-                filter.accept(search.getText().toString());
+                if (search.length() == 0) filter.accept("");
+                else search.setText("");
             });
             choice.setPadding(0, 0, 0, 0);
             choice.setSingleLine(true);
@@ -1769,6 +1773,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         preview.setAudioOutput(audio == null ? null : Uri.parse(audio.uri),
                 audio == null ? 1f : audio.gain, audio != null && audio.muted,
                 audio == null ? 1f : audio.speed);
+        for (int panel = 0; panel < inspectorInputs.length; panel++) refreshInspectorInputs(panel);
         String[] names = new String[document.nodes().size()];
         for (int index = 0; index < names.length; index++) {
             names[index] = document.nodes().get(index).name();
@@ -1802,6 +1807,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         flushLiveChanges();
         if (inspectors[slot] != null) workspace.removeView(inspectors[slot]);
         inspectors[slot] = null;
+        inspectorInputs[slot] = null;
         inspectorIds[slot] = null;
         inspectorMediaNames[slot] = null;
         inspectorScreenStatuses[slot] = null;
@@ -1972,23 +1978,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addRow(content, choose, 8, dp(40));
         }
 
+        LinearLayout inputs = column();
         for (int port = 0; port < node.inputCount(); port++) {
             int slot = port;
-            GraphDocument.Node upstream = document.find(node.input(port));
-            if (upstream != null) {
-                String inputName = node.type == GraphDocument.Type.PLUGIN || node.type == GraphDocument.Type.GEO_RENDER
-                        ? node.inputLabel(port)
-                        : Integer.toString(node.type == GraphDocument.Type.COMPOSITE ? port + 1 : port);
-                TextView disconnect = button(tr("Disconnect input ", "Отключить вход ") + inputName + " · " + upstream.name(),
-                        false, false, () -> { });
-                disconnect.setOnClickListener(view -> {
-                    if (!document.disconnect(node.id, slot)) return;
-                    content.removeView(disconnect);
-                    onGraphChanged();
-                });
-                addRow(content, disconnect, 6, dp(42));
-            }
+            TextView disconnect = button("", false, false, () -> {
+                if (document.disconnect(node.id, slot)) onGraphChanged();
+            });
+            disconnect.setMaxLines(2);
+            disconnect.setEllipsize(TextUtils.TruncateAt.END);
+            addRow(inputs, disconnect, 6, dp(42));
         }
+        addRow(content, inputs, 0, -2);
 
         TextView commonToggle = button(tr("Common settings  ›", "Общие настройки  ›"), false, false, () -> { });
         LinearLayout common = column();
@@ -2025,18 +2025,40 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         scroll.setClipToOutline(true);
         scroll.setElevation(dp(5));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-        int width = getResources().getConfiguration().screenWidthDp;
         int height = getResources().getConfiguration().screenHeightDp;
-        int panelWidth = Math.round(getResources().getDisplayMetrics().density
-                * Math.min(335, Math.max(180, width * .43f)));
         int panelHeight = Math.max(dp(93), Math.round(getResources().getDisplayMetrics().density * height) - dp(120));
-        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(panelWidth, panelHeight,
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(inspectorPanelWidth(), panelHeight,
                 Gravity.TOP | (panel == 0 ? Gravity.LEFT : Gravity.RIGHT));
         area.setMargins(dp(12), dp(61), dp(12), 0);
         workspace.addView(scroll, area);
         inspectors[panel] = scroll;
         inspectorIds[panel] = node.id;
+        inspectorInputs[panel] = inputs;
+        refreshInspectorInputs(panel);
         editor.setInspectedNodes(inspectorIds[0], inspectorIds[1]);
+    }
+
+    private int inspectorPanelWidth() {
+        int width = getResources().getConfiguration().screenWidthDp;
+        return Math.round(getResources().getDisplayMetrics().density * Math.min(335, Math.max(180, width * .43f)));
+    }
+
+    private void refreshInspectorInputs(int panel) {
+        LinearLayout inputs = inspectorInputs[panel];
+        if (inputs == null) return;
+        GraphDocument.Node node = document.find(inspectorIds[panel]);
+        if (node == null) return;
+        for (int port = 0; port < inputs.getChildCount(); port++) {
+            TextView disconnect = (TextView) inputs.getChildAt(port);
+            GraphDocument.Node upstream = document.find(node.input(port));
+            disconnect.setVisibility(upstream == null ? View.GONE : View.VISIBLE);
+            if (upstream == null) continue;
+            String inputName = node.type == GraphDocument.Type.PLUGIN || node.type == GraphDocument.Type.GEO_RENDER
+                    ? node.inputLabel(port)
+                    : Integer.toString(node.type == GraphDocument.Type.COMPOSITE ? port + 1 : port);
+            String label = tr("Disconnect input ", "Отключить вход ") + inputName + " · " + upstream.name();
+            if (!label.contentEquals(disconnect.getText())) disconnect.setText(label);
+        }
     }
 
     private static String inputGuide(GraphDocument.Type type) {
@@ -2137,7 +2159,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         caption.setTextColor(mutedColor());
         addRow(content, caption, 9, -2);
         LinearLayout controls = row();
-        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        boolean separateSlider = inspectorPanelWidth() < dp(229);
         SeekBar slider = new SeekBar(this);
         slider.setContentDescription(title + tr(" · slider", " · ползунок"));
         int steps = Math.max(1, Math.min(2000, Math.round((max - min) / step)));
@@ -2146,8 +2169,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         slider.setProgressTintList(ColorStateList.valueOf(accentColor()));
         slider.setThumbTintList(ColorStateList.valueOf(accentColor()));
         EditText field = input(title, number(value), true);
-        controls.addView(slider, new LinearLayout.LayoutParams(0, dp(42), 1));
-        controls.addView(field, new LinearLayout.LayoutParams(dp(88), dp(38)));
+        if (separateSlider) addRow(content, slider, 2, dp(42));
+        else controls.addView(slider, new LinearLayout.LayoutParams(0, dp(42), 1));
+        LinearLayout.LayoutParams fieldSize = separateSlider ? new LinearLayout.LayoutParams(0, dp(38), 1)
+                : new LinearLayout.LayoutParams(dp(88), dp(38));
+        controls.addView(field, fieldSize);
         LinearLayout expanded = column();
         expanded.setVisibility(View.GONE);
         TextView expand = button(node == null ? "↗" : "ƒ", node != null && node.binding(index) != null,
@@ -2167,7 +2193,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 expand.setText("↙");
             } else {
                 expanded.removeView(field);
-                controls.addView(field, 1, new LinearLayout.LayoutParams(dp(88), dp(38)));
+                controls.addView(field, controls.indexOfChild(expand), fieldSize);
                 field.setTextSize(14 * uiScale);
                 expanded.setVisibility(View.GONE);
                 expand.setText(node == null ? "↗" : "ƒ");
@@ -3316,8 +3342,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         ExportSettings settings = new ExportSettings(saved.width, saved.height, fps, saved.codec,
                 saved.bitrateBitsPerSecond, saved.includeAudio, saved.stillDurationMs);
         Uri audioUri = saved.includeAudio ? preview.playingAudioUri() : null;
+        GraphDocument.AudioRoute audioRoute = audioUri == null ? null : document.resolveAudioRoute();
         LiveRecording.AudioSource audio = audioUri == null ? null
-                : new LiveRecording.AudioSource(audioUri, preview.playingAudioPosition(), true, preview.playingAudioGain());
+                : new LiveRecording.AudioSource(audioUri, preview.playingAudioPosition(), true, preview.playingAudioGain(),
+                        audioRoute == null ? 1f : audioRoute.speed);
         recorder.start(destination, settings, preview::captureFrame, audio, new LiveRecording.Listener() {
             @Override
             public void onAudioUnavailable(String reason) {

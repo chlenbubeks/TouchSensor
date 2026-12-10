@@ -22,6 +22,8 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 public final class GraphDocument {
+    private static final float MAX_NODE_COORDINATE = 1_000_000f;
+
     public static final class Parameter {
         public final String label;
         public final float defaultValue;
@@ -770,8 +772,8 @@ public final class GraphDocument {
             this.id = id;
             this.type = type;
             this.plugin = plugin;
-            this.x = x;
-            this.y = y;
+            this.x = canvasCoordinate(x);
+            this.y = canvasCoordinate(y);
             extraInputs = new String[Math.max(0, inputCount() - 1)];
             text = plugin != null ? plugin.fragment()
                     : type == Type.TEXT ? "TouchSensor" : type == Type.GLSL ? TopShader.DEFAULT : "";
@@ -919,6 +921,10 @@ public final class GraphDocument {
             }
             return false;
         }
+    }
+
+    private static float canvasCoordinate(float value) {
+        return Math.max(-MAX_NODE_COORDINATE, Math.min(MAX_NODE_COORDINATE, finite(value, 0f)));
     }
 
     public static final class Step {
@@ -1218,7 +1224,7 @@ public final class GraphDocument {
         String prefix = node.plugin == null ? node.type.namePrefix : node.plugin.name();
         int suffix = 1;
         String candidate = prefix + suffix;
-        while (nodesByName.containsKey(candidate)) {
+        while (nodesByName.containsKey(candidate) || bindingNameError(node, candidate) != null) {
             candidate = prefix + ++suffix;
         }
         setName(node, candidate);
@@ -1243,6 +1249,31 @@ public final class GraphDocument {
         Node owningName = findByName(name);
         if (owningName != null && owningName != node) {
             return tr("This name is already in use", "Это имя уже используется");
+        }
+        return bindingNameError(node, name.trim());
+    }
+
+    private String bindingNameError(Node source, String replacement) {
+        String previous = source.name;
+        if (replacement.equals(previous)) return null;
+        boolean claimsNewName = !replacement.equalsIgnoreCase(previous);
+        for (Node target : nodes) {
+            for (String binding : target.expressions.values()) {
+                ChannelExpression expression = ChannelExpression.parse(binding);
+                boolean rewrite = false;
+                for (ChannelExpression.Reference reference : expression.references()) {
+                    String name = reference.node.trim();
+                    if (claimsNewName && name.equalsIgnoreCase(replacement) && !canBindFrom(target, source)) {
+                        return tr("This name would invalidate an existing binding",
+                                "Это имя нарушит существующую привязку");
+                    }
+                    rewrite |= name.equalsIgnoreCase(previous);
+                }
+                if (rewrite && expression.replacingNode(previous, replacement).length() > ChannelExpression.MAX_LENGTH) {
+                    return tr("This name would make an existing expression too long",
+                            "С таким именем существующая формула станет слишком длинной");
+                }
+            }
         }
         return null;
     }

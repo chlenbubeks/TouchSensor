@@ -110,11 +110,13 @@ final class GeoScene {
         for (GeoScene input : inputs) {
             if (input == null) continue;
             for (Mesh mesh : input.meshes) {
+                if (merged.size() >= MAX_MESHES) return new GeoScene(merged);
+                if (vertices + mesh.vertexCount() > MAX_VERTICES
+                        || triangles + mesh.triangleCount() > MAX_TRIANGLES) {
+                    continue;
+                }
                 vertices += mesh.vertexCount();
                 triangles += mesh.triangleCount();
-                if (merged.size() >= MAX_MESHES || vertices > MAX_VERTICES || triangles > MAX_TRIANGLES) {
-                    return new GeoScene(merged);
-                }
                 merged.add(mesh);
             }
         }

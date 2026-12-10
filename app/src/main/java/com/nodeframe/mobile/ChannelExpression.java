@@ -9,6 +9,8 @@ import java.util.Locale;
 
 /** Arithmetic and channel references only. Evaluating an expression never runs a script. */
 final class ChannelExpression {
+    static final int MAX_LENGTH = 1024;
+
     interface Resolver { float read(String node, String channel); }
     private interface Formula { double read(Resolver resolver); }
 
@@ -37,7 +39,7 @@ final class ChannelExpression {
     }
 
     static ChannelExpression parse(String source) {
-        if (source == null || source.trim().isEmpty() || source.length() > 1024) {
+        if (source == null || source.trim().isEmpty() || source.length() > MAX_LENGTH) {
             throw new IllegalArgumentException(tr("Enter a short expression", "Введите короткое выражение"));
         }
         Parser parser = new Parser(source);
@@ -55,7 +57,7 @@ final class ChannelExpression {
         StringBuilder result = new StringBuilder(source);
         for (int i = references.size() - 1; i >= 0; i--) {
             Reference ref = references.get(i);
-            if (ref.node.equalsIgnoreCase(oldName)) {
+            if (ref.node.trim().equalsIgnoreCase(oldName)) {
                 result.replace(ref.start, ref.end, "op('" + quote(newName) + "')['" + quote(ref.channel) + "']");
             }
         }

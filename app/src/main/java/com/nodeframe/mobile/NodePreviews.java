@@ -37,7 +37,7 @@ import java.util.function.IntSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-/** Renders a batch of graph previews from one sample of each source. */
+/** Renders a batch of graph previews at a shared timeline position. */
 public final class NodePreviews implements GraphEditor.PreviewProvider {
     private static final int DEFAULT_WIDTH = 160;
     private static final int DEFAULT_FPS = 30;
@@ -120,9 +120,11 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private int frameRate = DEFAULT_FPS;
     private int renderWidth;
     private int revision;
+    private long timelineRevision;
     private int workerRevision = -1;
     private volatile int renderGeneration;
     private int batchGeneration;
+    private long batchTimelineTime;
     private long visibleScreenGeneration;
     private long workerScreenGeneration;
     private boolean hasScreenSources;
@@ -148,6 +150,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     }
 
     void updateTimelinePosition() {
+        timelineRevision++;
         settleUntil = SystemClock.elapsedRealtime() + 500;
         requestNow();
     }
@@ -344,6 +347,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             return;
         }
         int version = revision;
+        long timelineVersion = timelineRevision;
         int generation = renderGeneration;
         long captureGeneration = ScreenFrames.snapshot().generation;
         int width = renderWidth == 0 ? DEFAULT_WIDTH : renderWidth;
@@ -361,6 +365,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             try {
                 batchGeneration = generation;
                 if (!isBatchActive()) return;
+                batchTimelineTime = elapsed;
                 renderingPaused = paused;
                 if (workerScreenGeneration != captureGeneration) {
                     rendered.keySet().removeIf(NodePreviews::usesScreen);
@@ -396,8 +401,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             } finally {
                 boolean animated = moving;
                 boolean waitingForVideo = videoPending || videoBatch.containsValue(null);
-                main.post(() -> accept(version, generation, snapshot, clock, result, animated, waitingForVideo,
-                        captureGeneration));
+                main.post(() -> accept(version, timelineVersion, generation, snapshot, clock, result, animated,
+                        waitingForVideo, captureGeneration));
             }
         });
     }
@@ -421,7 +426,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             Bitmap bitmap;
             if (plan.program != null) {
                 if (session == null) {
-                    session = new TopProgram.Session(context, this::videoFrame);
+                    session = new TopProgram.Session(context, this::timelineVideoFrame);
                 }
                 input = session.render(plan.program, width, height, elapsed, projectFrame, projectRate);
                 bitmap = input;
@@ -459,6 +464,11 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         return bitmap;
     }
 
+    private Bitmap timelineVideoFrame(String source, long timeMs, int width, int height) {
+        // Offset, indexed and interpolated samples must use the graph's position-aware decoder.
+        return timeMs == batchTimelineTime ? videoFrame(source, timeMs, width, height) : null;
+    }
+
     private Bitmap videoFrame(String source, long timeMs, int width, int height) {
         if (!isBatchActive()) return null;
         if (videoBatch.containsKey(source)) {
@@ -479,13 +489,14 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         return frame;
     }
 
-    private void accept(int version, int generation, Map<String, GraphDocument.RenderPlan> snapshot, long elapsed,
+    private void accept(int version, long timelineVersion, int generation,
+                        Map<String, GraphDocument.RenderPlan> snapshot, long batchStartedAt,
                         Map<String, Frame> result, boolean moving, boolean waitingForVideo, long captureGeneration) {
         rendering = false;
         if (!canRender()) {
             return;
         }
-        if (version != revision || generation != renderGeneration) {
+        if (version != revision || timelineVersion != timelineRevision || generation != renderGeneration) {
             schedule(0);
             return;
         }
@@ -517,7 +528,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         } else if (moving && (timelinePlaying == null || timelinePlaying.getAsBoolean()
                 || SystemClock.elapsedRealtime() < settleUntil)) {
             long interval = frameRate == 0 ? 0 : (1_000L + frameRate - 1) / frameRate;
-            long work = SystemClock.elapsedRealtime() - elapsed;
+            long work = SystemClock.elapsedRealtime() - batchStartedAt;
             schedule(Math.max(updated ? 0 : 4, interval - work));
         } else if (waitingForVideo && SystemClock.elapsedRealtime() < videoWarmupUntil) {
             schedule(VIDEO_RETRY_MS);

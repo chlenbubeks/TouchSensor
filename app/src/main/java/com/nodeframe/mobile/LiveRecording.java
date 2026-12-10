@@ -34,6 +34,7 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.BaseAudioProcessor;
+import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.common.util.GlProgram;
 import androidx.media3.common.util.GlUtil;
 import androidx.media3.common.util.UnstableApi;
@@ -75,16 +76,22 @@ public final class LiveRecording {
         public final long positionMs;
         public final boolean loop;
         public final float gain;
+        public final float speed;
 
         public AudioSource(Uri uri, long positionMs, boolean loop) {
             this(uri, positionMs, loop, 1f);
         }
 
         public AudioSource(Uri uri, long positionMs, boolean loop, float gain) {
+            this(uri, positionMs, loop, gain, 1f);
+        }
+
+        public AudioSource(Uri uri, long positionMs, boolean loop, float gain, float speed) {
             this.uri = uri;
             this.positionMs = Math.max(0L, positionMs);
             this.loop = loop;
             this.gain = Float.isFinite(gain) ? Math.max(0f, gain) : 0f;
+            this.speed = Float.isFinite(speed) ? GraphDocument.clipAudioSpeed(speed) : 1f;
         }
     }
 
@@ -368,7 +375,7 @@ public final class LiveRecording {
     }
 
     private AudioPackets openAudio(Job job) {
-        if (!wantsAudio(job) || job.audio.gain != 1f) {
+        if (!wantsAudio(job) || job.audio.gain != 1f || job.audio.speed != 1f) {
             return null;
         }
         try {
@@ -385,7 +392,7 @@ public final class LiveRecording {
 
     private SoundMix prepareSoundMix(Job job, File staged, long durationUs) throws IOException {
         AudioSource source = job.audio;
-        long durationMs = Math.max(1L, (durationUs + 999L) / 1_000L);
+        long sourceLengthMs = Math.max(1L, (long) Math.ceil(durationUs * (double) source.speed / 1_000d));
         long startMs = source.positionMs;
         long sourceDurationMs = audioDurationMs(source.uri);
         if (sourceDurationMs > 0) {
@@ -395,15 +402,15 @@ public final class LiveRecording {
                 throw new IOException("Soundtrack has ended");
             }
         }
-        long endMs = startMs + Math.min(durationMs, Long.MAX_VALUE - startMs);
+        long endMs = startMs + Math.min(sourceLengthMs, Long.MAX_VALUE - startMs);
         if (sourceDurationMs > 0) {
             endMs = Math.min(endMs, sourceDurationMs);
         }
         EditedMediaItemSequence.Builder audio = new EditedMediaItemSequence.Builder(
-                audioClip(source.uri, startMs, endMs));
-        if (source.loop && sourceDurationMs > 0 && endMs - startMs < durationMs) {
+                audioClip(source, startMs, endMs));
+        if (source.loop && sourceDurationMs > 0 && endMs - startMs < sourceLengthMs) {
             if (startMs > 0) {
-                audio.addItem(audioClip(source.uri, 0, startMs));
+                audio.addItem(audioClip(source, 0, startMs));
             }
             audio.setIsLooping(true);
         }
@@ -431,11 +438,17 @@ public final class LiveRecording {
         }
     }
 
-    private static EditedMediaItem audioClip(Uri source, long startMs, long endMs) {
-        MediaItem item = new MediaItem.Builder().setUri(source)
+    private static EditedMediaItem audioClip(AudioSource source, long startMs, long endMs) {
+        MediaItem item = new MediaItem.Builder().setUri(source.uri)
                 .setClippingConfiguration(new MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs(startMs).setEndPositionMs(endMs).build()).build();
-        return new EditedMediaItem.Builder(item).setRemoveVideo(true).build();
+        EditedMediaItem.Builder clip = new EditedMediaItem.Builder(item).setRemoveVideo(true);
+        if (source.speed != 1f) {
+            SonicAudioProcessor speed = new SonicAudioProcessor();
+            speed.setSpeed(source.speed);
+            clip.setEffects(new Effects(Collections.singletonList(speed), Collections.emptyList()));
+        }
+        return clip.build();
     }
 
     private void startSoundMix(Job job, SoundMix mix) {

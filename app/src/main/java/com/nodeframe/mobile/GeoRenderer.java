@@ -11,6 +11,7 @@ final class GeoRenderer {
     private static final int MAX_PIXELS = 8_388_608;
     private static final int CLIP_PLANES = 5;
     private static final int MAX_POLYGON = 3 + CLIP_PLANES;
+    private static final double WIRE_HALF_WIDTH = .8;
     private static final Vec3 UP = new Vec3(0, 1, 0);
     private static final Vec3 DEFAULT_EYE = new Vec3(4, 3, 6);
 
@@ -19,7 +20,8 @@ final class GeoRenderer {
     static Bitmap render(GeoScene scene, GraphDocument.Step settings, int width, int height) {
         int w = Math.max(1, width);
         int h = Math.max(1, height);
-        long pixelBudget = Math.min(MAX_PIXELS, Math.max(1_048_576, Runtime.getRuntime().maxMemory() / 24));
+        // ARGB output, double-precision depth and the returned Bitmap use 16 bytes per pixel together.
+        long pixelBudget = Math.min(MAX_PIXELS, Math.max(1_048_576, Runtime.getRuntime().maxMemory() / 32));
         double scale = Math.min(Math.min(1, MAX_EDGE / (double) Math.max(w, h)),
                 Math.sqrt(pixelBudget / ((double) w * h)));
         w = Math.max(1, (int) Math.floor(w * scale));
@@ -32,15 +34,10 @@ final class GeoRenderer {
         }
 
         Camera camera = new Camera(scene.bounds(), settings, w, h);
-        Rasterizer raster = new Rasterizer(camera, w, h, color);
         boolean wireframe = value(settings, 9, 0) >= .5;
+        Rasterizer raster = new Rasterizer(camera, w, h, color, wireframe);
         for (GeoScene.Mesh mesh : scene.meshes()) {
-            raster.mesh(mesh, wireframe, false);
-        }
-        if (wireframe) {
-            for (GeoScene.Mesh mesh : scene.meshes()) {
-                raster.mesh(mesh, false, true);
-            }
+            raster.mesh(mesh);
         }
         return Bitmap.createBitmap(raster.colors, w, h, Bitmap.Config.ARGB_8888);
     }
@@ -165,17 +162,20 @@ final class GeoRenderer {
             out.y = (1 - vertex.y * reciprocal / halfY) * height * .5;
             out.depth = orthographic ? -vertex.z : reciprocal;
             out.shade = vertex.shade * reciprocal;
+            out.edgeMask = vertex.edgeMask;
         }
     }
 
     private static final class Vertex {
         double x, y, z, shade;
+        int edgeMask;
 
         void set(Vertex other) {
             x = other.x;
             y = other.y;
             z = other.z;
             shade = other.shade;
+            edgeMask = other.edgeMask;
         }
 
         void interpolate(Vertex from, Vertex to, double fraction) {
@@ -183,11 +183,13 @@ final class GeoRenderer {
             y = lerp(from.y, to.y, fraction);
             z = lerp(from.z, to.z, fraction);
             shade = lerp(from.shade, to.shade, fraction);
+            edgeMask = from.edgeMask & to.edgeMask;
         }
     }
 
     private static final class ScreenVertex {
         double x, y, depth, shade;
+        int edgeMask;
     }
 
     private static double lerp(double a, double b, double t) { return a + (b - a) * t; }
@@ -200,27 +202,33 @@ final class GeoRenderer {
 
     private static final class Rasterizer {
         final int[] colors;
-        private final float[] depth;
+        private final double[] depth;
         private final Camera camera;
         private final int width, height;
+        private final int background;
+        private final boolean wireframe;
         private final Vertex[] polygon = vertices(MAX_POLYGON);
         private final Vertex[] clipped = vertices(MAX_POLYGON);
         private final ScreenVertex[] screen = new ScreenVertex[MAX_POLYGON];
-        private final Vertex lineStart = new Vertex();
-        private final Vertex lineEnd = new Vertex();
+        private final double[] wireX = new double[3];
+        private final double[] wireY = new double[3];
+        private final double[] wireOffset = new double[3];
+        private int wireCount;
 
-        Rasterizer(Camera camera, int width, int height, int background) {
+        Rasterizer(Camera camera, int width, int height, int background, boolean wireframe) {
             this.camera = camera;
             this.width = width;
             this.height = height;
+            this.background = background;
+            this.wireframe = wireframe;
             colors = new int[width * height];
             if (background != 0) Arrays.fill(colors, background);
-            depth = new float[colors.length];
-            Arrays.fill(depth, Float.NEGATIVE_INFINITY);
+            depth = new double[colors.length];
+            Arrays.fill(depth, Double.NEGATIVE_INFINITY);
             Arrays.setAll(screen, i -> new ScreenVertex());
         }
 
-        void mesh(GeoScene.Mesh mesh, boolean depthOnly, boolean wire) {
+        void mesh(GeoScene.Mesh mesh) {
             Vertex[] transformed = vertices(mesh.vertexCount());
             int[] outside = new int[mesh.vertexCount()];
             for (int i = 0; i < transformed.length; i++) {
@@ -232,12 +240,6 @@ final class GeoRenderer {
                 int a = mesh.index(triangle, 0), b = mesh.index(triangle, 1), c = mesh.index(triangle, 2);
                 int aOutside = outside[a], bOutside = outside[b], cOutside = outside[c];
                 if ((aOutside & bOutside & cOutside) != 0) continue;
-                if (wire) {
-                    segment(transformed[a], transformed[b], aOutside, bOutside, tint);
-                    segment(transformed[b], transformed[c], bOutside, cOutside, tint);
-                    segment(transformed[c], transformed[a], cOutside, aOutside, tint);
-                    continue;
-                }
                 int anyOutside = aOutside | bOutside | cOutside;
                 Vertex[] points = polygon;
                 int count = 3;
@@ -245,10 +247,17 @@ final class GeoRenderer {
                     camera.project(transformed[a], screen[0], width, height);
                     camera.project(transformed[b], screen[1], width, height);
                     camera.project(transformed[c], screen[2], width, height);
+                    screen[0].edgeMask = 5;
+                    screen[1].edgeMask = 3;
+                    screen[2].edgeMask = 6;
                 } else {
                     polygon[0].set(transformed[a]);
                     polygon[1].set(transformed[b]);
                     polygon[2].set(transformed[c]);
+                    // Each bit marks which original triangle edge contains this vertex.
+                    polygon[0].edgeMask = 5;
+                    polygon[1].edgeMask = 3;
+                    polygon[2].edgeMask = 6;
                     for (int plane = 0; plane < CLIP_PLANES && count >= 3; plane++) {
                         if ((anyOutside & (1 << plane)) == 0) continue;
                         Vertex[] destination = points == polygon ? clipped : polygon;
@@ -257,8 +266,18 @@ final class GeoRenderer {
                     }
                     for (int i = 0; i < count; i++) camera.project(points[i], screen[i], width, height);
                 }
+                if (count < 2) continue;
+                if (wireframe) prepareWires(count);
+                boolean hasSurface = false;
                 for (int i = 1; i + 1 < count; i++) {
-                    triangle(screen[0], screen[i], screen[i + 1], tint, depthOnly);
+                    hasSurface |= triangle(screen[0], screen[i], screen[i + 1], tint);
+                }
+                if (wireframe && !hasSurface) {
+                    // An exactly edge-on triangle has no face pixels but still has mesh edges.
+                    for (int i = 0; i < count; i++) {
+                        ScreenVertex aEdge = screen[i], bEdge = screen[(i + 1) % count];
+                        if ((aEdge.edgeMask & bEdge.edgeMask) != 0) edgeOnSegment(aEdge, bEdge, tint);
+                    }
                 }
             }
         }
@@ -280,9 +299,9 @@ final class GeoRenderer {
             return written;
         }
 
-        private void triangle(ScreenVertex a, ScreenVertex b, ScreenVertex c, int tint, boolean depthOnly) {
+        private boolean triangle(ScreenVertex a, ScreenVertex b, ScreenVertex c, int tint) {
             double area = edge(a, b, c.x, c.y);
-            if (Math.abs(area) < 1e-9) return;
+            if (Math.abs(area) < 1e-9) return false;
             if (area < 0) {
                 ScreenVertex swap = b;
                 b = c;
@@ -303,34 +322,44 @@ final class GeoRenderer {
                 for (int x = x0; x <= x1; x++, pixel++, wa += dA, wb += dB, wc += dC) {
                     if (wa < -1e-7 || wb < -1e-7 || wc < -1e-7) continue;
                     double z = (wa * a.depth + wb * b.depth + wc * c.depth) * invArea;
-                    float storedDepth = (float) z;
-                    if (storedDepth <= depth[pixel]) continue;
-                    depth[pixel] = storedDepth;
-                    if (!depthOnly) {
+                    if (z <= depth[pixel]) continue;
+                    depth[pixel] = z;
+                    if (wireframe) {
+                        // A nearer face's interior occludes any rear wire at this same pixel sample.
+                        colors[pixel] = onWire(x + .5, y + .5) ? tint : background;
+                    } else {
                         double shade = (wa * a.shade + wb * b.shade + wc * c.shade) * invArea;
                         colors[pixel] = shaded(tint, camera.orthographic ? shade : shade / z);
                     }
                 }
             }
+            return true;
         }
 
-        private void segment(Vertex a, Vertex b, int aOutside, int bOutside, int color) {
-            if ((aOutside & bOutside) != 0) return;
-            double start = 0, end = 1;
-            int either = aOutside | bOutside;
-            for (int plane = 0; plane < CLIP_PLANES; plane++) {
-                if ((either & (1 << plane)) == 0) continue;
-                double first = camera.distance(a, plane), second = camera.distance(b, plane);
-                double fraction = first / (first - second);
-                if (first < 0) start = Math.max(start, fraction);
-                else end = Math.min(end, fraction);
+        private void prepareWires(int count) {
+            wireCount = 0;
+            for (int i = 0; i < count; i++) {
+                ScreenVertex a = screen[i], b = screen[(i + 1) % count];
+                // Clipped borders and fan diagonals are not authored edges.
+                if ((a.edgeMask & b.edgeMask) == 0) continue;
+                double dx = b.x - a.x, dy = b.y - a.y;
+                double length = Math.sqrt(dx * dx + dy * dy);
+                if (length < 1e-9) continue;
+                wireX[wireCount] = dy / length;
+                wireY[wireCount] = -dx / length;
+                wireOffset[wireCount] = -(wireX[wireCount] * a.x + wireY[wireCount] * a.y);
+                wireCount++;
             }
-            if (start > end) return;
-            lineStart.interpolate(a, b, start);
-            lineEnd.interpolate(a, b, end);
-            ScreenVertex p = screen[0], q = screen[1];
-            camera.project(lineStart, p, width, height);
-            camera.project(lineEnd, q, width, height);
+        }
+
+        private boolean onWire(double x, double y) {
+            for (int i = 0; i < wireCount; i++) {
+                if (Math.abs(wireX[i] * x + wireY[i] * y + wireOffset[i]) <= WIRE_HALF_WIDTH) return true;
+            }
+            return false;
+        }
+
+        private void edgeOnSegment(ScreenVertex p, ScreenVertex q, int color) {
             double length = Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
             int steps = Math.max(1, (int) Math.ceil(length));
             for (int i = 0; i <= steps; i++) {
@@ -339,14 +368,10 @@ final class GeoRenderer {
                 int y = (int) Math.floor(lerp(p.y, q.y, fraction));
                 if (x < 0 || x >= width || y < 0 || y >= height) continue;
                 int pixel = y * width + x;
-                float z = (float) lerp(p.depth, q.depth, fraction);
-                // The line sample and the surface sample may be on opposite sides of the pixel center.
-                float bias = camera.orthographic ? (float) (camera.halfY / height * .3)
-                        : Math.abs(z) * .003f;
-                bias = Math.max(bias, 2 * Math.ulp(z));
-                if (z + bias >= depth[pixel]) {
+                double z = lerp(p.depth, q.depth, fraction);
+                if (z > depth[pixel]) {
                     colors[pixel] = color;
-                    depth[pixel] = Math.max(depth[pixel], z);
+                    depth[pixel] = z;
                 }
             }
         }

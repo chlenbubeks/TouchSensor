@@ -1,10 +1,10 @@
-# TouchSensor 0.8
+# TouchSensor 0.8.1
 
 [Русский](README.md) · **English**
 
 TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[Download TouchSensor 0.8](https://github.com/chlenbubeks/TouchSensor/releases/tag/v0.8)** · **[Release archive](RELEASES.md)** · **[Node and project guide (Russian)](SKILL.md)**
+**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
 
 The app defaults to English. To switch to Russian, go to **Settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
@@ -37,6 +37,8 @@ MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 
 To hear a soundtrack, choose the media file in `Audio File In` and connect it to `Audio Out`. To drive a parameter with sound, connect the same source to `Audio Analyze` and select a channel such as `rms`, `peak`, or a frequency band via the parameter’s **ƒ** button. `Movie File In` provides the picture. `Audio File In` can read a separate audio file or a track from a supported video file.
 
 For a 3D project, connect **Box GEO → Transform 3D GEO → Render 3D TOP → Output**. Render 3D offers perspective and orthographic cameras, shaded and wireframe views, a directional light, and a transparent or colored background. The resulting texture can go through TOP effects or to MP4 export.
+
+Version 0.8.1 fixes depth ordering, thumbnails after seeking, and expression persistence when nodes are renamed. Typing a search query finds nodes across categories.
 
 ## Projects and GLSL plugins
 

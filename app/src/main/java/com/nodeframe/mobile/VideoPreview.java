@@ -271,6 +271,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             refreshTransport();
         } else if (rasterPlayback() || sourceType == GraphDocument.Type.IMAGE && hasEffects()) {
             cancelImageLoad();
+            failed = false;
             openIfReady();
         }
     }
@@ -305,6 +306,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             updateVideoEffects();
         } else if (resolutionChanged && (rasterPlayback() || sourceType == GraphDocument.Type.IMAGE)) {
             cancelImageLoad();
+            failed = false;
             openIfReady();
         } else if (rasterPlayback() && playRequested && imageTask == null) {
             requestVideoFrame();
@@ -682,6 +684,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         imageTask = imageWorker.submit(() -> {
             Bitmap decoded = previousRaw;
             Bitmap result = null;
+            boolean outOfMemory = false;
             try {
                 if (decoded == null) {
                     decoded = decodeLocalImage(app, target, decodeEdge);
@@ -693,9 +696,12 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 }
             } catch (IOException | RuntimeException ignored) {
                 // The panel reports errors on the main thread.
+            } catch (OutOfMemoryError error) {
+                outOfMemory = true;
             }
             Bitmap raw = decoded;
             Bitmap shown = result;
+            boolean memoryError = outOfMemory;
             main.post(() -> {
                 if (released || requestGeneration != generation) {
                     return;
@@ -704,7 +710,9 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 rawImage = raw;
                 rawImageDecodeEdge = loadedEdge;
                 renderedImageWidth = chosenWidth;
-                if (shown == null) {
+                if (memoryError) {
+                    showProgramMemoryError();
+                } else if (shown == null) {
                     fail(raw == null ? tr("Choose a PNG or JPG image", "Выберите PNG или JPG")
                             : tr("Could not apply the effects", "Не удалось применить эффекты"));
                 } else {
@@ -982,6 +990,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             Bitmap frame = null;
             int total = 0;
             Exception failure = null;
+            boolean outOfMemory = false;
             try {
                 if (program != null) {
                     if (programSession == null) {
@@ -1009,20 +1018,28 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 if (program == null) {
                     Log.w(TAG, "Could not render video frame", error);
                 }
+            } catch (OutOfMemoryError error) {
+                outOfMemory = true;
             }
             Bitmap shown = frame;
             int movieDuration = total;
             Exception error = failure;
-            main.post(() -> acceptVideoFrame(generation, shown, movieDuration, error, startedNs, captureGeneration));
+            boolean memoryError = outOfMemory;
+            main.post(() -> acceptVideoFrame(generation, shown, movieDuration, error, memoryError, startedNs,
+                    captureGeneration));
         });
     }
 
-    private void acceptVideoFrame(int generation, Bitmap shown, int movieDuration, Exception error, long startedNs,
-                                  long captureGeneration) {
+    private void acceptVideoFrame(int generation, Bitmap shown, int movieDuration, Exception error,
+                                  boolean memoryError, long startedNs, long captureGeneration) {
         if (released || requestGeneration != generation) {
             return;
         }
         imageTask = null;
+        if (memoryError) {
+            showProgramMemoryError();
+            return;
+        }
         if (captureGeneration >= 0 && ScreenFrames.snapshot().generation != captureGeneration) {
             requestVideoFrame();
             return;
@@ -1055,6 +1072,18 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             long remaining = startedNs + intervalNs - SystemClock.elapsedRealtimeNanos();
             main.postDelayed(fallbackTick, Math.max(0, (remaining + 999_999) / 1_000_000));
         }
+    }
+
+    private void showProgramMemoryError() {
+        failed = true;
+        clearImage();
+        rawImage = null;
+        releaseFrameReader();
+        if (hasProgram()) releaseProgramSession();
+        showStatus(tr("Preview ran out of memory", "Не хватило памяти для предпросмотра"),
+                tr("Lower the preview render width in Preview settings.",
+                        "Уменьшите ширину рендера в настройках предпросмотра."), true);
+        refreshTransport();
     }
 
     private void showProgramError(Exception error) {
