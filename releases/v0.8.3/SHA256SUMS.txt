@@ -1,0 +1,4 @@
+46ae04067076e883aad8a8d66cc19eb33083d8357d0604a5fa1871d8c7956ba2  TouchSensor-0.8.3.apk
+8e6663436d63e3e3d945cf616e03e666e9e1890aba67b22eac50ab4044e68e9b  TouchSensor-0.8.3-source.zip
+b9e1cdcd9a2052faa477cd7c605ac14951658c3a3dd6b56b96dca39ccf33632b  TouchSensor-0.8.3-SKILL.md
+d69fdcc48243373ceda1afe81fb5ce4e790d7f95f32e72f18b254b8038bd6c2d  TouchSensor-0.8.3-GEO-BUG-TESTER.md
