@@ -249,6 +249,13 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         updateProgress();
     }
 
+    void suspendForTurboExport() {
+        setActive(false);
+        if (hasProgram()) releaseProgramSession();
+        clearImage();
+        rawImage = null;
+    }
+
     /** Auto, smoother sampling, higher detail, or forced frame-based video. */
     public void setRenderMode(int mode) {
         int selected = Math.max(0, Math.min(3, mode));

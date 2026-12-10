@@ -39,11 +39,12 @@ public final class ExportService extends Service {
         public final Bitmap preview;
         public final ExportProgress.Phase phase;
         public final boolean suspendNodePreviews;
+        public final boolean turbo;
         /** Approximate time to the end of the measurable phase, or -1 while unavailable. */
         public final long estimatedRemainingMs;
 
         Snapshot(long jobId, int progress, State state, String message, ExportProgress.Snapshot frames,
-                 boolean suspendNodePreviews, long estimatedRemainingMs) {
+                 boolean suspendNodePreviews, boolean turbo, long estimatedRemainingMs) {
             this.jobId = jobId;
             this.progress = progress;
             this.state = state;
@@ -54,6 +55,7 @@ public final class ExportService extends Service {
             preview = frames.preview;
             phase = frames.phase;
             this.suspendNodePreviews = suspendNodePreviews;
+            this.turbo = turbo;
             this.estimatedRemainingMs = estimatedRemainingMs;
         }
     }
@@ -66,7 +68,7 @@ public final class ExportService extends Service {
     private static final int NOTIFICATION_ID = 1707;
     private static final long WORK_TIMEOUT_MS = 6 * 60 * 60 * 1_000L;
     private static volatile Snapshot status = new Snapshot(0, -1, State.IDLE, null,
-            new ExportProgress().snapshot(), false, ExportTimeEstimate.UNKNOWN);
+            new ExportProgress().snapshot(), false, false, ExportTimeEstimate.UNKNOWN);
     private static long sequence;
     private static Request pending;
     private static WeakReference<ExportService> currentService = new WeakReference<>(null);
@@ -256,7 +258,7 @@ public final class ExportService extends Service {
                 || status.phase != frames.phase || status.previewFrame != frames.previewFrame
                 || status.estimatedRemainingMs != remaining) {
             status = new Snapshot(request.id, progress, State.RUNNING, null, frames,
-                    request.options.suspendNodePreviews, remaining);
+                    request.options.suspendNodePreviews, request.options.turbo, remaining);
             publishNotification();
         }
         main.postDelayed(updateProgress, 500L);
@@ -280,21 +282,21 @@ public final class ExportService extends Service {
         Intent editor = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent open = PendingIntent.getActivity(this, 0, editor,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        String title = snapshot.turbo ? tr("TouchSensor · Turbo export", "TouchSensor · Турбоэкспорт")
+                : tr("TouchSensor · Video export", "TouchSensor · Экспорт видео");
         builder.setSmallIcon(android.R.drawable.stat_sys_upload).setContentIntent(open)
-                .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+                .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).setContentTitle(title);
         if (snapshot.state == State.RUNNING) {
             PendingIntent cancel = PendingIntent.getService(this, (int) snapshot.jobId, cancelIntent(this, snapshot.jobId),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             String text = frameStatus(snapshot);
             String eta = estimateLabel(snapshot);
             if (eta != null) text = eta + " · " + text;
-            return builder.setContentTitle(tr("TouchSensor · Video export", "TouchSensor · Экспорт видео"))
-                    .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+            return builder.setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
                     .setProgress(100, Math.max(0, snapshot.progress), snapshot.progress < 0).setOngoing(true)
                     .addAction(new Notification.Action.Builder(null, tr("Cancel", "Отменить"), cancel).build()).build();
         }
-        return builder.setContentTitle(tr("TouchSensor · Video export", "TouchSensor · Экспорт видео"))
-                .setContentText(snapshot.message).setAutoCancel(true).build();
+        return builder.setContentText(snapshot.message).setAutoCancel(true).build();
     }
 
     private static String frameStatus(Snapshot snapshot) {
@@ -409,12 +411,12 @@ public final class ExportService extends Service {
             this.destination = destination;
             this.options = options;
             this.project = project;
-            progress = new ExportProgress(project.durationFrames());
+            progress = new ExportProgress(project.durationFrames(), options.turbo);
         }
 
         Snapshot snapshot(int percent, State state, String message) {
             return new Snapshot(id, percent, state, message, progress.snapshot(), options.suspendNodePreviews,
-                    ExportTimeEstimate.UNKNOWN);
+                    options.turbo, ExportTimeEstimate.UNKNOWN);
         }
 
         long estimatedTime(ExportProgress.Snapshot frames, long now) {

@@ -9,6 +9,11 @@ public final class ExportProgress {
 
     private static final long PREVIEW_INTERVAL_MS = 334L;
     private static final int PREVIEW_MAX_EDGE = 320;
+    private static final long TURBO_PREVIEW_INTERVAL_MS = 1_500L;
+    private static final int TURBO_PREVIEW_MAX_EDGE = 192;
+
+    private final long previewIntervalMs;
+    private final int previewMaxEdge;
 
     private long frame;
     private long totalFrames;
@@ -25,7 +30,13 @@ public final class ExportProgress {
     }
 
     public ExportProgress(long totalFrames) {
+        this(totalFrames, false);
+    }
+
+    ExportProgress(long totalFrames, boolean turbo) {
         this.totalFrames = Math.max(0L, totalFrames);
+        previewIntervalMs = turbo ? TURBO_PREVIEW_INTERVAL_MS : PREVIEW_INTERVAL_MS;
+        previewMaxEdge = turbo ? TURBO_PREVIEW_MAX_EDGE : PREVIEW_MAX_EDGE;
     }
 
     public synchronized void rendering(long frame, long totalFrames) {
@@ -45,14 +56,14 @@ public final class ExportProgress {
             rendering(frame, 0);
             long now = SystemClock.elapsedRealtime();
             boolean finalFrame = totalFrames > 0 && frame == totalFrames;
-            if (!finalFrame && previewAttemptAt != Long.MIN_VALUE && now - previewAttemptAt < PREVIEW_INTERVAL_MS) return;
+            if (!finalFrame && previewAttemptAt != Long.MIN_VALUE && now - previewAttemptAt < previewIntervalMs) return;
             previewAttemptAt = now;
         }
         Bitmap thumbnail;
         try {
             int width = source.getWidth();
             int height = source.getHeight();
-            float scale = Math.min(1f, PREVIEW_MAX_EDGE / (float) Math.max(width, height));
+            float scale = Math.min(1f, previewMaxEdge / (float) Math.max(width, height));
             thumbnail = Bitmap.createScaledBitmap(source, Math.max(1, Math.round(width * scale)),
                     Math.max(1, Math.round(height * scale)), true);
             if (thumbnail == source) thumbnail = source.copy(Bitmap.Config.ARGB_8888, false);

@@ -191,6 +191,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private AutoCompleteTextView outputName;
     private TextView outputApply;
     private TextView outputResize;
+    private TextView turboOutputNotice;
     private EdgeButton menuButton;
     private EdgeButton outputButton;
     private EdgeButton addButton;
@@ -216,6 +217,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private boolean liveRefreshPending;
     private boolean showThumbnails;
     private boolean exportCardsSuspended;
+    private boolean turboOutputSuspended;
     private float uiScale = 1;
     private int renderMode;
     private int previewRate;
@@ -371,6 +373,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         LinearLayout.LayoutParams previewSize = new LinearLayout.LayoutParams(-1, 0, 1);
         previewSize.topMargin = dp(7);
         outputPanel.addView(preview, previewSize);
+        turboOutputNotice = label(tr("Output preview paused during Turbo export",
+                "Предпросмотр приостановлен на время турбоэкспорта"), 13, true);
+        turboOutputNotice.setGravity(Gravity.CENTER);
+        turboOutputNotice.setPadding(dp(8), 0, dp(8), 0);
+        turboOutputNotice.setVisibility(View.GONE);
+        turboOutputNotice.setOnClickListener(view -> openExportProgress());
+        LinearLayout.LayoutParams noticeSize = new LinearLayout.LayoutParams(-1, 0, 1);
+        noticeSize.topMargin = dp(7);
+        outputPanel.addView(turboOutputNotice, noticeSize);
         outputResize = label("↙", 18, true);
         outputResize.setGravity(Gravity.CENTER);
         outputResize.setContentDescription(tr("Drag the corner to resize the output window",
@@ -519,6 +530,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         outputResize.setTextColor(mutedColor());
         outputName.setDropDownBackgroundDrawable(card());
         styleButton(outputApply, true, false);
+        styleButton(turboOutputNotice, false, false);
         styleButton(exportBadge, false, false);
         if (recordingPanel != null) {
             recordingPanel.setBackground(card());
@@ -646,7 +658,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 outputPanel.setAlpha(1f);
             }
         }
-        preview.setActive(visible);
+        preview.setActive(visible && !turboOutputSuspended);
         outputButton.setContentDescription(visible ? tr("Close output", "Закрыть вывод")
                 : tr("Open output", "Открыть вывод"));
         outputButton.updateAppearance();
@@ -3096,6 +3108,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             String summary = projectSettings.width + " × " + projectSettings.height + " · "
                     + projectSettings.frameRate + " FPS · " + projectSettings.durationFrames() + tr(" frames", " кадр.");
             addRow(content, label(summary, 13, false), 8, -2);
+            TextView fit = label(tr("Fills the frame, cropping the edges if needed.",
+                    "Заполняет кадр, при необходимости обрезая края."), 12, false);
+            fit.setTextColor(mutedColor());
+            addRow(content, fit, 5, -2);
             addRow(content, button(tr("Change in project settings", "Изменить в настройках проекта"), false, false,
                     this::showProjectSettings), 6, dp(37));
             addField(content, tr("Bit rate, Mbps", "Битрейт, Мбит/с"), bitrate);
@@ -3123,6 +3139,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, codecs, 4, -2);
 
         CheckBox audio = setting(content, tr("Include audio in MP4", "Включить звук в MP4"), last.includeAudio, null);
+        CheckBox turbo = recording ? null : setting(content, tr("Turbo export", "Турбоэкспорт"), last.turbo, null);
+        if (turbo != null) {
+            TextView description = label(tr("Pauses the output window, enables optimized processing, and updates export thumbnails less often.",
+                    "Приостанавливает окно вывода, включает оптимизацию и реже обновляет миниатюру экспорта."), 12, false);
+            description.setTextColor(mutedColor());
+            addRow(content, description, 4, -2);
+        }
         CheckBox optimized = recording ? null : setting(content, tr("Optimized export", "Оптимизированный экспорт"), last.optimized, null);
         CheckBox suspendCards = recording ? null : setting(content,
                 tr("Pause node previews during export", "Отключать превью карточек на время экспорта"), last.suspendNodePreviews, null);
@@ -3134,7 +3157,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 int bitrateBps = bits.isEmpty() ? 0 : new BigDecimal(bits).movePointRight(6).intValueExact();
                 settings = new ExportSettings(optionalInteger(width), optionalInteger(height), rate,
                         selectedCodec[0], bitrateBps, audio.isChecked(), last.stillDurationMs,
-                        optimized == null || optimized.isChecked(), suspendCards == null || suspendCards.isChecked());
+                        optimized == null || optimized.isChecked(), suspendCards == null || suspendCards.isChecked(),
+                        turbo != null && turbo.isChecked());
             } catch (NumberFormatException | ArithmeticException error) {
                 toast(tr("Check the resolution, frame rate, bit rate, and duration", "Проверьте разрешение, FPS, битрейт и длительность"));
                 return;
@@ -3199,7 +3223,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     ExportSettings.Codec.valueOf(preferences.getString(key + "codec", "H264")),
                     preferences.getInt(key + "bitrate", 0), preferences.getBoolean(key + "audio", true),
                     preferences.getLong(key + "still_ms", ExportSettings.DEFAULT_STILL_DURATION_MS),
-                    preferences.getBoolean(key + "optimized", true), preferences.getBoolean(key + "suspend_cards", true));
+                    preferences.getBoolean(key + "optimized", true), preferences.getBoolean(key + "suspend_cards", true),
+                    preferences.getBoolean(key + "turbo", false));
         } catch (IllegalArgumentException invalidSettings) {
             return ExportSettings.DEFAULT;
         }
@@ -3212,6 +3237,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 .putBoolean(key + "audio", settings.includeAudio)
                 .putBoolean(key + "optimized", settings.optimized)
                 .putBoolean(key + "suspend_cards", settings.suspendNodePreviews)
+                .putBoolean(key + "turbo", settings.turbo)
                 .putLong(key + "still_ms", settings.stillDurationMs).apply();
     }
 
@@ -3402,7 +3428,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openExportProgress() {
         closeExport();
-        LinearLayout panel = dialogContent(tr("Export video", "Экспорт видео"));
+        ExportService.Snapshot snapshot = ExportService.snapshot();
+        LinearLayout panel = dialogContent(snapshot.turbo ? tr("Turbo export", "Турбоэкспорт")
+                : tr("Export video", "Экспорт видео"));
         exportProgress = label(tr("Preparing…", "Подготовка…"), 14, true);
         addRow(panel, exportProgress, 9, -2);
         exportProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -3430,7 +3458,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         LinearLayout actions = row();
         addWeighted(actions, button(tr("Minimize", "Свернуть"), true, false, this::closeExport), dp(40), 0);
         addWeighted(actions, button(tr("Cancel", "Отмена"), false, true, () -> ExportService.cancel(this)), dp(40), 6);
-        observedExportId = ExportService.snapshot().jobId;
+        observedExportId = snapshot.jobId;
         exportDialog = showDialog(panel, actions);
         exportDialog.setOnDismissListener(dismissed -> {
             if (exportDialog == dismissed) clearExportDialog();
@@ -3442,15 +3470,24 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void showExportProgress() {
         handler.removeCallbacks(exportProgressTick);
         ExportService.Snapshot snapshot = ExportService.snapshot();
-        boolean suspend = snapshot.state == ExportService.State.RUNNING && snapshot.suspendNodePreviews;
+        boolean running = snapshot.state == ExportService.State.RUNNING;
+        boolean suspend = running && snapshot.suspendNodePreviews;
         if (exportCardsSuspended != suspend) {
             exportCardsSuspended = suspend;
             nodePreviews.setExportSuspended(suspend);
             editor.setPreviewProvider(showThumbnails && !suspend ? nodePreviews : null);
         }
+        boolean suspendOutput = running && snapshot.turbo;
+        if (turboOutputSuspended != suspendOutput) {
+            turboOutputSuspended = suspendOutput;
+            if (suspendOutput) preview.suspendForTurboExport();
+            preview.setVisibility(suspendOutput ? View.GONE : View.VISIBLE);
+            turboOutputNotice.setVisibility(suspendOutput ? View.VISIBLE : View.GONE);
+            if (!suspendOutput) preview.setActive(outputVisible && home == null);
+        }
         updateExportBadge(exportBadge, snapshot);
         updateExportBadge(homeExportBadge, snapshot);
-        if (snapshot.state == ExportService.State.RUNNING) {
+        if (running) {
             observedExportId = snapshot.jobId;
             if (exportDialog != null) {
                 String phase = switch (snapshot.phase) {

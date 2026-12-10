@@ -1,4 +1,4 @@
-# TouchSensor 0.8.1
+# TouchSensor 0.8.2
 
 [Русский](README.md) · **English**
 
@@ -60,6 +60,8 @@ The **Plugins** tab includes templates for a generator, a one-input effect, and 
 ## Export, recording, and screen output
 
 - **MP4 export** renders the project timeline at the chosen resolution, frame rate, and duration. You can select H.264 or H.265, set a bitrate, and include audio. Codec support depends on the device.
+- The result fills the export canvas with a centered crop when aspect ratios differ. A wide source in a 1080×1080 project fills the square file. Any background or padding you compose in the graph stays part of the image.
+- **Turbo export** enables optimized processing, pauses the editor's output preview, and reduces the frequency and size of export thumbnails. The export frame counter and time estimate stay live. Project resolution, frame rate, duration, codec, and audio settings are preserved.
 - **Optimized export** reuses static parts of the graph and reduces repeated reads when the source format supports it. Both optimization and pausing node-card previews are enabled by default. The export panel shows the current frame, latest preview, and estimated time remaining as the app measures render or file-write speed. The background notification includes the estimate and offers cancellation when notifications are allowed.
 - **Live output recording** saves the preview between **Start** and **Stop**. It supports graphs that use a camera, microphone, or `Screen In`. Recording has independent resolution and frame-rate settings. Its MP4 audio track comes from the active file-based audio route.
 

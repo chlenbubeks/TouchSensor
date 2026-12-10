@@ -61,16 +61,22 @@ final class AdvancedExport implements AutoCloseable {
     private static final String TAG = "TouchSensorExport";
     private static final Uri FRAME_SOURCE = Uri.parse("touchsensor-export://graph/frames");
     private static final int WAIT_MS = 8;
+    private static final int TURBO_WAIT_MS = 2;
+    private static final int DEFAULT_IN_FLIGHT = 2;
+    private static final int MAX_IN_FLIGHT = 4;
+    private static final long MAX_QUEUED_BITMAP_BYTES = 32L << 20;
     private final Context context;
     private final TopProgram program;
     private final ExportSettings settings;
     private final ProjectSettings project;
     private final GraphDocument.AudioRoute audioRoute;
     private final ExportProgress exportProgress;
+    private final boolean animated;
+    private final int waitMs;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             work -> new Thread(work, "touchsensor-export-frames"));
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final Semaphore frameCapacity = new Semaphore(2);
+    private final Semaphore frameCapacity = new Semaphore(DEFAULT_IN_FLIGHT);
     private final Paint picturePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF outputBounds = new RectF();
 
@@ -96,21 +102,28 @@ final class AdvancedExport implements AutoCloseable {
         this.project = project;
         this.audioRoute = audioRoute;
         this.exportProgress = exportProgress;
+        // The regular timeline analysis is deliberately conservative. Reuse a single upload when
+        // the graph compiler can also prove that every evaluated dependency is time independent.
+        animated = program.animated && (!settings.turbo || !program.root.frameInvariant);
+        waitMs = settings.turbo ? TURBO_WAIT_MS : WAIT_MS;
     }
 
     void prepare(Runnable onReady, Consumer<String> onError) {
         worker.execute(() -> {
             try {
-                if (settings.optimized && program.firstVideo != null) {
+                boolean optimized = settings.useOptimizedProcessing();
+                if (optimized && program.firstVideo != null) {
                     indexedVideo = new IndexedExportVideo(context, closed::get);
                 }
-                session = new TopProgram.Session(context,
-                        VideoExporter.GraphFrame.fillsFrame(settings.width, settings.height), indexedVideo,
-                        settings.optimized);
+                session = new TopProgram.Session(context, true, indexedVideo, optimized);
                 prepareTimeline();
                 totalFrames = project == null ? Math.max(1, Math.round(frameRate * (durationUs / 1_000_000f)))
                         : project.durationFrames();
                 outputBounds.set(0, 0, width, height);
+                if (settings.turbo && animated) {
+                    frameCapacity.release(turboCapacity(width, height, Runtime.getRuntime().maxMemory())
+                            - DEFAULT_IN_FLIGHT);
+                }
                 if (!closed.get()) {
                     progress = 0;
                     onReady.run();
@@ -122,6 +135,12 @@ final class AdvancedExport implements AutoCloseable {
                 }
             }
         });
+    }
+
+    static int turboCapacity(int width, int height, long heapBytes) {
+        long budget = Math.min(MAX_QUEUED_BITMAP_BYTES, heapBytes / 8);
+        long pixels = (long) width * height;
+        return (int) Math.max(DEFAULT_IN_FLIGHT, Math.min(MAX_IN_FLIGHT, budget / 4 / Math.max(1, pixels)));
     }
 
     private void prepareTimeline() throws IOException {
@@ -268,7 +287,7 @@ final class AdvancedExport implements AutoCloseable {
             @Override public Matrix getMatrix(long timestampUs) {
                 if (!closed.get() && timestampUs > lastTimestampUs) {
                     lastTimestampUs = timestampUs;
-                    if (program.animated) {
+                    if (animated) {
                         frameCapacity.release();
                     } else {
                         long count = Math.min(totalFrames, ++framesConsumed);
@@ -355,7 +374,8 @@ final class AdvancedExport implements AutoCloseable {
         double projectRate = project == null ? frameRate : (double) project.frameRate;
         Bitmap source = session.render(program, sceneWidth, sceneHeight, timestampUs / 1_000L, frameIndex, projectRate);
         boolean matches = source.getWidth() == width && source.getHeight() == height;
-        if (settings.optimized && matches && source.getConfig() == Bitmap.Config.ARGB_8888 && !source.hasAlpha()
+        if (settings.useOptimizedProcessing() && matches && source.getConfig() == Bitmap.Config.ARGB_8888
+                && !source.hasAlpha()
                 && (Build.VERSION.SDK_INT < 26 || source.getColorSpace() != null && source.getColorSpace().isSrgb())) {
             // Media3 recycles queued inputs. A copy leaves the render session's cache intact.
             Bitmap copy = source.copy(Bitmap.Config.ARGB_8888, false);
@@ -368,7 +388,7 @@ final class AdvancedExport implements AutoCloseable {
             canvas.drawBitmap(source, null, outputBounds, picturePaint);
             return result;
         }
-        float scale = Math.min(sceneWidth / (float) source.getWidth(), sceneHeight / (float) source.getHeight());
+        float scale = VideoExporter.GraphFrame.coverScale(width, height, source.getWidth(), source.getHeight());
         float contentWidth = source.getWidth() * scale;
         float contentHeight = source.getHeight() * scale;
         float x = (width - contentWidth) / 2f;
@@ -433,13 +453,13 @@ final class AdvancedExport implements AutoCloseable {
                 while (!closed.get() && consumer == null) {
                     consumer = listener.onOutputFormat(format);
                     if (consumer == null) {
-                        Thread.sleep(WAIT_MS);
+                        Thread.sleep(waitMs);
                     }
                 }
                 if (consumer == null || closed.get()) {
                     return;
                 }
-                if (program.animated) {
+                if (animated) {
                     TimestampIterator times = timeline();
                     long frameIndex = 0;
                     while (times.hasNext() && waitForFrameCapacity()) {
@@ -454,7 +474,7 @@ final class AdvancedExport implements AutoCloseable {
                     if (!queueFrame(consumer, 0, 1, false)) return;
                 }
                 if (!closed.get()) {
-                    if (program.animated) progress = 99;
+                    if (animated) progress = 99;
                     exportProgress.phase(ExportProgress.Phase.ENCODING);
                     consumer.signalEndOfVideoInput();
                 }
@@ -495,7 +515,7 @@ final class AdvancedExport implements AutoCloseable {
                         handedOff = true;
                         return result != SampleConsumer.INPUT_RESULT_END_OF_STREAM;
                     }
-                    Thread.sleep(WAIT_MS);
+                    Thread.sleep(waitMs);
                 }
                 return false;
             } finally {

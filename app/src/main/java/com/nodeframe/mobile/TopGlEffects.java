@@ -446,7 +446,7 @@ public final class TopGlEffects {
             Size size = outputWidth > 0 ? new Size(outputWidth, outputHeight)
                     : VideoExporter.GraphFrame.outputSize(inputWidth, inputHeight);
             float fit = contain ? Math.min(size.getWidth() / (float) inputWidth, size.getHeight() / (float) inputHeight)
-                    : VideoExporter.GraphFrame.stageFit(size.getWidth(), size.getHeight(), inputWidth, inputHeight);
+                    : VideoExporter.GraphFrame.coverScale(size.getWidth(), size.getHeight(), inputWidth, inputHeight);
             matrix.setScale(inputWidth * fit / size.getWidth(), inputHeight * fit / size.getHeight());
             return size;
         }

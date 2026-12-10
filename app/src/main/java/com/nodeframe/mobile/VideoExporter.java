@@ -71,7 +71,7 @@ public final class VideoExporter {
     public void start(GraphDocument.RenderPlan plan, Uri destination, ExportSettings settings,
                       Listener listener) {
         start(plan, plan == null ? null : plan.program, destination, settings, null, null,
-                new ExportProgress(), listener);
+                new ExportProgress(0L, settings != null && settings.turbo), listener);
     }
 
     void startProject(GraphDocument.RenderPlan plan, TopProgram program, Uri destination,
@@ -79,7 +79,7 @@ public final class VideoExporter {
                       ExportProgress exportProgress, Listener listener) {
         ExportSettings settings = new ExportSettings(project.width, project.height, project.frameRate,
                 options.codec, options.bitrateBitsPerSecond, options.includeAudio, options.stillDurationMs,
-                options.optimized, options.suspendNodePreviews);
+                options.optimized, options.suspendNodePreviews, options.turbo);
         start(plan, program, destination, settings, project, audio, exportProgress, listener);
     }
 
@@ -521,7 +521,7 @@ public final class VideoExporter {
             Size output = renderSize(inputWidth, inputHeight);
             int width = output.getWidth();
             int height = output.getHeight();
-            float fit = stageFit(width, height, inputWidth, inputHeight);
+            float fit = coverScale(width, height, inputWidth, inputHeight);
 
             // Convert GL coordinates to preview pixels, apply the graph, then return to GL.
             Matrix graphMatrix = new Matrix();
@@ -534,14 +534,14 @@ public final class VideoExporter {
             return output;
         }
 
-        static boolean fillsFrame(int width, int height) {
-            return width > 0 && height > 0 && (long) width * 9 != (long) height * 16;
+        static float coverScale(int width, int height, int sourceWidth, int sourceHeight) {
+            return Math.max(width / (float) sourceWidth, height / (float) sourceHeight);
         }
 
         static float stageFit(int width, int height, int sourceWidth, int sourceHeight) {
             float x = width / (float) sourceWidth;
             float y = height / (float) sourceHeight;
-            return fillsFrame(width, height) ? Math.max(x, y) : Math.min(x, y);
+            return (long) width * 9 != (long) height * 16 ? Math.max(x, y) : Math.min(x, y);
         }
 
         @Override
