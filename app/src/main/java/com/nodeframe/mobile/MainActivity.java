@@ -74,6 +74,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -126,6 +127,18 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int[] OUTPUT_WIDTHS = {0, 320, 480, 720, 960, 1280};
     private static final int[] CARD_WIDTHS = {0, 96, 160, 240, 320, 480};
     private static final int DEFAULT_RECORDING_RATE = 60;
+    private static final List<GraphDocument.Type> GEO_MENU_ORDER = Collections.unmodifiableList(Arrays.asList(
+            GraphDocument.Type.GEO_BOX, GraphDocument.Type.GEO_SPHERE, GraphDocument.Type.GEO_TRANSFORM,
+            GraphDocument.Type.GEO_MERGE, GraphDocument.Type.GEO_SWITCH, GraphDocument.Type.GEO_COPY,
+            GraphDocument.Type.GEO_MIRROR, GraphDocument.Type.GEO_ALIGN, GraphDocument.Type.GEO_COLOR,
+            GraphDocument.Type.GEO_NULL, GraphDocument.Type.GEO_PLANE, GraphDocument.Type.GEO_CYLINDER,
+            GraphDocument.Type.GEO_TORUS,
+            GraphDocument.Type.GEO_TWIST, GraphDocument.Type.GEO_BEND, GraphDocument.Type.GEO_TAPER,
+            GraphDocument.Type.GEO_SHEAR, GraphDocument.Type.GEO_SPHERIZE,
+            GraphDocument.Type.GEO_SUBDIVIDE, GraphDocument.Type.GEO_WELD, GraphDocument.Type.GEO_FLAT_NORMALS,
+            GraphDocument.Type.GEO_REVERSE, GraphDocument.Type.GEO_TRIANGLE_FILTER,
+            GraphDocument.Type.GEO_GRID, GraphDocument.Type.GEO_DISK, GraphDocument.Type.GEO_CONE,
+            GraphDocument.Type.GEO_CAPSULE, GraphDocument.Type.GEO_ICOSPHERE, GraphDocument.Type.GEO_SUPERELLIPSOID));
 
     private enum ScreenRequest { CAPTURE, OUTPUT, LIVE_APP, SNAPSHOT, TEST }
     private static final int BOTTOM_RESERVE = 62;
@@ -1474,6 +1487,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         LinearLayout content = dialogContent(tr("Nodes", "Ноды"), this::dismissSettings);
         View header = content.getChildAt(0);
         GraphDocument.Category[] categories = GraphDocument.Category.values();
+        List<GraphDocument.Type> allTypes = Arrays.asList(GraphDocument.Type.values());
         int[] selection = {0};
         LinearLayout tabs = row();
         TextView[] categoryButtons = new TextView[categories.length];
@@ -1511,9 +1525,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             list.removeAllViews();
             String normalized = nodeSearchKey(query).replace("blocktrack", "blobtrack");
             boolean searching = !normalized.isEmpty();
-            for (GraphDocument.Type type : GraphDocument.Type.values()) {
+            GraphDocument.Category selected = categories[selection[0]];
+            List<GraphDocument.Type> types = !searching && selected == GraphDocument.Category.GEO
+                    ? GEO_MENU_ORDER : allTypes;
+            for (GraphDocument.Type type : types) {
                 if (type == GraphDocument.Type.PLUGIN) continue;
-                if (!searching && type.category() != categories[selection[0]]) continue;
+                if (!searching && type.category() != selected) continue;
                 if (!matchesNodeSearch(normalized, type.searchNames())) continue;
                 String name = searching ? type.displayName() + " · " + type.category().name() : type.displayName();
                 addNodeMenuRow(list, name, NodeHelp.description(type), search, () -> {
@@ -1522,7 +1539,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     addNode(type);
                 });
             }
-            if (searching || categories[selection[0]] == GraphDocument.Category.TOP) {
+            if (searching || selected == GraphDocument.Category.TOP) {
                 for (NodePlugin plugin : pluginStore.plugins()) {
                     if (!matchesNodeSearch(normalized, plugin.name(), plugin.displayName(), "plugin", "плагин")) continue;
                     addNodeMenuRow(list, plugin.displayName(), pluginHelp(plugin), search, () -> {
@@ -2093,6 +2110,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     "Подключи меш GEO, чтобы изменить его в 3D.");
             case GEO_MERGE: return tr("Connect up to four GEO meshes to combine them. Unconnected inputs are ignored.",
                     "Подключи до четырёх мешей GEO, чтобы объединить их. Свободные входы пропускаются.");
+            case GEO_SWITCH: return tr("Connect up to four GEO meshes. The index selects one input from 0 to 3.",
+                    "Подключи до четырёх мешей GEO. Индекс выбирает один вход от 0 до 3.");
             case GEO_RENDER: return tr("Connect a GEO mesh on the left. The right output is a TOP image that you can connect to effects or export as video.",
                     "Подключи меш GEO слева. Справа выходит изображение TOP, к которому можно применить эффекты или экспортировать его в видео.");
             case AUDIO_COUNT: return tr("0 · Signal   1 · Reset   2 · Count step", "0 · Сигнал   1 · Сброс   2 · Шаг счёта");

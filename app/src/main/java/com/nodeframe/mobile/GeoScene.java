@@ -14,7 +14,7 @@ final class GeoScene {
     private static final float DEFAULT_RED = .30f;
     private static final float DEFAULT_GREEN = .65f;
     private static final float DEFAULT_BLUE = .95f;
-    private static final GeoScene EMPTY = new GeoScene(Collections.emptyList());
+    static final GeoScene EMPTY = new GeoScene(Collections.emptyList());
 
     record Bounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
         private Bounds union(Bounds other) {
@@ -39,9 +39,10 @@ final class GeoScene {
 
     /** Indexed triangles have counterclockwise winding when viewed from outside. */
     static final class Mesh {
-        private final float[] positions;
-        private final float[] normals;
-        private final int[] indices;
+        // Arrays are shared between immutable meshes. Operations copy before writing.
+        final float[] positions;
+        final float[] normals;
+        final int[] indices;
         private final Bounds bounds;
         private final float red, green, blue;
 
@@ -74,7 +75,7 @@ final class GeoScene {
     private final List<Mesh> meshes;
     private final Bounds bounds;
 
-    private GeoScene(List<Mesh> meshes) {
+    GeoScene(List<Mesh> meshes) {
         this.meshes = Collections.unmodifiableList(new ArrayList<>(meshes));
         Bounds total = null;
         for (Mesh mesh : meshes) total = total == null ? mesh.bounds : total.union(mesh.bounds);
@@ -83,6 +84,10 @@ final class GeoScene {
 
     List<Mesh> meshes() { return meshes; }
     Bounds bounds() { return bounds; }
+
+    static Mesh meshLike(Mesh source, float[] positions, float[] normals, int[] indices) {
+        return new Mesh(positions, normals, indices, Bounds.measure(positions), source.red, source.green, source.blue);
+    }
 
     static GeoScene evaluate(GraphDocument.Step step, GeoScene[] inputs) {
         return switch (step.type) {
@@ -95,12 +100,30 @@ final class GeoScene {
             case GEO_MERGE -> merge(inputs);
             case GEO_COLOR -> first(inputs).color(channel(step, 0), channel(step, 1), channel(step, 2));
             case GEO_NULL -> first(inputs);
+            case GEO_SWITCH -> input(inputs, switchPort(step));
+            case GEO_COPY -> first(inputs).copy(step);
+            case GEO_MIRROR -> first(inputs).mirror(step);
+            case GEO_ALIGN -> first(inputs).align(step);
+            case GEO_SUBDIVIDE, GEO_WELD, GEO_FLAT_NORMALS, GEO_REVERSE, GEO_TRIANGLE_FILTER ->
+                    GeoMeshOps.evaluate(step, first(inputs));
+            case GEO_TWIST, GEO_BEND, GEO_TAPER, GEO_SHEAR, GEO_SPHERIZE ->
+                    GeoDeform.evaluate(step, first(inputs));
+            case GEO_GRID, GEO_DISK, GEO_CONE, GEO_CAPSULE, GEO_ICOSPHERE, GEO_SUPERELLIPSOID ->
+                    GeoPrimitives.evaluate(step);
             default -> EMPTY;
         };
     }
 
+    static int switchPort(GraphDocument.Step step) {
+        return Math.round(limit(step.safeValue(0), 0, 3, 0));
+    }
+
     private static GeoScene first(GeoScene[] inputs) {
-        return inputs.length == 0 || inputs[0] == null ? EMPTY : inputs[0];
+        return input(inputs, 0);
+    }
+
+    private static GeoScene input(GeoScene[] inputs, int index) {
+        return index >= inputs.length || inputs[index] == null ? EMPTY : inputs[index];
     }
 
     private static GeoScene merge(GeoScene[] inputs) {
@@ -139,6 +162,12 @@ final class GeoScene {
         double sx = limit(step.safeValue(6), -1_000f, 1_000f, 1f);
         double sy = limit(step.safeValue(7), -1_000f, 1_000f, 1f);
         double sz = limit(step.safeValue(8), -1_000f, 1_000f, 1f);
+        return transform(tx, ty, tz, rx, ry, rz, sx, sy, sz);
+    }
+
+    private GeoScene transform(double tx, double ty, double tz, double rx, double ry, double rz,
+                               double sx, double sy, double sz) {
+        if (meshes.isEmpty()) return this;
         if (tx == 0 && ty == 0 && tz == 0 && rx == 0 && ry == 0 && rz == 0 && sx == 1 && sy == 1 && sz == 1) {
             return this;
         }
@@ -183,6 +212,59 @@ final class GeoScene {
             transformed.add(new Mesh(positions, normals, indices, Bounds.measure(positions), mesh.red, mesh.green, mesh.blue));
         }
         return new GeoScene(transformed);
+    }
+
+    private GeoScene copy(GraphDocument.Step step) {
+        if (meshes.isEmpty()) return this;
+        int count = Math.round(limit(step.safeValue(0), 1, 128, 3));
+        long vertices = 0, triangles = 0;
+        for (Mesh mesh : meshes) {
+            vertices += mesh.vertexCount();
+            triangles += mesh.triangleCount();
+        }
+        // Keep complete copies of the input group. Both the original and every copy count.
+        count = (int) Math.min(count, Math.min(MAX_MESHES / meshes.size(),
+                Math.min(MAX_VERTICES / Math.max(1, vertices), MAX_TRIANGLES / Math.max(1, triangles))));
+        if (count <= 1) return this;
+        double dx = limit(step.safeValue(1), -MAX_POSITION, MAX_POSITION, 1.5f);
+        double dy = limit(step.safeValue(2), -MAX_POSITION, MAX_POSITION, 0f);
+        double dz = limit(step.safeValue(3), -MAX_POSITION, MAX_POSITION, 0f);
+        double rx = angle(step, 4), ry = angle(step, 5), rz = angle(step, 6);
+        double factor = limit(step.safeValue(7), .001f, 10f, 1f);
+        List<Mesh> copies = new ArrayList<>(count * meshes.size());
+        copies.addAll(meshes);
+        for (int index = 1; index < count; index++) {
+            double scale = Math.max(.001d, Math.min(1_000d, Math.pow(factor, index)));
+            copies.addAll(transform(index * dx, index * dy, index * dz,
+                    index * rx, index * ry, index * rz, scale, scale, scale).meshes);
+        }
+        return new GeoScene(copies);
+    }
+
+    private GeoScene mirror(GraphDocument.Step step) {
+        if (meshes.isEmpty()) return this;
+        int axis = Math.round(limit(step.safeValue(0), 0, 2, 0));
+        double offset = 2d * limit(step.safeValue(1), -MAX_POSITION, MAX_POSITION, 0f);
+        GeoScene mirrored = transform(axis == 0 ? offset : 0, axis == 1 ? offset : 0, axis == 2 ? offset : 0,
+                0, 0, 0, axis == 0 ? -1 : 1, axis == 1 ? -1 : 1, axis == 2 ? -1 : 1);
+        return step.safeValue(2) >= .5f ? merge(new GeoScene[]{this, mirrored}) : mirrored;
+    }
+
+    private GeoScene align(GraphDocument.Step step) {
+        if (meshes.isEmpty()) return this;
+        double x = alignment(step, 0, bounds.minX(), bounds.maxX());
+        double y = alignment(step, 1, bounds.minY(), bounds.maxY());
+        double z = alignment(step, 2, bounds.minZ(), bounds.maxZ());
+        return transform(x, y, z, 0, 0, 0, 1, 1, 1);
+    }
+
+    private static double alignment(GraphDocument.Step step, int axis, float min, float max) {
+        return switch (Math.round(limit(step.safeValue(axis), 0, 3, 0))) {
+            case 1 -> -min;
+            case 2 -> -(min + (double) max) / 2;
+            case 3 -> -max;
+            default -> 0;
+        };
     }
 
     private static final class Rotation {
@@ -272,7 +354,7 @@ final class GeoScene {
         return mesh.scene();
     }
 
-    private static void cap(Builder mesh, Circle circle, float radius, float y, int normalY) {
+    static void cap(Builder mesh, Circle circle, float radius, float y, int normalY) {
         int center = mesh.vertex(0, y, 0, 0, normalY, 0);
         int count = circle.cos.length;
         for (int i = 0; i < count; i++) {
@@ -306,7 +388,7 @@ final class GeoScene {
         return mesh.scene();
     }
 
-    private static final class Circle {
+    static final class Circle {
         final double[] cos, sin;
 
         Circle(int count) {
@@ -320,7 +402,7 @@ final class GeoScene {
         }
     }
 
-    private static final class Builder {
+    static final class Builder {
         private final float[] positions, normals;
         private final int[] indices;
         private int vertexCount, triangleCount;
@@ -374,11 +456,11 @@ final class GeoScene {
         }
     }
 
-    private static float size(GraphDocument.Step step, int slot) {
+    static float size(GraphDocument.Step step, int slot) {
         return limit(step.safeValue(slot), .001f, 10_000f, 1f);
     }
 
-    private static int segments(GraphDocument.Step step, int slot, int minimum) {
+    static int segments(GraphDocument.Step step, int slot, int minimum) {
         return Math.round(limit(step.safeValue(slot), minimum, MAX_SEGMENTS, minimum));
     }
 
@@ -391,11 +473,11 @@ final class GeoScene {
         return Float.isFinite(degrees) ? Math.toRadians(degrees % 360f) : 0;
     }
 
-    private static float limit(float value, float min, float max, float fallback) {
+    static float limit(float value, float min, float max, float fallback) {
         return Float.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
     }
 
-    private static float world(double coordinate) {
+    static float world(double coordinate) {
         return (float) Math.max(-MAX_POSITION, Math.min(MAX_POSITION, coordinate));
     }
 }

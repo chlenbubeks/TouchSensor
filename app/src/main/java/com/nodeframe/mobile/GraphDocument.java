@@ -111,6 +111,10 @@ public final class GraphDocument {
                 case "НЕ A" -> "NOT A";
                 case "Радианы" -> "Radians";
                 case "Градусы" -> "Degrees";
+                case "Как есть" -> "Keep";
+                case "Минимум в ноль" -> "Minimum to zero";
+                case "Центр в ноль" -> "Center to zero";
+                case "Максимум в ноль" -> "Maximum to zero";
                 case "Перспектива" -> "Perspective";
                 case "Ортографическая" -> "Orthographic";
                 case "С освещением" -> "Shaded";
@@ -134,6 +138,15 @@ public final class GraphDocument {
 
     private static Parameter c(String label, String englishLabel, int value, String... choices) {
         return new Parameter(label, englishLabel, value, choices, true);
+    }
+
+    private static Parameter geoAxis(int axis) {
+        return c("Ось", "Axis", axis, "X", "Y", "Z");
+    }
+
+    private static Parameter geoAlignment(String axis, int mode) {
+        return c("Выравнивание " + axis, axis + " alignment", mode,
+                "Как есть", "Минимум в ноль", "Центр в ноль", "Максимум в ноль");
     }
 
     private static Parameter shuffleChannel(String label, String englishLabel, int value) {
@@ -546,6 +559,62 @@ public final class GraphDocument {
                 p("Зелёный", "Green", .65f, 0, 1, .01f),
                 p("Синий", "Blue", .95f, 0, 1, .01f)),
         GEO_NULL("GeoNull", "Без изменений", 1),
+        GEO_SWITCH("GeoSwitch", "Переключатель", 4, p("Индекс входа", "Input index", 0, 0, 3, 1)),
+        GEO_COPY("GeoCopy", "Копирование", 1,
+                p("Экземпляры с оригиналом", "Instances including original", 3, 1, 32, 1),
+                p("Шаг смещения X", "Translate X step", 1.5f, -10, 10, .01f),
+                p("Шаг смещения Y", "Translate Y step", 0, -10, 10, .01f),
+                p("Шаг смещения Z", "Translate Z step", 0, -10, 10, .01f),
+                p("Шаг поворота X, °", "Rotate X step, °", 0, -180, 180, 1),
+                p("Шаг поворота Y, °", "Rotate Y step, °", 0, -180, 180, 1),
+                p("Шаг поворота Z, °", "Rotate Z step, °", 0, -180, 180, 1),
+                p("Множитель масштаба", "Scale multiplier", 1, .01f, 3, .01f)),
+        GEO_MIRROR("GeoMirror", "Отражение", 1, geoAxis(0),
+                p("Положение плоскости", "Plane coordinate", 0, -10, 10, .01f),
+                c("Оставить оригинал", "Keep original", 1, "Выкл.", "Вкл.")),
+        GEO_ALIGN("GeoAlign", "Выравнивание", 1, geoAlignment("X", 2), geoAlignment("Y", 1), geoAlignment("Z", 2)),
+        GEO_SUBDIVIDE("Subdivide", "Подразбиение", 1, p("Уровни", "Levels", 1, 0, 3, 1)),
+        GEO_WELD("Weld", "Сварка вершин", 1, p("Допуск", "Tolerance", .001f, 0, .1f, .001f)),
+        GEO_FLAT_NORMALS("FlatNormals", "Плоские нормали", 1),
+        GEO_REVERSE("Reverse", "Разворот граней", 1),
+        GEO_TRIANGLE_FILTER("TriangleFilter", "Фильтр треугольников", 1,
+                p("Доля сохраняемых граней", "Keep fraction", .75f, 0, 1, .01f),
+                p("Зерно", "Seed", 0, -1000, 1000, 1)),
+        GEO_TWIST("Twist", "Скручивание", 1, p("Угол, °", "Angle, °", 90, -720, 720, 1), geoAxis(1)),
+        GEO_BEND("Bend", "Изгиб", 1, p("Угол, °", "Angle, °", 45, -180, 180, 1), geoAxis(1)),
+        GEO_TAPER("Taper", "Сужение", 1,
+                p("Масштаб в начале", "Start scale", .5f, 0, 4, .01f),
+                p("Масштаб в конце", "End scale", 1.5f, 0, 4, .01f), geoAxis(1)),
+        GEO_SHEAR("Shear", "Скос", 1,
+                p("X от Y", "X from Y", .5f, -4, 4, .01f), p("X от Z", "X from Z", 0, -4, 4, .01f),
+                p("Y от X", "Y from X", 0, -4, 4, .01f), p("Y от Z", "Y from Z", 0, -4, 4, .01f),
+                p("Z от X", "Z from X", 0, -4, 4, .01f), p("Z от Y", "Z from Y", 0, -4, 4, .01f)),
+        GEO_SPHERIZE("Spherize", "Сферизация", 1,
+                p("Сила", "Amount", .5f, 0, 1, .01f), p("Радиус (0 = авто)", "Radius (0 = auto)", 0, 0, 10, .01f)),
+        GEO_GRID("GeoGrid", "Сетка", 0, p("Ширина X", "Width X", 3, .01f, 10, .01f),
+                p("Глубина Z", "Depth Z", 3, .01f, 10, .01f),
+                p("Столбцы", "Columns", 12, 1, 64, 1), p("Строки", "Rows", 12, 1, 64, 1)),
+        GEO_DISK("Disk", "Диск", 0,
+                p("Внешний радиус", "Outer radius", 1, .01f, 10, .01f),
+                p("Внутренний радиус", "Inner radius", 0, 0, 10, .01f), p("Сегменты", "Segments", 48, 3, 128, 1)),
+        GEO_CONE("Cone", "Конус", 0,
+                p("Радиус", "Radius", .75f, .01f, 10, .01f), p("Высота Y", "Height Y", 1.8f, .01f, 10, .01f),
+                p("Сегменты", "Segments", 24, 3, 128, 1), c("Основание", "Base cap", 1, "Выкл.", "Вкл.")),
+        GEO_CAPSULE("Capsule", "Капсула", 0,
+                p("Радиус", "Radius", .5f, .01f, 10, .01f),
+                p("Высота цилиндра", "Cylinder height", 1.5f, 0, 10, .01f),
+                p("Сегменты полусферы", "Hemisphere segments", 8, 1, 64, 1),
+                p("Радиальные сегменты", "Radial segments", 24, 3, 128, 1)),
+        GEO_ICOSPHERE("Icosphere", "Икосфера", 0, p("Радиус", "Radius", 1, .01f, 10, .01f),
+                p("Подразбиения", "Subdivisions", 2, 0, 6, 1)),
+        GEO_SUPERELLIPSOID("Superellipsoid", "Суперэллипсоид", 0,
+                p("Радиус X", "Radius X", 1, .01f, 10, .01f),
+                p("Радиус Y", "Radius Y", 1, .01f, 10, .01f),
+                p("Радиус Z", "Radius Z", 1, .01f, 10, .01f),
+                p("Степень по широте", "Latitude exponent", .65f, .15f, 2, .01f),
+                p("Степень по долготе", "Longitude exponent", .65f, .15f, 2, .01f),
+                p("Сегменты по широте", "Latitude segments", 24, 2, 128, 1),
+                p("Сегменты по долготе", "Longitude segments", 36, 3, 128, 1)),
         GEO_RENDER("Render3D", "Рендер 3D", 1,
                 c("Проекция", "Projection", 0, "Перспектива", "Ортографическая"),
                 p("Камера X", "Camera X", 4, -20, 20, .01f),
@@ -622,6 +691,15 @@ public final class GraphDocument {
                 case GEO_TRANSFORM -> "Transform 3D";
                 case GEO_COLOR -> "Color";
                 case GEO_NULL -> "Null";
+                case GEO_SWITCH -> "Switch";
+                case GEO_COPY -> "Copy";
+                case GEO_MIRROR -> "Mirror";
+                case GEO_ALIGN -> "Align";
+                case GEO_GRID -> "Grid";
+                case GEO_FLAT_NORMALS -> "Flat Normals";
+                case GEO_TRIANGLE_FILTER -> "Triangle Filter";
+                case GEO_SUBDIVIDE, GEO_WELD, GEO_REVERSE, GEO_TWIST, GEO_BEND, GEO_TAPER, GEO_SHEAR,
+                        GEO_SPHERIZE, GEO_DISK, GEO_CONE, GEO_CAPSULE, GEO_ICOSPHERE, GEO_SUPERELLIPSOID -> namePrefix;
                 case GEO_RENDER -> "Render 3D";
                 default -> title;
             };
@@ -638,6 +716,10 @@ public final class GraphDocument {
                     return Category.AUDIO;
                 case GEO_BOX: case GEO_SPHERE: case GEO_PLANE: case GEO_CYLINDER: case GEO_TORUS:
                 case GEO_TRANSFORM: case GEO_MERGE: case GEO_COLOR: case GEO_NULL:
+                case GEO_SWITCH: case GEO_COPY: case GEO_MIRROR: case GEO_ALIGN:
+                case GEO_SUBDIVIDE: case GEO_WELD: case GEO_FLAT_NORMALS: case GEO_REVERSE: case GEO_TRIANGLE_FILTER:
+                case GEO_TWIST: case GEO_BEND: case GEO_TAPER: case GEO_SHEAR: case GEO_SPHERIZE:
+                case GEO_GRID: case GEO_DISK: case GEO_CONE: case GEO_CAPSULE: case GEO_ICOSPHERE: case GEO_SUPERELLIPSOID:
                     return Category.GEO;
                 default:
                     return Category.TOP;

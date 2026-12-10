@@ -243,8 +243,14 @@ final class TopProgram {
         boolean skipSecondInput = node.type == GraphDocument.Type.CHANNEL_SHUFFLE
                 && node.bindings().keySet().stream().noneMatch(index -> index < 4)
                 && !TopColorNodes.usesSecondInput(new GraphDocument.Step(node));
+        int geometryPort = -1;
+        if (node.type == GraphDocument.Type.GEO_SWITCH) {
+            if (node.common(0) >= .5f) geometryPort = 0;
+            else if (node.binding(0) == null) geometryPort = GeoScene.switchPort(new GraphDocument.Step(node));
+        }
         for (int i = 0; i < inputCount; i++) {
-            if ((i == 1 && skipSecondInput) || selector != null && ((node.type == GraphDocument.Type.SWITCH
+            if ((geometryPort >= 0 && i != geometryPort) || (i == 1 && skipSecondInput)
+                    || selector != null && ((node.type == GraphDocument.Type.SWITCH
                     && node.binding(0) == null && node.binding(1) == null && node.binding(2) == null
                     && !usesSwitchInput(selector, i, inputCount))
                     || (node.type == GraphDocument.Type.COMPOSITE && node.binding(6) == null && node.binding(7) == null
@@ -673,11 +679,17 @@ final class TopProgram {
             if (op.common[0] >= .5f) {
                 result = op.inputs.isEmpty() ? null : evaluateGeometry(op.inputs.get(0), ms);
             } else {
+                GraphDocument.Step step = resolveStep(op, ms);
                 GeoScene[] inputs = new GeoScene[op.inputs.size()];
-                for (int index = 0; index < inputs.length; index++) {
-                    inputs[index] = evaluateGeometry(op.inputs.get(index), ms);
+                if (step.type == GraphDocument.Type.GEO_SWITCH) {
+                    int selected = GeoScene.switchPort(step);
+                    inputs[selected] = evaluateGeometry(op.inputs.get(selected), ms);
+                } else {
+                    for (int index = 0; index < inputs.length; index++) {
+                        inputs[index] = evaluateGeometry(op.inputs.get(index), ms);
+                    }
                 }
-                result = GeoScene.evaluate(resolveStep(op, ms), inputs);
+                result = GeoScene.evaluate(step, inputs);
             }
             cache.put(op, result);
             int limit = cache == staticGeometry ? 8 : 24;

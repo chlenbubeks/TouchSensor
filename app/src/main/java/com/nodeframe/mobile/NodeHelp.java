@@ -130,6 +130,46 @@ final class NodeHelp {
                     "Назначает подключённой геометрии однотонный материал RGB.");
             case GEO_NULL -> tr("Passes geometry through unchanged so you can reuse a named point in the graph.",
                     "Передаёт геометрию дальше и служит именованной точкой в графе.");
+            case GEO_SWITCH -> tr("Selects one of the four geometry inputs by index. An empty input produces an empty scene.",
+                    "Выбирает один из четырёх входов по индексу. Пустой вход даёт пустую сцену.");
+            case GEO_COPY -> tr("Duplicates a scene with a translation, rotation, and scale step per instance.",
+                    "Копирует сцену с пошаговым смещением, поворотом и масштабированием.");
+            case GEO_MIRROR -> tr("Reflects geometry across an axis-aligned plane and optionally keeps the original.",
+                    "Отражает геометрию относительно плоскости и при необходимости оставляет оригинал.");
+            case GEO_ALIGN -> tr("Moves the bounds of a scene to the origin independently along each axis.",
+                    "Привязывает минимум, центр или максимум границ сцены к нулю отдельно по каждой оси.");
+            case GEO_SUBDIVIDE -> tr("Splits each triangle into four per level without smoothing the surface.",
+                    "Делит каждый треугольник на четыре за уровень и сохраняет форму поверхности.");
+            case GEO_WELD -> tr("Joins nearby vertices within each mesh and removes degenerate triangles.",
+                    "Объединяет близкие вершины внутри каждой модели и убирает вырожденные треугольники.");
+            case GEO_FLAT_NORMALS -> tr("Sets one normal per triangle for faceted lighting.",
+                    "Задаёт одну нормаль на треугольник для гранёного освещения.");
+            case GEO_REVERSE -> tr("Reverses triangle winding and flips the normals.",
+                    "Меняет порядок обхода треугольников и разворачивает нормали.");
+            case GEO_TRIANGLE_FILTER -> tr("Keeps a configurable fraction of triangles using a repeatable seed.",
+                    "Оставляет заданную долю треугольников. Одно и то же зерно повторяет выбор.");
+            case GEO_TWIST -> tr("Twists the mesh around an axis across its length.",
+                    "Скручивает модель вокруг выбранной оси по всей её длине.");
+            case GEO_BEND -> tr("Bends the mesh along an arc with a configurable axis and angle.",
+                    "Изгибает модель по дуге с выбранной осью и углом.");
+            case GEO_TAPER -> tr("Varies the cross-section scale between the two ends of the mesh.",
+                    "Меняет масштаб поперечного сечения от одного конца модели к другому.");
+            case GEO_SHEAR -> tr("Skews the mesh by mixing each coordinate with the other axes.",
+                    "Скашивает модель, смещая координаты пропорционально значениям на других осях.");
+            case GEO_SPHERIZE -> tr("Moves vertices toward a sphere around the center of the scene.",
+                    "Смещает вершины к сфере вокруг центра сцены.");
+            case GEO_GRID -> tr("Creates a subdivided plane in XZ, ready for deformation.",
+                    "Создаёт плоскость XZ с ячейками, удобную для деформаций.");
+            case GEO_DISK -> tr("Creates a filled disk or an annulus in XZ.",
+                    "Создаёт заполненный диск или кольцо в плоскости XZ.");
+            case GEO_CONE -> tr("Creates an upright cone with an optional base cap.",
+                    "Создаёт конус вдоль оси Y с настраиваемым основанием.");
+            case GEO_CAPSULE -> tr("Creates a cylinder with two hemispherical ends.",
+                    "Создаёт цилиндр с двумя полусферическими концами.");
+            case GEO_ICOSPHERE -> tr("Builds a sphere from an icosahedron with a configurable subdivision level.",
+                    "Строит сферу из икосаэдра с настраиваемым числом подразделений.");
+            case GEO_SUPERELLIPSOID -> tr("Generates a rounded box, ellipsoid, or diamond-like mesh by changing two exponents.",
+                    "Делает скруглённый бокс, эллипсоид или ромбовидную модель с помощью двух степеней.");
             case GEO_RENDER -> tr("Renders a GEO scene to a TOP texture with camera, lighting, and background controls.",
                     "Рисует сцену GEO в текстуру TOP. Можно настроить камеру, свет и фон.");
             case MATH_CONSTANT -> tr("Outputs fixed values on up to six numeric channels for use in expressions.",

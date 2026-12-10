@@ -1,4 +1,4 @@
-# TouchSensor 0.8.2
+# TouchSensor 0.8.3
 
 [Русский](README.md) · **English**
 
@@ -16,14 +16,14 @@ Home, the editor, and tool panels share light and dark themes. Node labels use d
 
 ## Features
 
-TouchSensor includes 86 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 106 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
 | TOP · 57 types | Image and video I/O, Render 3D, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
 | MATH · 13 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, and Timeline. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
-| GEO · 9 types | Box, Sphere, Plane, Cylinder, Torus, Transform 3D, Merge, Color, and Null. |
+| GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
 
 MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
 
