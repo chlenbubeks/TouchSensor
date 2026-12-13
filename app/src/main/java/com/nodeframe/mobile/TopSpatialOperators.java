@@ -33,12 +33,10 @@ final class TopSpatialOperators {
         if (background == null) return foreground;
         int width = foreground.getWidth();
         int height = foreground.getHeight();
-        int fit = step.valueCount() > 1 ? integer(step, 1, 0, 2) : 0;
-        boolean filter = step.valueCount() < 3 || step.safeValue(2) >= .5f;
-        Bitmap backdrop = fit(background, width, height, fit, filter);
         float amount = unit(step.safeValue(0));
-        if (amount == 0f) return backdrop;
         if (operation == 0 && amount == 1f && !foreground.hasAlpha()) return foreground;
+        Bitmap backdrop = backdrop(step, background, width, height);
+        if (amount == 0f) return backdrop;
         int[] colors = TopRaster.pixels(foreground);
         int[] row = new int[width];
         for (int y = 0; y < height; y++) {
@@ -49,6 +47,12 @@ final class TopSpatialOperators {
             }
         }
         return TopRaster.bitmap(colors, width, height);
+    }
+
+    static Bitmap backdrop(GraphDocument.Step step, Bitmap background, int width, int height) {
+        int mode = step.valueCount() > 1 ? integer(step, 1, 0, 2) : 0;
+        boolean filter = step.valueCount() < 3 || step.safeValue(2) >= .5f;
+        return fit(background, width, height, mode, filter);
     }
 
     private static Bitmap layerMix(GraphDocument.Step step, Bitmap[] sources) {

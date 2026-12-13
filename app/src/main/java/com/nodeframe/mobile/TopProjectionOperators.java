@@ -17,7 +17,7 @@ final class TopProjectionOperators {
     static Bitmap apply(GraphDocument.Step step, Bitmap[] inputs, int width, int height) {
         return switch (step.type) {
             case TOP_CUBE_MAP -> cubeAtlas(step, inputs, width, height);
-            case TOP_PROJECTION -> project(step, inputs[0], width, height);
+            case TOP_PROJECTION -> project(step, inputs[0], width, height, null);
             default -> throw new IllegalArgumentException(step.type.name());
         };
     }
@@ -48,7 +48,7 @@ final class TopProjectionOperators {
         return atlas;
     }
 
-    private static Bitmap project(GraphDocument.Step step, Bitmap source, int width, int height) {
+    static Bitmap project(GraphDocument.Step step, Bitmap source, int width, int height, FisheyeMap map) {
         if (source == null) return null;
         double scale = Math.min(1d, Math.min(MAX_EDGE / (double) Math.max(width, height),
                 Math.sqrt(pixelBudget() / ((double) width * height))));
@@ -61,9 +61,74 @@ final class TopProjectionOperators {
             equirectangular(input, pixels, outputWidth, outputHeight, yaw);
         } else {
             double halfFov = Math.toRadians(Math.max(1f, Math.min(360f, step.safeValue(2)))) * .5;
-            fisheye(input, pixels, outputWidth, outputHeight, yaw, halfFov);
+            if (map != null && map.prepare(outputWidth, outputHeight, halfFov)) {
+                map.draw(input, pixels, yaw);
+            } else {
+                fisheye(input, pixels, outputWidth, outputHeight, yaw, halfFov);
+            }
         }
         return TopRaster.bitmap(pixels, outputWidth, outputHeight);
+    }
+
+    /** A single session-local coordinate map. Symmetry gives four samples per angle pair.
+     * Cache angles in double precision so animated yaw still uses the original sampling math. */
+    static final class FisheyeMap {
+        private int width, height;
+        private double halfFov;
+        private double[] angles;
+
+        private boolean prepare(int w, int h, double fov) {
+            if (angles != null && w == width && h == height && fov == halfFov) return true;
+            int columns = (w + 1) / 2, rows = (h + 1) / 2;
+            int count = 2 * columns * rows;
+            angles = null;
+            if (count * 8L > Math.min(10L << 20, Runtime.getRuntime().maxMemory() / 32)) return false;
+            double[] table = new double[count];
+            double radius = Math.min(w, h) * .5;
+            for (int y = 0; y < rows; y++) {
+                double py = (h * .5 - y - .5) / radius;
+                for (int x = 0; x < columns; x++) {
+                    int i = 2 * (y * columns + x);
+                    double px = (x + .5 - w * .5) / radius;
+                    double distance = Math.sqrt(px * px + py * py);
+                    if (distance > 1) {
+                        table[i] = Double.NaN;
+                        continue;
+                    }
+                    double angle = distance * fov;
+                    double factor = distance == 0 ? fov : Math.sin(angle) / distance;
+                    table[i] = Math.atan2(px * factor, Math.cos(angle));
+                    table[i + 1] = Math.asin(Math.max(-1, Math.min(1, py * factor)));
+                }
+            }
+            width = w;
+            height = h;
+            halfFov = fov;
+            angles = table;
+            return true;
+        }
+
+        private void draw(Texture input, int[] pixels, double yaw) {
+            int i = 0;
+            for (int y = 0; y < (height + 1) / 2; y++) {
+                int top = y * width;
+                int bottom = (height - 1 - y) * width;
+                for (int x = 0; x < (width + 1) / 2; x++, i += 2) {
+                    double offset = angles[i];
+                    if (Double.isNaN(offset)) continue;
+                    double lat = angles[i + 1] / Math.PI;
+                    int right = width - 1 - x;
+                    double u = .5 + (yaw + offset) / FULL_TURN;
+                    double v = .5 + (yaw - offset) / FULL_TURN;
+                    pixels[top + x] = input.sphere(u, .5 - lat);
+                    if (right != x) pixels[top + right] = input.sphere(v, .5 - lat);
+                    if (bottom != top) {
+                        pixels[bottom + x] = input.sphere(u, .5 + lat);
+                        if (right != x) pixels[bottom + right] = input.sphere(v, .5 + lat);
+                    }
+                }
+            }
+        }
     }
 
     private static void fisheye(Texture input, int[] output, int width, int height, double yaw, double halfFov) {

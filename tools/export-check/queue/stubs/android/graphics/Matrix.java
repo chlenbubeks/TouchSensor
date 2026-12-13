@@ -1,0 +1,20 @@
+package android.graphics;
+public class Matrix {
+    private float scaleX = 1, scaleY = 1, translateX, translateY;
+    public void setScale(float x, float y) { scaleX = x; scaleY = y; translateX = 0; translateY = 0; }
+    public boolean postTranslate(float x, float y) { translateX += x; translateY += y; return true; }
+    public boolean postScale(float x, float y) {
+        scaleX *= x; translateX *= x; scaleY *= y; translateY *= y; return true;
+    }
+    public boolean postConcat(Matrix after) {
+        postScale(after.scaleX, after.scaleY);
+        return postTranslate(after.translateX, after.translateY);
+    }
+    public boolean isIdentity() { return scaleX == 1 && scaleY == 1 && translateX == 0 && translateY == 0; }
+    public void mapPoints(float[] xy) {
+        for (int i = 0; i < xy.length; i += 2) {
+            xy[i] = xy[i] * scaleX + translateX;
+            xy[i + 1] = xy[i + 1] * scaleY + translateY;
+        }
+    }
+}

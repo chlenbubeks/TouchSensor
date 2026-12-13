@@ -52,7 +52,7 @@ public final class VideoExporter {
         void onError(String message);
     }
 
-    private static final String TAG = "NodeframeExport";
+    private static final String TAG = "TouchSensorExport";
     private final Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ProgressHolder progress = new ProgressHolder();
@@ -176,6 +176,9 @@ public final class VideoExporter {
                                 fail(job, tr("The encoder did not keep the selected resolution", "Кодировщик не сохранил выбранное разрешение"));
                                 return;
                             }
+                            Log.i(TAG, "frames=" + result.videoFrameCount + " encoder=" + result.videoEncoderName
+                                    + " untilMuxedMs=" + (System.nanoTime() - job.startedNs) / 1_000_000
+                                    + (job.advanced == null ? "" : job.advanced.renderStats()));
                             job.transformer = null;
                             job.exportProgress.saving(result.videoFrameCount);
                             closeAdvanced(job);
@@ -413,6 +416,7 @@ public final class VideoExporter {
     }
 
     private void copyFile(Job job) throws IOException {
+        long start = System.nanoTime();
         long totalBytes = job.file.length();
         try (FileInputStream input = new FileInputStream(job.file);
              OutputStream output = context.getContentResolver()
@@ -429,6 +433,8 @@ public final class VideoExporter {
                 job.exportProgress.copying(copiedBytes, totalBytes);
             }
         }
+        if (!job.cancelled) Log.i(TAG, "savedBytes=" + totalBytes
+                + " saveMs=" + (System.nanoTime() - start) / 1_000_000);
     }
 
     private void finishCopy(Job job, String failure) {
@@ -484,6 +490,7 @@ public final class VideoExporter {
     }
 
     private static final class Job {
+        private final long startedNs = System.nanoTime();
         private final File file;
         private final Uri destination;
         private final Listener listener;

@@ -1,0 +1,7 @@
+# Export checks on the host JVM
+
+Run the debug build first. Use Bash, JDK 17, Android SDK 35, the Gradle dependencies cached by this project and the desktop JSON implementation from Maven Central, `com.vaadin.external.google:android-json:0.0.20131108.vaadin1`. Set `ANDROID_HOME` and `JSON_JAR` (absolute path to that jar), then run `bash tools/export-check/run.sh` from the project root. This check uses Gradle offline. It does not install an application.
+
+The harness loads the Android application's compiled Java classes. Test doubles provide array-backed bitmaps, simplified scaling, a simulated media timeline and an artificial Media3 consumer. It checks matching frames, binding/feedback history, precise presentation timestamps, source-frame reuse, queue retries, aspect ratios and cache limits. The two JSON files in `projects` are ordinary TouchSensor documents with visually identical animated output.
+
+Treat times as comparisons of CPU algorithms on the same host. These checks do not execute Android graphics, EGL, codecs, real media decoding, audio playback or MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.

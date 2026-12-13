@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Host JVM only. No Android device, emulator or SDK installation actions.
+set -euo pipefail
+cd "$(dirname "$0")"
+here=$PWD
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+json=${JSON_JAR:?Set JSON_JAR to the absolute path of android-json-0.0.20131108.vaadin1.jar}
+test -r "$json"
+test -r "$sdk/platforms/android-35/android.jar"
+(cd ../.. && ./gradlew --offline -q -I "$here/test-classpath.gradle" :app:exportTestClasspath) > "$out/gradle"
+compiled=$(sed -n 's/^EXPORT_CP=//p' "$out/gradle")
+test -n "$compiled"
+cp="$json:$sdk/platforms/android-35/android.jar:$compiled"
+mapfile -t graphics < <(find stubs decode -name '*.java' -print)
+javac -cp "$cp" -d "$out/check" "${graphics[@]}" ./*.java
+for test in ExportRegression ProjectionCheck MovieCheck ExportCacheAudit ProjectsAudit DecodeAudit IndexedFrameProbe CompareAudit
+do
+  java -Xms512m -Xmx512m -cp "$out/check:$cp" "com.nodeframe.mobile.$test" pts.txt
+done
+java -Xms128m -Xmx128m -cp "$out/check:$cp" com.nodeframe.mobile.DecodeAudit > "$out/small.tsv"
+awk -F '\t' '$1=="4K" && $9==30 && $11==30 {pass=1} END{exit !pass}' "$out/small.tsv"
+mapfile -t queue < <(find queue -name '*.java' -print)
+javac -cp "$cp" -d "$out/queue" "${queue[@]}"
+java -Dtouchsensor.probeQueue=true -Dtouchsensor.probeCover=true -cp "$out/queue:$cp" com.nodeframe.mobile.TurboCadenceProbe

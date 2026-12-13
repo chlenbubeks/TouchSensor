@@ -1,4 +1,4 @@
-# TouchSensor 0.8.5
+# TouchSensor 0.8.6
 
 [Русский](README.md) · **English**
 
@@ -26,6 +26,13 @@ TouchSensor includes 141 node types. You can edit two node inspectors at once, p
 | GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
 
 MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
+
+### Export improvements in 0.8.6
+
+- Optimized and Turbo exports skip hidden blend branches when the output size is known. Compatible adjacent filters share an intermediate buffer.
+- Faster opaque box blur and fisheye projection. Simple effect chains can reuse the previous picture when the decoder returns the same source frame. Project timing and frame count stay intact.
+- Compatible MP4 and MOV clips up to UHD can use indexed access. On small heaps the reader can request scaled frames at validated timestamps. Logcat reports export timings under `TouchSensorExport`.
+- [Host checks and two comparison projects](tools/export-check/README.md).
 
 ### Fixes in 0.8.5
 

@@ -84,6 +84,9 @@ final class AdvancedExport implements AutoCloseable {
     private TopProgram.Session session;
     private IndexedExportVideo indexedVideo;
     private volatile int progress = -1;
+    private volatile String renderStats = "";
+
+    String renderStats() { return renderStats; }
     private long durationUs;
     private long totalFrames;
     private float frameRate;
@@ -414,6 +417,9 @@ final class AdvancedExport implements AutoCloseable {
 
     private final class FrameLoader implements AssetLoader {
         private final Listener listener;
+        private long renderNs;
+        private long previewNs;
+        private long retries;
 
         FrameLoader(Listener listener) {
             this.listener = listener;
@@ -459,6 +465,7 @@ final class AdvancedExport implements AutoCloseable {
                 if (consumer == null || closed.get()) {
                     return;
                 }
+                long started = System.nanoTime();
                 if (animated) {
                     TimestampIterator times = timeline();
                     long frameIndex = 0;
@@ -475,6 +482,13 @@ final class AdvancedExport implements AutoCloseable {
                 }
                 if (!closed.get()) {
                     if (animated) progress = 99;
+                    long elapsed = System.nanoTime() - started;
+                    // Report once per completed job. Do not retain source paths or per-frame events.
+                    renderStats = " renderMs=" + renderNs / 1_000_000 + session.exportStats()
+                            + " thumbnailMs=" + previewNs / 1_000_000
+                            + " queueAndLoopMs=" + (elapsed - renderNs - previewNs) / 1_000_000
+                            + " queueRetries=" + retries
+                            + (indexedVideo == null ? "" : indexedVideo.stats());
                     exportProgress.phase(ExportProgress.Phase.ENCODING);
                     consumer.signalEndOfVideoInput();
                 }
@@ -502,19 +516,24 @@ final class AdvancedExport implements AutoCloseable {
                 throws IOException, InterruptedException {
             if (closed.get()) return false;
             exportProgress.rendering(frameIndex, totalFrames);
+            long before = System.nanoTime();
             Bitmap bitmap = frame(timestampUs, frameIndex - 1);
+            renderNs += System.nanoTime() - before;
             TimestampIterator times = individual
                     ? new ConstantRateTimestampIterator(timestampUs, timestampUs + 1, 1f)
                     : timeline();
             boolean handedOff = false;
             try {
+                before = System.nanoTime();
                 if (!closed.get()) exportProgress.rendered(frameIndex, bitmap);
+                previewNs += System.nanoTime() - before;
                 while (!closed.get()) {
                     int result = consumer.queueInputBitmap(bitmap, times);
                     if (result != SampleConsumer.INPUT_RESULT_TRY_AGAIN_LATER) {
                         handedOff = true;
                         return result != SampleConsumer.INPUT_RESULT_END_OF_STREAM;
                     }
+                    retries++;
                     Thread.sleep(waitMs);
                 }
                 return false;

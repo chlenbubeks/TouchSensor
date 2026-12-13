@@ -39,6 +39,11 @@ public final class TopEffects {
         return renderSteps(source, Collections.singletonList(step), width, height, null, 0);
     }
 
+    static Bitmap renderGroup(Bitmap source, List<GraphDocument.Step> steps) {
+        if (source == null) return null;
+        return renderSteps(source, steps, source.getWidth(), source.getHeight(), null, 0, true);
+    }
+
     static Bitmap renderVideoFrame(Bitmap source, GraphDocument.RenderPlan plan, int width, int height,
                                    Map<Integer, BlobTracker> trackers, long timeUs) {
         return renderSteps(source, plan.steps(), width, height, trackers, timeUs);
@@ -46,6 +51,11 @@ public final class TopEffects {
 
     private static Bitmap renderSteps(Bitmap source, List<GraphDocument.Step> steps, int width, int height,
                                       Map<Integer, BlobTracker> trackers, long timeUs) {
+        return renderSteps(source, steps, width, height, trackers, timeUs, false);
+    }
+
+    private static Bitmap renderSteps(Bitmap source, List<GraphDocument.Step> steps, int width, int height,
+                                      Map<Integer, BlobTracker> trackers, long timeUs, boolean preserveAlphaRounding) {
         if (source == null) {
             return null;
         }
@@ -105,6 +115,12 @@ public final class TopEffects {
                     }
                     apply(pixels, scratch, width, height, step);
                     pixelsChanged = true;
+                    // A standalone TOP stores premultiplied RGBA between steps. Keep Android's
+                    // rounding for translucent pixels while reusing the very same backing store.
+                    if (preserveAlphaRounding && index + 1 < steps.size() && !opaque(pixels)) {
+                        writePixels(stage, pixels);
+                        pixelsChanged = false;
+                    }
                     break;
             }
         }
@@ -143,6 +159,11 @@ public final class TopEffects {
 
     private static void writePixels(Bitmap stage, int[] pixels) {
         stage.setPixels(pixels, 0, stage.getWidth(), 0, 0, stage.getWidth(), stage.getHeight());
+    }
+
+    private static boolean opaque(int[] pixels) {
+        for (int color : pixels) if ((color >>> 24) != 255) return false;
+        return true;
     }
 
     private static void apply(int[] pixels, int[] scratch, int width, int height, GraphDocument.Step step) {
@@ -266,6 +287,10 @@ public final class TopEffects {
             offsets[tap + 4] = Integer.signum(tap) * Math.round(Math.abs(distance) * pixelRadius);
             total += weight;
         }
+        if (kernel == 0 && extend != 3 && length <= 16384 && opaque(input)) {
+            opaqueBox(input, output, lines, length, lineStep, pixelStep, offsets, extend);
+            return;
+        }
         for (int line = 0; line < lines; line++) {
             int base = line * lineStep;
             for (int position = 0; position < length; position++) {
@@ -283,6 +308,38 @@ public final class TopEffects {
                 output[base + position * pixelStep] = alpha == 0f ? 0
                         : argb(Math.round(alpha / total), Math.round(red / alpha),
                         Math.round(green / alpha), Math.round(blue / alpha));
+            }
+        }
+    }
+
+    // Same nine rounded sample offsets as the weighted pass. All weights are 1 and
+    // alpha is 255, so nearest rounding is exact with integer division by nine.
+    private static void opaqueBox(int[] input, int[] output, int lines, int length, int lineStep,
+                                  int pixelStep, int[] offsets, int extend) {
+        boolean vertical = pixelStep != 1;
+        int width = vertical ? lines : length;
+        int height = vertical ? length : lines;
+        int[] indices = new int[length * 9];
+        for (int p = 0; p < length; p++) {
+            for (int t = 0; t < 9; t++) {
+                indices[p * 9 + t] = edgeIndex(p + offsets[t], length, extend) * pixelStep;
+            }
+        }
+        for (int y = 0, dst = 0; y < height; y++) {
+            int base = vertical ? 0 : y * lineStep;
+            int index = vertical ? y * 9 : 0;
+            for (int x = 0; x < width; x++, dst++) {
+                // R and B have eight guard bits between them, more than enough for 9 samples.
+                int rb = 0, g = 0;
+                for (int t = 0; t < 9; t++) {
+                    int color = input[base + indices[index + t]];
+                    rb += color & 0x00ff00ff;
+                    g += (color >>> 8) & 255;
+                }
+                output[dst] = 0xff000000 | ((((rb >>> 16) + 4) / 9) << 16)
+                        | (((g + 4) / 9) << 8) | (((rb & 0xffff) + 4) / 9);
+                if (vertical) base += lineStep;
+                else index += 9;
             }
         }
     }
@@ -345,6 +402,8 @@ public final class TopEffects {
         float outputBlack = clamp(parameter(step, 6, 0f));
         float outputWhite = clamp(parameter(step, 7, 1f));
         boolean invert = choice(step, 8, 1, 0) == 1;
+        if (brightness == 0f && contrast == 1f && gamma == 1f && opacity == 1f && !invert
+                && inputBlack == 0f && inputWhite == 1f && outputBlack == 0f && outputWhite == 1f) return;
         int[] curve = new int[256];
         for (int i = 0; i < curve.length; i++) {
             float input = (invert ? 255 - i : i) / 255f;
@@ -399,6 +458,13 @@ public final class TopEffects {
         float strength = step.safeValue(0);
         boolean red = choice(step, 1, 1, 1) == 1, green = choice(step, 2, 1, 1) == 1;
         boolean blue = choice(step, 3, 1, 1) == 1, alpha = choice(step, 4, 1, 0) == 1;
+        if (strength == 0f) return;
+        if (strength == 1f) {
+            int mask = (red ? 0xff0000 : 0) | (green ? 0xff00 : 0) | (blue ? 255 : 0)
+                    | (alpha ? 0xff000000 : 0);
+            for (int i = 0; i < pixels.length; i++) pixels[i] ^= mask;
+            return;
+        }
         int[] curve = new int[256];
         for (int i = 0; i < curve.length; i++) {
             curve[i] = Math.max(0, Math.min(255, Math.round(i + (255 - 2 * i) * strength)));

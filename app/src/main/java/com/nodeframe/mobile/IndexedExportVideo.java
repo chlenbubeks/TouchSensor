@@ -22,8 +22,9 @@ import java.util.function.BooleanSupplier;
 /** Supplies exact indexed frames for local MP4/MOV clips on the export worker. */
 final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoCloseable {
     private static final int MAX_READERS = 2;
-    private static final int MAX_FRAMES = 36_000;
-    private static final int MAX_SOURCE_PIXELS = 2_500_000;
+    // At most ~1.65 MiB per timestamp table. Retain the time budget for slow providers.
+    private static final int MAX_FRAMES = 216_000;
+    private static final int MAX_SOURCE_PIXELS = 4096 * 2160;
     private static final int MAX_BATCH_PIXELS = 5_000_000;
     private static final int MAX_FORWARD_STEP = 3;
     private static final long INDEX_BUDGET_MS = 650;
@@ -68,6 +69,13 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         fallback.clear();
     }
 
+    String stats() {
+        int scaled = 0;
+        for (Reader reader : readers.values()) if (reader.maxForwardStep == 0) scaled++;
+        return " indexedSources=" + (readers.size() - scaled) + " scaledPtsSources=" + scaled
+                + " fallbackSources=" + fallback.size();
+    }
+
     /** Chooses the same timestamp as Android's closest-frame seek, including its forward tie break. */
     static int closestIndex(long[] timestamps, long timeUs) {
         int index = Arrays.binarySearch(timestamps, timeUs);
@@ -78,6 +86,13 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         return timeUs - timestamps[next - 1] < timestamps[next] - timeUs ? next - 1 : next;
     }
 
+    static int batchLimit(int pixels, long heapBytes) {
+        // Full-size UHD pictures are ~32 MiB each. On small heaps decode a scaled
+        // picture at the indexed PTS instead of materializing a full-resolution bitmap.
+        if (pixels > 2_500_000) return pixels * 4L <= heapBytes / 8 ? 1 : 0;
+        return Math.min(MAX_FORWARD_STEP, MAX_BATCH_PIXELS / pixels);
+    }
+
     // Kept behind an API 28 construction check because frame-index decoding was added in Android 9.
     @android.annotation.TargetApi(28)
     private static final class Reader implements AutoCloseable {
@@ -85,7 +100,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         private final long[] timestamps;
         private final int orientedWidth;
         private final int orientedHeight;
-        private final int maxForwardStep;
+        private int maxForwardStep;
         private int decoded = -1;
         private int lastIndex = -1;
         private int lastEdge = -1;
@@ -107,7 +122,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 boolean rotated = rotation == 90 || rotation == 270;
                 orientedWidth = rotated ? height : width;
                 orientedHeight = rotated ? width : height;
-                maxForwardStep = Math.min(MAX_FORWARD_STEP, MAX_BATCH_PIXELS / (width * height));
+                maxForwardStep = batchLimit(width * height, Runtime.getRuntime().maxMemory());
                 timestamps = index(context, uri, count, cancelled);
             } catch (IOException | RuntimeException error) {
                 close();
@@ -118,6 +133,29 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         Bitmap frame(long timeUs, int edge) throws IOException {
             int target = closestIndex(timestamps, timeUs);
             if (lastIndex == target && lastEdge == edge) return lastFrame;
+            lastFrame = null;
+            Bitmap picture = null;
+            if (maxForwardStep > 0) {
+                try {
+                    picture = indexedFrame(target, edge);
+                } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+                    // This decoder cannot deliver full-size indexed frames. Keep the
+                    // validated PTS table so upsampling still reuses identical frames.
+                    maxForwardStep = 0;
+                }
+            }
+            if (picture == null) {
+                picture = metadata.getScaledFrameAtTime(timestamps[target],
+                        MediaMetadataRetriever.OPTION_CLOSEST, edge, edge);
+                if (picture == null) throw new IOException("Could not decode the selected timestamp");
+            }
+            lastIndex = target;
+            lastEdge = edge;
+            lastFrame = picture;
+            return picture;
+        }
+
+        private Bitmap indexedFrame(int target, int edge) throws IOException {
             int start = decoded >= 0 && target > decoded && target - decoded <= maxForwardStep
                     ? decoded + 1 : target;
             List<Bitmap> batch = metadata.getFramesAtIndex(start, target - start + 1);
@@ -142,9 +180,6 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             }
             if (picture != selected) selected.recycle();
             decoded = target;
-            lastIndex = target;
-            lastEdge = edge;
-            lastFrame = picture;
             return picture;
         }
 

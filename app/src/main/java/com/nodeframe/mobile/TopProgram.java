@@ -369,6 +369,13 @@ final class TopProgram {
         private final VideoFrameProvider videoProvider;
         private final BitmapCache<Operation> staticFrames;
         private final BitmapCache<String> retainedVideoFrames;
+        private ExportGraphPlan exportPlan;
+        private long movieReadNs;
+        private long reusedPictures;
+
+        String exportStats() {
+            return " movieReadMs=" + movieReadNs / 1_000_000 + " reusedPictures=" + reusedPictures;
+        }
         private final LiveInputs devices;
         private final ValueSignals signals;
         private final Map<Operation, float[]> numeric = new HashMap<>();
@@ -428,9 +435,13 @@ final class TopProgram {
 
         Bitmap render(TopProgram program, int width, int height, long timeMs, long projectFrame, double projectRate)
                 throws IOException {
+            if (staticFrames != null && fillSources && (exportPlan == null || exportPlan.program != program)) {
+                exportPlan = new ExportGraphPlan(program, program.feedbackTargets.values());
+            }
             if (staticFrames != null && (frameWidth != width || frameHeight != height)) {
                 staticFrames.clear();
                 retainedVideoFrames.clear();
+                if (exportPlan != null) exportPlan.clearPicture();
             }
             if (timeMs < frameTime) resetHistory();
             if (program.screenInput || screenGeneration != Long.MIN_VALUE) {
@@ -503,7 +514,16 @@ final class TopProgram {
                 frameFeedbackTargets.put(id, entry.getValue());
             }
             Bitmap image;
+            Bitmap movieInput = null;
             try {
+                if (exportPlan != null && exportPlan.movie != null && videoProvider instanceof IndexedExportVideo) {
+                    movieInput = evaluate(exportPlan.movie, width, height, timeMs);
+                    Bitmap previous = exportPlan.previous(movieInput);
+                    if (previous != null) {
+                        reusedPictures++;
+                        return previous;
+                    }
+                }
                 image = evaluate(program.root, width, height, timeMs);
                 captureFeedback(width, height, timeMs);
             } finally {
@@ -511,9 +531,12 @@ final class TopProgram {
                 feedbackTargets = Collections.emptyMap();
             }
             if (image == null) return blank(width, height);
-            if (image.getWidth() == width && image.getHeight() == height) return image;
-            return canvasFit(image, width, height, fillSources ? 1 : 0, 1, 0, 0,
-                    program.root.common[4] >= .5f);
+            if (image.getWidth() != width || image.getHeight() != height) {
+                image = canvasFit(image, width, height, fillSources ? 1 : 0, 1, 0, 0,
+                        program.root.common[4] >= .5f);
+            }
+            if (movieInput != null) exportPlan.remember(movieInput, image);
+            return image;
         }
 
         int duration(TopProgram program) {
@@ -543,7 +566,25 @@ final class TopProgram {
                 }
             }
             Bitmap result;
-            if (op.step.type.category().isNumeric()) {
+            ExportGraphPlan.PixelGroup group = null;
+            Bitmap backdrop = null;
+            if (exportPlan != null && op.common[0] < .5f) {
+                group = exportPlan.group(op);
+                if (ExportGraphPlan.backgroundOnly(op)) {
+                    backdrop = evaluate(op.inputs.get(1), width, height, ms, !invariant);
+                }
+            }
+            if (backdrop != null) {
+                result = TopSpatialOperators.backdrop(resolveStep(op, ms), backdrop, width, height);
+            } else if (group != null) {
+                Bitmap input = evaluate(group.source, width, height, ms, !invariant);
+                result = TopEffects.renderGroup(input, group.steps);
+            } else if (exportPlan != null && op.step.type == GraphDocument.Type.TOP_PROJECTION
+                    && op.common[0] < .5f) {
+                GraphDocument.Step resolved = resolveStep(op, ms);
+                Bitmap input = evaluate(op.inputs.get(0), width, height, ms, !invariant);
+                result = TopProjectionOperators.project(resolved, input, width, height, exportPlan.projectionMap(op));
+            } else if (op.step.type.category().isNumeric()) {
                 result = ValueSignals.draw(evaluateSignal(op, ms),
                         op.step.type.hasSpectrumChannels(), width, height);
             } else if (op.step.type.category() == GraphDocument.Category.GEO) {
@@ -565,7 +606,10 @@ final class TopProgram {
                     if (stills.size() > 10) stills.remove(stills.keySet().iterator().next());
                 }
             } else if (op.step.type == GraphDocument.Type.VIDEO) {
-                result = movieFrame(op, resolveStep(op, ms), ms, width, height);
+                GraphDocument.Step resolved = resolveStep(op, ms);
+                long before = fillSources ? System.nanoTime() : 0;
+                result = movieFrame(op, resolved, ms, width, height);
+                if (fillSources) movieReadNs += System.nanoTime() - before;
             } else if (op.step.type == GraphDocument.Type.SCREEN_IN) {
                 result = screenFrame != null ? screenFrame
                         : sourcePlaceholder(width, height, tr("No screen capture frame", "Нет кадра экрана"));
@@ -601,11 +645,17 @@ final class TopProgram {
                 Bitmap[] sources = new Bitmap[op.inputs.size()];
                 boolean skipSecondInput = isChannelReorder(op.step.type)
                         && !TopColorNodes.usesSecondInput(resolved);
+                boolean haveLayerSize = false;
                 for (int i = 0; i < sources.length; i++) {
                     if (op.step.type == GraphDocument.Type.SWITCH && !usesSwitchInput(resolved, i, sources.length)) continue;
                     if (op.step.type == GraphDocument.Type.COMPOSITE && !usesCompositeInput(resolved, i, sources.length)) continue;
                     if (i == 1 && skipSecondInput) continue;
+                    if (exportPlan != null && op.step.type == GraphDocument.Type.TOP_LAYER_MIX
+                            && haveLayerSize && !op.bindings.containsKey(i) && resolved.safeValue(i) <= 0f) continue;
+                    if (exportPlan != null && op.step.type == GraphDocument.Type.TOP_REMAP
+                            && i == 1 && !op.bindings.containsKey(0) && resolved.safeValue(0) == 0f) continue;
                     sources[i] = evaluate(op.inputs.get(i), width, height, ms, !invariant);
+                    if (sources[i] != null) haveLayerSize = true;
                 }
                 if (op.step.type == GraphDocument.Type.TEXTURE_3D) {
                     result = texture3d(op, resolved, sources[0], ms);
@@ -950,6 +1000,7 @@ final class TopProgram {
         }
 
         void resetHistory() {
+            if (exportPlan != null) exportPlan.clearPicture();
             histories.clear();
             historyKeys.clear();
             lastFrame.clear();
@@ -990,6 +1041,7 @@ final class TopProgram {
 
         @Override public void close() {
             for (Clip clip : clips.values()) clip.close();
+            exportPlan = null;
             clips.clear();
             stills.clear();
             if (staticFrames != null) {

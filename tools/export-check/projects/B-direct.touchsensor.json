@@ -1,0 +1,79 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Export B-direct",
+  "settings": {
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "durationUnit": "FRAMES",
+    "durationFrames": 60
+  },
+  "selectedNodeId": "out",
+  "graph": {
+    "nodes": [
+      {
+        "id": "gradient",
+        "type": "RAMP",
+        "name": "Gradient",
+        "x": 15,
+        "y": 245,
+        "values": [
+          1,
+          0,
+          1,
+          0,
+          0,
+          0.5,
+          0.5,
+          0.04,
+          0.03,
+          0.17,
+          0.16,
+          0.82,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "id": "clock",
+        "type": "MATH_TIMELINE",
+        "name": "Clock",
+        "x": 15,
+        "y": 420
+      },
+      {
+        "id": "grade",
+        "type": "TOP_TONE_MAP",
+        "name": "Grade",
+        "x": 254,
+        "y": 245,
+        "bindings": {
+          "1": "Clock.seconds * 1.5 - 1"
+        }
+      },
+      {
+        "id": "out",
+        "type": "OUTPUT",
+        "name": "Output",
+        "x": 726,
+        "y": 165
+      }
+    ],
+    "connections": [
+      {
+        "from": "gradient",
+        "to": "grade",
+        "input": 0
+      },
+      {
+        "from": "grade",
+        "to": "out",
+        "input": 0
+      }
+    ],
+    "previewId": "out",
+    "outputId": "out"
+  }
+}
