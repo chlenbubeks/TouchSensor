@@ -4,7 +4,9 @@
 
 TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
+**[Download APK 0.9](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.9/TouchSensor-0.9.apk?raw=1)** · [Source ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.9/TouchSensor-0.9-source.zip?raw=1) · [All 30 versions](RELEASES.md) · [Node guide (Russian)](SKILL.md) · [Prism Cut video](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.9/TouchSensor-0.9-Prism-Cut.mp4?raw=1)
+
+Android 7.0+ · [Debug APK 0.9 and checksums](https://github.com/chlenbubeks/TouchSensor/releases/tag/v0.9) · [GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)
 
 The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
@@ -157,6 +159,8 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 | Subsystem | Main classes |
 | --- | --- |
 | Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
+| Montage | `Montage`, `MontageImport`, `MontageEditor`, `MontageStrip`, `MontagePixels` |
+| Animation, rhythm and particles | `AnimationCurve`, `KeyframeGraph`, `Rhythm`, `ParticleField` |
 | Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
 | TOP operators | `TopColorOperators`, `TopFilterOperators`, `TopSpatialOperators`, `TopProjectionOperators`, `TopSignalTexture` |
 | 3D geometry | `GeoScene`, `GeoRenderer` |
