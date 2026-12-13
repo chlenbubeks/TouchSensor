@@ -1,0 +1,3 @@
+d75876ad36d2ece1db53da1f7ed6941d986fc05a48d948f5c706e38a948be474  TouchSensor-0.8.4.apk
+d0cb91d58cf83793d22d24b5ad639a9de23b60ce025312c69940e6fa3a5e141e  TouchSensor-0.8.4-source.zip
+31eba7b377bc4b6c7c34abbfeefc96179a56a5cd48911d622ea91a555d359dc7  TouchSensor-0.8.4-SKILL.md

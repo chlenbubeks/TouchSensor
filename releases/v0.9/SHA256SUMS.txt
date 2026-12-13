@@ -1,0 +1,5 @@
+b1ba73aad94de269595f4c690e21e254df91ed906abfd30c74a5645f574d6cca  TouchSensor-0.9.apk
+3b0e96a4d4dd7fd26ba75497be82d3ea0c45d2e30defdd2bcca6e68cb5d2fe91  TouchSensor-0.9-source.zip
+a3ccdaada4c03a4261daec25c71fe3be7e7fd15476b97c66f871e2b8216368c0  TouchSensor-0.9-SKILL.md
+f16b74eb77d5520e44f09f95a2f5f1b6a9085df6742ce384a2438cb03ad7306e  Prism-Cut.touchsensor.json
+87a38af4d37683b99bd85d1b5525d725c7c820b28a80589a9ee4cc6a5c787abd  TouchSensor-0.9-Prism-Cut.mp4

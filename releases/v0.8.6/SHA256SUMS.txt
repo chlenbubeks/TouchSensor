@@ -1,0 +1,5 @@
+722e4944bbed61150ebef7b49ecb97762bfa9837227cfbd1b4944ff8d577127c  TouchSensor-0.8.6.apk
+170dc82a8b622cc5c3e9e21a9ca54f267c872a2b534ac40074b6144874a0dffe  TouchSensor-0.8.6-source.zip
+0f7defbce5da739b62e99666cd0fe22dd4d4dea929652d579496d0e5fbb70278  TouchSensor-0.8.6-SKILL.md
+e37797b616267f76ecb6ed65f247b1f94206ec8ba4a39ef27d1a90a6ebad9bbb  TouchSensor-0.8.6-export-audit.md
+359c219f9510599f0326cc3838e5d3e62bc5869422437a3a5a7faefbac84dddf  TouchSensor-0.8.6-export-tests.zip

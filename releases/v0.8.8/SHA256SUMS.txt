@@ -1,0 +1,5 @@
+0fc792defc706a5f72295661ec47abc0458503f364075b05da81fb4aeae64c9e  TouchSensor-0.8.8.apk
+86a497a88cd6a35d59e568a46e12cd4c79b76262727e971848f16d617fd3f792  TouchSensor-0.8.8-source.zip
+b2f2111ad19f2f854ab607e04cccf7dfdad7d7bf1e99562f69e23ca0220bd192  TouchSensor-0.8.8-SKILL.md
+620e6dcad3487fc2d4d913bf2cfcdec238df297745432853fa04bc5bc7db24d8  TouchSensor-Pulse-Garden.touchsensor.json
+7d28733b6229b9fa2eed5c6f6a72121e5a86fefbfc4c49b720f3742944bd4288  TouchSensor-Pulse-Garden.mp4
