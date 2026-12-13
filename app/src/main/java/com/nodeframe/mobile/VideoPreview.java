@@ -645,6 +645,12 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         }
     }
 
+    void refreshExternalSources() {
+        if (!hasProgram() || !(renderPlan.program.screenGrab || renderPlan.program.networkInput)) return;
+        failed = false;
+        refreshLiveSource();
+    }
+
     public void retryIfFailed() {
         if (failed) {
             failed = false;
@@ -1074,8 +1080,10 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             requestVideoFrame();
             return;
         }
-        if (playRequested && active && hostStarted && (program == null || program.animated)) {
+        boolean externalInput = program != null && program.networkInput;
+        if (active && hostStarted && (externalInput || playRequested && (program == null || program.animated))) {
             long intervalNs = frameRate == 0 ? 0 : 1_000_000_000L / frameRate;
+            if (externalInput && !playRequested) intervalNs = Math.max(intervalNs, 83_333_333L);
             long remaining = startedNs + intervalNs - SystemClock.elapsedRealtimeNanos();
             main.postDelayed(fallbackTick, Math.max(0, (remaining + 999_999) / 1_000_000));
         }

@@ -94,7 +94,7 @@ public final class ScreenSessionService extends Service {
     private static WeakReference<ScreenSessionService> currentService = new WeakReference<>(null);
     private static boolean editorForeground;
 
-    private enum Mode { DISPLAY, SNAPSHOT, APP_OVERLAY, OVERLAY_ONLY, TEST }
+    private enum Mode { DISPLAY, GRAB, SNAPSHOT, APP_OVERLAY, OVERLAY_ONLY, TEST }
 
     private record StatusMessage(String english, String russian) {
         String text() { return tr(english, russian); }
@@ -206,6 +206,26 @@ public final class ScreenSessionService extends Service {
         enqueue(context, null, null, checkedConsent(resultCode, resultData), Mode.DISPLAY);
     }
 
+    public static void startFrameGrab(Context context, String nodeId, int resultCode, Intent resultData) {
+        enqueue(context, null, null, checkedConsent(resultCode, resultData), Mode.GRAB, nodeId);
+    }
+
+    public static synchronized void cancelFrameGrab(Context context, String nodeId) {
+        Request request = frameGrabRequest();
+        if (request != null && (nodeId == null || nodeId.equals(request.grabNodeId))) stop(context);
+    }
+
+    public static synchronized boolean isGrabbing(String nodeId) {
+        Request request = frameGrabRequest();
+        return nodeId != null && request != null && !request.cancelled && nodeId.equals(request.grabNodeId);
+    }
+
+    private static Request frameGrabRequest() {
+        ScreenSessionService service = currentService.get();
+        Request request = pending != null ? pending : service == null ? null : service.active;
+        return request != null && request.mode == Mode.GRAB ? request : null;
+    }
+
     public static void startOutput(Context context, GraphDocument document, String nodeId,
                                    ProjectSettings settings, int resultCode, Intent resultData) {
         startOutput(context, document, nodeId, settings, resultCode, resultData, false);
@@ -297,7 +317,9 @@ public final class ScreenSessionService extends Service {
         }
     }
 
-    public static void stop(Context context) {
+    public static synchronized void stop(Context context) {
+        Request grab = frameGrabRequest();
+        if (grab != null) grab.cancelled = true;
         if (cancelPending()) return;
         if (!context.stopService(new Intent(context, ScreenSessionService.class))) {
             updateStatus(OFF, false, false);
@@ -337,9 +359,14 @@ public final class ScreenSessionService extends Service {
 
     private static synchronized void enqueue(Context context, TopProgram program,
                                              ProjectSettings settings, Intent consent, Mode mode) {
+        enqueue(context, program, settings, consent, mode, null);
+    }
+
+    private static synchronized void enqueue(Context context, TopProgram program,
+                                             ProjectSettings settings, Intent consent, Mode mode, String grabNodeId) {
         if (running) throw new IllegalStateException(tr("Stop the current screen session first", "Сначала остановите текущую экранную сессию"));
         long id = ++nextId;
-        pending = new Request(id, program, settings, consent, mode);
+        pending = new Request(id, program, settings, consent, mode, grabNodeId);
         updateStatus(new StatusMessage("Starting screen session…", "Запуск экранной сессии…"), true, false);
         Intent start = new Intent(context, ScreenSessionService.class).setAction(ACTION_START)
                 .putExtra(JOB_ID, id);
@@ -406,7 +433,7 @@ public final class ScreenSessionService extends Service {
         try {
             boolean projection = request.consent != null && !request.cancelled;
             StatusMessage message = request.cancelled ? STOPPING : switch (request.mode) {
-                case SNAPSHOT -> new StatusMessage("Snapshot in 3 seconds", "Снимок через 3 секунды");
+                case GRAB, SNAPSHOT -> new StatusMessage("Snapshot in 3 seconds", "Снимок через 3 секунды");
                 case APP_OVERLAY -> requiresLiveScopeCheck() ? CHECK_APP : WAIT_FOR_APP;
                 case DISPLAY -> new StatusMessage("Entire screen capture", "Захват всего экрана");
                 case OVERLAY_ONLY -> WAIT_FOR_FRAME;
@@ -695,8 +722,14 @@ public final class ScreenSessionService extends Service {
 
     private void showSnapshot(Capture source, Bitmap pixels) {
         if (capture != source || active != source.request) return;
+        if (source.request.cancelled) return;
         capture = null;
         source.close();
+        if (source.request.mode == Mode.GRAB) {
+            ScreenStillFrames.publish(source.request.grabNodeId, pixels);
+            finish(new StatusMessage("Screen Grab frame ready", "Кадр Screen Grab готов"), false);
+            return;
+        }
         ScreenFrames.publish(pixels);
         try {
             announce(WAIT_FOR_FRAME, false);
@@ -760,21 +793,24 @@ public final class ScreenSessionService extends Service {
         final TopProgram program;
         final ProjectSettings settings;
         final Mode mode;
+        final String grabNodeId;
         volatile boolean cancelled;
         Intent consent;
         float opacity;
 
-        Request(long id, TopProgram program, ProjectSettings settings, Intent consent, Mode mode) {
+        Request(long id, TopProgram program, ProjectSettings settings, Intent consent, Mode mode,
+                String grabNodeId) {
             this.id = id;
             this.program = program;
             this.settings = settings;
             this.consent = consent;
             this.mode = mode;
+            this.grabNodeId = grabNodeId;
             opacity = program == null ? 0f : program.root.step.value(0);
         }
 
         boolean snapshot() {
-            return mode == Mode.SNAPSHOT;
+            return mode == Mode.SNAPSHOT || mode == Mode.GRAB;
         }
 
         boolean choosesApp() {

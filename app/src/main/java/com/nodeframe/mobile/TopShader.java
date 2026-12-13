@@ -40,7 +40,7 @@ public final class TopShader implements AutoCloseable {
     private static final int MAX_EDGE = 4096;
     private static final int MAX_PIXELS = 4096 * 2160;
     private static final int MAX_PROGRAMS = 8;
-    private static final int INPUTS = 4;
+    private static final int INPUTS = 8;
     private static final float[] QUAD = {-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f};
     private static final Pattern TD_HELPER = Pattern.compile("\\b(vUV|sTD2DInputs|TDOutputSwizzle)\\b");
     private static final Pattern TD_OUTPUT = Pattern.compile(
@@ -85,7 +85,7 @@ public final class TopShader implements AutoCloseable {
 
     synchronized Bitmap renderPlugin(Bitmap[] sources, String code, int width, int height, float time,
                                      GraphDocument.Step step) {
-        if (sources.length > INPUTS) {
+        if (sources.length > 4) {
             throw new ShaderException(tr("GLSL supports up to four inputs",
                     "Поддерживается не больше четырёх входов GLSL"));
         }
@@ -114,7 +114,7 @@ public final class TopShader implements AutoCloseable {
             throw eglError(tr("Could not open the GLSL context", "Не удалось открыть контекст GLSL"));
         }
         try {
-            Program program = program(code);
+            Program program = program(code, Math.max(4, sources.length));
             prepareFrame(w, h);
             for (int input = 0; input < INPUTS; input++) {
                 if (!program.usesInput(input)) continue;
@@ -176,8 +176,9 @@ public final class TopShader implements AutoCloseable {
         surface = target;
     }
 
-    private Program program(String code) {
-        Program cached = programs.get(code);
+    private Program program(String code, int samplerCount) {
+        String key = samplerCount + ":" + code;
+        Program cached = programs.get(key);
         if (cached != null) {
             return cached;
         }
@@ -185,7 +186,7 @@ public final class TopShader implements AutoCloseable {
         try {
             fragment = compile(GLES20.GL_FRAGMENT_SHADER, code);
         } catch (ShaderException originalError) {
-            String adapted = adaptTdFragment(code);
+            String adapted = adaptTdFragment(code, samplerCount);
             if (adapted.equals(code)) throw originalError;
             fragment = compile(GLES20.GL_FRAGMENT_SHADER, adapted);
         }
@@ -208,7 +209,7 @@ public final class TopShader implements AutoCloseable {
                 GLES20.glDeleteShader(vertex);
                 if (status(linked, GLES20.GL_LINK_STATUS, false)) {
                     Program result = new Program(linked);
-                    programs.put(code, result);
+                    programs.put(key, result);
                     if (programs.size() > MAX_PROGRAMS) {
                         String oldest = programs.keySet().iterator().next();
                         GLES20.glDeleteProgram(programs.remove(oldest).id);
@@ -225,6 +226,10 @@ public final class TopShader implements AutoCloseable {
     }
 
     static String adaptTdFragment(String code) {
+        return adaptTdFragment(code, 4);
+    }
+
+    private static String adaptTdFragment(String code, int samplerCount) {
         if (!TD_HELPER.matcher(code).find()) return code;
         String fragment = VERSION.matcher(code).replaceAll("");
         Matcher output = TD_OUTPUT.matcher(fragment);
@@ -252,7 +257,7 @@ public final class TopShader implements AutoCloseable {
         if (Pattern.compile("\\bsTD2DInputs\\b").matcher(fragment).find()
                 && !Pattern.compile("\\b(?:lowp\\s+|mediump\\s+|highp\\s+)?sampler2D\\s+sTD2DInputs\\b")
                 .matcher(fragment).find()) {
-            prefix.append("uniform sampler2D sTD2DInputs[").append(INPUTS).append("];\n");
+            prefix.append("uniform sampler2D sTD2DInputs[").append(samplerCount).append("];\n");
         }
         if (Pattern.compile("\\bTDOutputSwizzle\\b").matcher(fragment).find()
                 && !Pattern.compile("\\bvec4\\s+TDOutputSwizzle\\s*\\(").matcher(fragment).find()) {

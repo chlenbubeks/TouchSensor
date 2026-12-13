@@ -459,7 +459,9 @@ public final class GraphEditor extends View {
             GraphDocument.Category inputCategory = node.inputCategory(input);
             int color = hovered && hoverInputRejected ? palette.rejectedWire : palette.wireColor(inputCategory, hovered);
             drawPort(canvas, x, portY, node.input(input) != null, hovered, color);
-            if (inputCount > 1) {
+            if (node.type == GraphDocument.Type.TOP_CUBE_MAP) {
+                drawInputLabel(canvas, x, portY, inputCategory, node.inputLabel(input), hovered);
+            } else if (inputCount > 1) {
                 int number = node.type == GraphDocument.Type.COMPOSITE ? input + 1 : input;
                 drawInputLabel(canvas, x, portY, inputCategory, Integer.toString(number), hovered);
             } else if (inputCategory != category) {

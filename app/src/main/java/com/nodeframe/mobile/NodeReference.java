@@ -7,7 +7,8 @@ final class NodeReference {
     private NodeReference() { }
 
     static String url(GraphDocument.Type type) {
-        if (type == GraphDocument.Type.SCREEN_IN || type == GraphDocument.Type.SCREEN_OUT) {
+        if (type == GraphDocument.Type.SCREEN_IN || type == GraphDocument.Type.SCREEN_OUT
+                || type == GraphDocument.Type.TOP_SCREEN_GRAB) {
             return page(type);
         }
         return GUIDE + page(type);
@@ -15,6 +16,40 @@ final class NodeReference {
 
     private static String page(GraphDocument.Type type) {
         return switch (type) {
+            case TOP_ADD -> "Add_TOP";
+            case TOP_ANALYZE -> "Analyze_TOP";
+            case TOP_ANTI_ALIAS -> "Anti_Alias_TOP";
+            case TOP_CHANNEL_MIX -> "Channel_Mix_TOP";
+            case TOP_CHOP_TO -> "CHOP_to_TOP";
+            case TOP_CONVOLVE -> "Convolve_TOP";
+            case TOP_CUBE_MAP -> "Cube_Map_TOP";
+            case TOP_DEPTH -> "Depth_TOP";
+            case TOP_DIFFERENCE -> "Difference_TOP";
+            case TOP_EMBOSS -> "Emboss_TOP";
+            case TOP_FUNCTION -> "Function_TOP";
+            case TOP_GLSL_MULTI -> "GLSL_Multi_TOP";
+            case TOP_HSV_TO_RGB -> "HSV_to_RGB_TOP";
+            case TOP_LAYER_MIX -> "Layer_Mix_TOP";
+            case TOP_LAYOUT -> "Layout_TOP";
+            case TOP_LIMIT -> "Limit_TOP";
+            case TOP_LUMA_LEVEL -> "Luma_Level_TOP";
+            case TOP_MATH -> "Math_TOP";
+            case TOP_MOVIE_FILE_OUT -> "Movie_File_Out_TOP";
+            case TOP_MULTIPLY -> "Multiply_TOP";
+            case TOP_NORMAL_MAP -> "Normal_Map_TOP";
+            case TOP_OVER -> "Over_TOP";
+            case TOP_PROJECTION -> "Projection_TOP";
+            case TOP_REMAP -> "Remap_TOP";
+            case TOP_REORDER -> "Reorder_TOP";
+            case TOP_RGB_TO_HSV -> "RGB_to_HSV_TOP";
+            case TOP_SCREEN -> "Screen_TOP";
+            case TOP_SPECTRUM -> "Spectrum_TOP";
+            case TOP_SSAO -> "SSAO_TOP";
+            case TOP_SUBTRACT -> "Subtract_TOP";
+            case TOP_TONE_MAP -> "Tone_Map_TOP";
+            case TOP_VIDEO_STREAM_IN -> "Video_Stream_In_TOP";
+            case TOP_VIDEO_STREAM_OUT -> "Video_Stream_Out_TOP";
+            case TOP_WEB_RENDER -> "Web_Render_TOP";
             case VIDEO, IMAGE -> "Movie_File_In_TOP";
             case TRANSFORM -> "Transform_TOP";
             case MIRROR -> "Mirror_TOP";
@@ -101,7 +136,7 @@ final class NodeReference {
             case AUDIO_ANALYZE -> "Analyze_CHOP";
             case AUDIO_OUT -> "Audio_Device_Out_CHOP";
             case AUDIO_COUNT -> "Count_CHOP";
-            case SCREEN_IN -> "https://developer.android.com/media/grow/media-projection";
+            case SCREEN_IN, TOP_SCREEN_GRAB -> "https://developer.android.com/media/grow/media-projection";
             case SCREEN_OUT -> "https://developer.android.com/reference/android/view/WindowManager.LayoutParams#TYPE_APPLICATION_OVERLAY";
         };
     }

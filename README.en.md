@@ -1,10 +1,10 @@
-# TouchSensor 0.8.3
+# TouchSensor 0.8.4
 
 [Русский](README.md) · **English**
 
 TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[Download TouchSensor 0.8.3](https://github.com/chlenbubeks/TouchSensor/releases/tag/v0.8.3)** · **[Release archive](RELEASES.md)** · **[Node and project guide (Russian)](SKILL.md)**
+**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
 
 The app defaults to English. To switch to Russian, go to **Settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
@@ -16,18 +16,24 @@ Home, the editor, and tool panels share light and dark themes. Node labels use d
 
 ## Features
 
-TouchSensor includes 106 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 141 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
-| TOP · 57 types | Image and video I/O, Render 3D, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
+| TOP · 92 types | Image and video I/O, Render 3D, depth and projection, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
 | MATH · 13 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, and Timeline. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
 | GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
 
 MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
 
-[GEO bug testing checklist (Russian)](GEO-BUG-TESTER.md)
+### New TOPs in 0.8.4
+
+The 35 new TOPs include channel math, tone mapping, dedicated blend modes, image filters, normal maps, depth, a luminance spectrum, and conversion between panoramas and cubemaps. CHOP to turns a MATH or AUDIO signal into a texture. GLSL Multi accepts up to eight texture inputs.
+
+Video Stream In accepts MJPEG or a periodically refreshed JPEG over HTTP(S). Video Stream Out serves an MJPEG stream on the same phone while the editor is visible. Web Render turns an HTTPS page into a texture. Screen Grab captures a single frame with Android permission, and Movie File Out opens MP4 export for the connected branch. NDI In and NDI Out require a compatible NDI runtime and are pending.
+
+Find the exact parameter slots, port types, and limits in the [new TOP catalog](SKILL.md#top--новые-типы-в-084).
 
 ## Quick start
 
@@ -97,10 +103,11 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 | --- | --- |
 | Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
 | Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
+| TOP operators | `TopColorOperators`, `TopFilterOperators`, `TopSpatialOperators`, `TopProjectionOperators`, `TopSignalTexture` |
 | 3D geometry | `GeoScene`, `GeoRenderer` |
 | Preview and MP4 | `VideoPreview`, `NodePreviews`, `VideoExporter`, `AdvancedExport`, `ExportService`, `LiveRecording` |
 | Plugins | `NodePlugin`, `PluginStore`, `TopShader` |
-| Capture and overlay | `LiveInputs`, `ScreenFrames`, `ScreenSessionService` |
+| Capture, overlay, and network video | `LiveInputs`, `ScreenFrames`, `ScreenStillFrames`, `ScreenSessionService`, `TopHttpSources`, `TopMjpegOutput` |
 
 ## License
 

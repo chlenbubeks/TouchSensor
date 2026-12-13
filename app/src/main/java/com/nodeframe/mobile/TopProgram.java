@@ -93,7 +93,7 @@ final class TopProgram {
                 case NOISE:
                     if (step.value(2) != 0f || bindings.containsKey(2)) return false;
                     break;
-                case GLSL:
+                case GLSL: case TOP_GLSL_MULTI:
                     if ((step.value(2) >= .5f || bindings.containsKey(2))
                             && (step.value(1) != 0f || bindings.containsKey(1)) && mightReadShaderTime()) {
                         return false;
@@ -106,6 +106,7 @@ final class TopProgram {
                     if (step.value(1) > 0f || bindings.containsKey(1)) return false;
                     break;
                 case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
+                case TOP_SCREEN_GRAB: case TOP_VIDEO_STREAM_IN: case TOP_WEB_RENDER:
                 case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case BLOB_TRACK:
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     return false;
@@ -148,10 +149,14 @@ final class TopProgram {
     final boolean screenInput;
     final boolean deviceInput;
     final boolean cameraInput;
+    final boolean networkInput;
+    final boolean screenGrab;
     private final Map<String, Operation> feedbackTargets;
+    private final Map<String, Bitmap> frozenScreenStills;
 
     private TopProgram(Operation root, String firstVideo, boolean animatedWithoutScreenInput, boolean screenInput,
-                       boolean deviceInput, boolean cameraInput, Map<String, Operation> feedbackTargets) {
+                       boolean deviceInput, boolean cameraInput, boolean networkInput, boolean screenGrab,
+                       Map<String, Operation> feedbackTargets, Map<String, Bitmap> frozenScreenStills) {
         this.root = root;
         this.firstVideo = firstVideo;
         this.animatedWithoutScreenInput = animatedWithoutScreenInput;
@@ -159,8 +164,11 @@ final class TopProgram {
         this.screenInput = screenInput;
         this.deviceInput = deviceInput;
         this.cameraInput = cameraInput;
-        liveInput = screenInput || deviceInput;
+        this.networkInput = networkInput;
+        this.screenGrab = screenGrab;
+        liveInput = screenInput || deviceInput || networkInput;
         this.feedbackTargets = Collections.unmodifiableMap(feedbackTargets);
+        this.frozenScreenStills = frozenScreenStills;
     }
 
     static TopProgram compile(GraphDocument document, String rootId) {
@@ -182,6 +190,8 @@ final class TopProgram {
         boolean screenInput = false;
         boolean deviceInput = false;
         boolean cameraInput = false;
+        boolean networkInput = false;
+        boolean screenGrab = false;
         String firstVideo = null;
         for (Operation op : visited.values()) {
             if (op == null) continue;
@@ -195,7 +205,7 @@ final class TopProgram {
                 case NOISE:
                     dynamic |= op.step.value(2) != 0 || op.bindings.containsKey(2);
                     break;
-                case GLSL:
+                case GLSL: case TOP_GLSL_MULTI:
                     dynamic |= (op.step.value(2) >= .5f || op.bindings.containsKey(2))
                             && (op.step.value(1) != 0 || op.bindings.containsKey(1));
                     break;
@@ -217,6 +227,13 @@ final class TopProgram {
                 case SCREEN_IN:
                     screenInput = true;
                     break;
+                case TOP_VIDEO_STREAM_IN: case TOP_WEB_RENDER:
+                    networkInput = true;
+                    dynamic = true;
+                    break;
+                case TOP_SCREEN_GRAB:
+                    screenGrab = true;
+                    break;
                 case MATH_RANDOM:
                     dynamic |= op.step.value(1) > 0f || op.bindings.containsKey(1);
                     break;
@@ -227,7 +244,19 @@ final class TopProgram {
                     break;
             }
         }
-        return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, cameraInput, feedbackTargets);
+        return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, cameraInput, networkInput,
+                screenGrab, feedbackTargets, null);
+    }
+
+    TopProgram freezeScreenGrabs() {
+        if (!screenGrab || frozenScreenStills != null) return this;
+        Map<String, Bitmap> stills = Collections.unmodifiableMap(ScreenStillFrames.snapshot());
+        return new TopProgram(root, firstVideo, animatedWithoutScreenInput, screenInput, deviceInput, cameraInput,
+                networkInput, true, feedbackTargets, stills);
+    }
+
+    private static boolean isChannelReorder(GraphDocument.Type type) {
+        return type == GraphDocument.Type.CHANNEL_SHUFFLE || type == GraphDocument.Type.TOP_REORDER;
     }
 
     private static Operation compile(GraphDocument graph, String id, Map<String, Operation> visited) {
@@ -240,7 +269,7 @@ final class TopProgram {
         List<Operation> inputs = new ArrayList<>(inputCount);
         GraphDocument.Step selector = node.type == GraphDocument.Type.SWITCH
                 || node.type == GraphDocument.Type.COMPOSITE ? new GraphDocument.Step(node) : null;
-        boolean skipSecondInput = node.type == GraphDocument.Type.CHANNEL_SHUFFLE
+        boolean skipSecondInput = isChannelReorder(node.type)
                 && node.bindings().keySet().stream().noneMatch(index -> index < 4)
                 && !TopColorNodes.usesSecondInput(new GraphDocument.Step(node));
         int geometryPort = -1;
@@ -264,10 +293,11 @@ final class TopProgram {
             inputs.add(compile(graph, node.referenceId, visited));
             if (inputs.get(0) == null) return null;
         } else if (node.hasInput() && node.type.category() == GraphDocument.Category.TOP
-                && node.type != GraphDocument.Type.GLSL
+                && !node.type.isBuiltInShader()
                 && node.type != GraphDocument.Type.PLUGIN
                 && node.type != GraphDocument.Type.GEO_RENDER
-                && node.type != GraphDocument.Type.CHANNEL_SHUFFLE
+                && !isChannelReorder(node.type)
+                && node.type != GraphDocument.Type.TOP_DEPTH
                 && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
                 && inputs.stream().allMatch(Objects::isNull)) return null;
         Map<String, Operation> channels = new LinkedHashMap<>();
@@ -287,10 +317,11 @@ final class TopProgram {
     @Override public boolean equals(Object value) {
         if (!(value instanceof TopProgram)) return false;
         TopProgram other = (TopProgram) value;
-        return root.equals(other.root) && feedbackTargets.equals(other.feedbackTargets);
+        return root.equals(other.root) && feedbackTargets.equals(other.feedbackTargets)
+                && Objects.equals(frozenScreenStills, other.frozenScreenStills);
     }
 
-    @Override public int hashCode() { return 31 * root.hashCode() + feedbackTargets.hashCode(); }
+    @Override public int hashCode() { return Objects.hash(root, feedbackTargets, frozenScreenStills); }
 
     static float switchIndex(GraphDocument.Step step, int count) {
         if (count <= 1) return 0f;
@@ -363,6 +394,9 @@ final class TopProgram {
         private Bitmap screenFrame;
         private long screenGeneration = Long.MIN_VALUE;
         private long cameraRevision = Long.MIN_VALUE;
+        private long networkGeneration = Long.MIN_VALUE;
+        private long stillGeneration = Long.MIN_VALUE;
+        private Map<String, Bitmap> frozenScreenStills;
         private final TopShader shader = new TopShader();
 
         Session(Context context) { this(context, false, null, false); }
@@ -417,6 +451,27 @@ final class TopProgram {
                     textures.clear();
                 }
                 cameraRevision = currentCamera;
+            }
+            if (program.frozenScreenStills != frozenScreenStills) {
+                frame.clear();
+                textures.clear();
+                frozenScreenStills = program.frozenScreenStills;
+            }
+            if (program.screenGrab && frozenScreenStills == null) {
+                long generation = ScreenStillFrames.generation();
+                if (generation != stillGeneration) {
+                    frame.clear();
+                    textures.clear();
+                    stillGeneration = generation;
+                }
+            }
+            if (program.networkInput) {
+                long generation = TopHttpSources.generation();
+                if (generation != networkGeneration) {
+                    frame.clear();
+                    textures.clear();
+                    networkGeneration = generation;
+                }
             }
             boolean newFrame = frameTime != timeMs || this.projectFrame != projectFrame || this.projectRate != projectRate;
             if (frameTime != timeMs) advanceFeedback();
@@ -510,6 +565,24 @@ final class TopProgram {
             } else if (op.step.type == GraphDocument.Type.SCREEN_IN) {
                 result = screenFrame != null ? screenFrame
                         : sourcePlaceholder(width, height, tr("No screen capture frame", "Нет кадра экрана"));
+            } else if (op.step.type == GraphDocument.Type.TOP_SCREEN_GRAB) {
+                result = frozenScreenStills == null ? ScreenStillFrames.frame(op.id)
+                        : frozenScreenStills.get(op.id);
+                if (result == null) {
+                    result = sourcePlaceholder(width, height, tr("No screenshot yet", "Снимка экрана ещё нет"));
+                }
+            } else if (op.step.type == GraphDocument.Type.TOP_VIDEO_STREAM_IN
+                    || op.step.type == GraphDocument.Type.TOP_WEB_RENDER) {
+                result = TopHttpSources.frame(context, op.id, op.step.type, width, height);
+                if (result == null) {
+                    result = sourcePlaceholder(width, height, tr("No network frame yet", "Сетевого кадра ещё нет"));
+                }
+            } else if (op.step.type == GraphDocument.Type.TOP_CHOP_TO) {
+                result = TopSignalTexture.channels(evaluateSignal(op.inputs.get(0), ms),
+                        resolveStep(op, ms), width, height);
+            } else if (op.step.type == GraphDocument.Type.TOP_DEPTH) {
+                result = GeoRenderer.renderDepth(evaluateGeometry(op.inputs.get(0), ms),
+                        resolveStep(op, ms), width, height);
             } else if (op.step.type == GraphDocument.Type.DEVICE_IN) {
                 result = deviceFrame(resolveStep(op, ms), width, height);
             } else if (op.step.type == GraphDocument.Type.GEO_RENDER) {
@@ -517,7 +590,7 @@ final class TopProgram {
             } else {
                 GraphDocument.Step resolved = resolveStep(op, ms);
                 Bitmap[] sources = new Bitmap[op.inputs.size()];
-                boolean skipSecondInput = op.step.type == GraphDocument.Type.CHANNEL_SHUFFLE
+                boolean skipSecondInput = isChannelReorder(op.step.type)
                         && !TopColorNodes.usesSecondInput(resolved);
                 for (int i = 0; i < sources.length; i++) {
                     if (op.step.type == GraphDocument.Type.SWITCH && !usesSwitchInput(resolved, i, sources.length)) continue;

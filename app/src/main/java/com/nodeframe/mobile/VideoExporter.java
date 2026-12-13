@@ -70,7 +70,7 @@ public final class VideoExporter {
     /** Call from the main thread. The destination must come from ACTION_CREATE_DOCUMENT. */
     public void start(GraphDocument.RenderPlan plan, Uri destination, ExportSettings settings,
                       Listener listener) {
-        start(plan, plan == null ? null : plan.program, destination, settings, null, null,
+        start(plan, plan == null || plan.program == null ? null : plan.program.freezeScreenGrabs(), destination, settings, null, null,
                 new ExportProgress(0L, settings != null && settings.turbo), listener);
     }
 

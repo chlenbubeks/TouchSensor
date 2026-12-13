@@ -278,6 +278,11 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         }
     }
 
+    void refreshExternalSources() {
+        sourceRefreshPending = true;
+        requestNow();
+    }
+
     private void requestNow() {
         main.removeCallbacks(tick);
         requested = false;
@@ -418,7 +423,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private Frame render(GraphDocument.RenderPlan plan, long elapsed, int width, int height, long projectFrame,
                          int projectRate) {
         CachedFrame previous = rendered.get(plan);
-        if (previous != null && !moving(plan)) {
+        if (previous != null && !moving(plan) && (plan.program == null || !plan.program.screenGrab)) {
             return previous.frame;
         }
         try {
@@ -530,6 +535,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             long interval = frameRate == 0 ? 0 : (1_000L + frameRate - 1) / frameRate;
             long work = SystemClock.elapsedRealtime() - batchStartedAt;
             schedule(Math.max(updated ? 0 : 4, interval - work));
+        } else if (snapshot.values().stream().anyMatch(plan -> plan.program != null && plan.program.networkInput)) {
+            schedule(Math.max(125, frameRate == 0 ? 0 : (1_000L + frameRate - 1) / frameRate));
         } else if (waitingForVideo && SystemClock.elapsedRealtime() < videoWarmupUntil) {
             schedule(VIDEO_RETRY_MS);
         }

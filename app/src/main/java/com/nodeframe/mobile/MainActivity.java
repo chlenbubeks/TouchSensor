@@ -76,10 +76,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
 
@@ -140,7 +142,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             GraphDocument.Type.GEO_GRID, GraphDocument.Type.GEO_DISK, GraphDocument.Type.GEO_CONE,
             GraphDocument.Type.GEO_CAPSULE, GraphDocument.Type.GEO_ICOSPHERE, GraphDocument.Type.GEO_SUPERELLIPSOID));
 
-    private enum ScreenRequest { CAPTURE, OUTPUT, LIVE_APP, SNAPSHOT, TEST }
+    private enum ScreenRequest { CAPTURE, GRAB, OUTPUT, LIVE_APP, SNAPSHOT, TEST }
     private static final int BOTTOM_RESERVE = 62;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -149,6 +151,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private final Runnable recordingTick = this::updateRecordingPanel;
     private final Runnable timelineTick = this::updateTimeline;
     private final Runnable screenStatusListener = this::updateScreenStatuses;
+    private final Runnable networkStatusTick = this::updateNetworkStatuses;
+    private final Set<String> activeNetworkNodes = new HashSet<>();
+    private long visibleScreenStillGeneration;
+    private long visibleNetworkGeneration;
     private GraphDocument document;
     private SharedPreferences preferences;
     private ProjectStore projectStore;
@@ -195,6 +201,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private final LinearLayout[] inspectorInputs = new LinearLayout[2];
     private final TextView[] inspectorMediaNames = new TextView[2];
     private final TextView[] inspectorScreenStatuses = new TextView[2];
+    private final TextView[] inspectorGrabStatuses = new TextView[2];
+    private final TextView[] inspectorNetworkStatuses = new TextView[2];
+    private final TextView[] inspectorNetworkControls = new TextView[2];
     private int nextInspector;
     private LinearLayout historyBar;
     private TextView undoButton;
@@ -737,6 +746,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             preview.setTimelinePlaying(false);
             preview.setActive(false);
             stopLiveDevices();
+            stopNetworkNodes();
             nodePreviews.setDocument(new GraphDocument());
             for (int index = 0; index < workspace.getChildCount(); index++) {
                 View child = workspace.getChildAt(index);
@@ -1254,8 +1264,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openCurrentProject() {
         ProjectStore.Project project = projectStore.current();
-        if (!project.id.equals(openProjectId) && ScreenSessionService.isRunning()) {
-            ScreenSessionService.stop(this);
+        if (!project.id.equals(openProjectId)) {
+            if (ScreenSessionService.isRunning()) ScreenSessionService.stop(this);
+            ScreenStillFrames.clearAll();
+            stopNetworkNodes();
         }
         closeInspector(0);
         closeInspector(1);
@@ -1757,6 +1769,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         history.finishEdit();
         String revision = redo ? history.redo() : history.undo();
         if (revision == null) return;
+        stopNetworkNodes();
+        ScreenSessionService.cancelFrameGrab(this, null);
         String selected = editor.getSelectedNodeId();
         String[] opened = inspectorIds.clone();
         switchingProject = true;
@@ -1796,6 +1810,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             ScreenSessionService.updateOverlayOpacity(screenOutput.id, screenOutput.value(0));
         }
         editor.refresh();
+        Set<String> screenGrabs = new HashSet<>();
+        for (GraphDocument.Node node : document.nodes()) {
+            if (node.type == GraphDocument.Type.TOP_SCREEN_GRAB) screenGrabs.add(node.id);
+        }
+        ScreenStillFrames.retain(screenGrabs);
+        refreshScreenStillSources();
         if (showThumbnails) nodePreviews.setDocument(document);
         preview.setRenderPlan(document.resolvePreview());
         GraphDocument.AudioRoute audio = document.resolveAudioRoute();
@@ -1840,6 +1860,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         inspectorIds[slot] = null;
         inspectorMediaNames[slot] = null;
         inspectorScreenStatuses[slot] = null;
+        inspectorGrabStatuses[slot] = null;
+        inspectorNetworkStatuses[slot] = null;
+        inspectorNetworkControls[slot] = null;
         editor.setInspectedNodes(inspectorIds[0], inspectorIds[1]);
     }
 
@@ -1890,6 +1913,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 showOutput(true, !outputVisible);
             }), 7, dp(40));
         }
+        if (node.type == GraphDocument.Type.TOP_MOVIE_FILE_OUT) {
+            addRow(content, button(tr("Export MP4…", "Экспорт MP4…"), true, false,
+                    () -> beginExport(node.id)), 6, dp(42));
+        }
+        if (node.type == GraphDocument.Type.TOP_SCREEN_GRAB) addFrameGrabActions(content, node, panel);
+        if (isNetworkNode(node.type)) addNetworkActions(content, node, panel);
         if (node.type == GraphDocument.Type.SCREEN_OUT) {
             float percent = Math.max(0f, Math.min(1f, node.value(0))) * 100f;
             addNumericProperty(content, tr("Overlay opacity, %", "Непрозрачность слоя, %"), Math.round(percent), 0, 100, 1,
@@ -1902,6 +1931,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addSelectSource(content, node);
         }
         if (node.type == GraphDocument.Type.TEXT || node.type == GraphDocument.Type.GLSL
+                || node.type == GraphDocument.Type.TOP_GLSL_MULTI
                 || node.type == GraphDocument.Type.PLUGIN) {
             addNodeText(content, node);
         }
@@ -1936,7 +1966,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             guide.setTextColor(mutedColor());
             addRow(content, guide, 8, -2);
         }
-        if (geometry || node.type == GraphDocument.Type.GEO_RENDER) {
+        if (geometry || node.type == GraphDocument.Type.GEO_RENDER || isNetworkNode(node.type)
+                || node.type == GraphDocument.Type.TOP_GLSL_MULTI
+                || node.type == GraphDocument.Type.TOP_MOVIE_FILE_OUT || node.type == GraphDocument.Type.TOP_SCREEN_GRAB) {
             addRow(content, button(tr("Node help", "Справка о ноде"), false, false,
                     () -> showNodeHelp(title, NodeHelp.description(node.type), name)), 7, dp(36));
         } else {
@@ -2039,11 +2071,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, common, 0, -2);
 
         addRow(content, button(tr("Reset parameters", "Сбросить параметры"), false, false, () -> {
+            if (isNetworkNode(node.type)) stopNetworkNode(node.id);
             node.resetParameters();
             onGraphChanged();
             showInspector(node, panel);
         }), 7, dp(42));
         addRow(content, button(tr("Delete", "Удалить"), false, true, () -> {
+            if (isNetworkNode(node.type)) stopNetworkNode(node.id);
+            if (node.type == GraphDocument.Type.TOP_SCREEN_GRAB) ScreenSessionService.cancelFrameGrab(this, node.id);
             closeInspector(panel);
             document.remove(node.id);
             editor.selectNode(null);
@@ -2064,6 +2099,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         inspectorIds[panel] = node.id;
         inspectorInputs[panel] = inputs;
         refreshInspectorInputs(panel);
+        if (isNetworkNode(node.type)) updateNetworkStatuses();
+        if (node.type == GraphDocument.Type.TOP_SCREEN_GRAB) updateScreenStatuses();
         editor.setInspectedNodes(inspectorIds[0], inspectorIds[1]);
     }
 
@@ -2083,6 +2120,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             disconnect.setVisibility(upstream == null ? View.GONE : View.VISIBLE);
             if (upstream == null) continue;
             String inputName = node.type == GraphDocument.Type.PLUGIN || node.type == GraphDocument.Type.GEO_RENDER
+                    || node.type == GraphDocument.Type.TOP_GLSL_MULTI
                     ? node.inputLabel(port)
                     : Integer.toString(node.type == GraphDocument.Type.COMPOSITE ? port + 1 : port);
             String label = tr("Disconnect input ", "Отключить вход ") + inputName + " · " + upstream.name();
@@ -2106,6 +2144,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             case FEEDBACK: return tr("0 · New frame   1 · Initial frame", "0 · Новый кадр   1 · Начальный кадр");
             case SWITCH: return tr("Indices 0–3 select the matching input", "Входы 0–3 соответствуют индексу");
             case TEXTURE_3D: return tr("Input frames stack along the Z axis. Choose a slice plane and position.", "Входные кадры складываются по оси Z. Выбери плоскость и положение среза.");
+            case TOP_GLSL_MULTI: return tr("Inputs 0–7 use samplers uTexture0–uTexture7.",
+                    "Входам 0–7 соответствуют семплеры uTexture0–uTexture7.");
+            case TOP_MOVIE_FILE_OUT: return tr("Connect a TOP image. Export uses the project resolution, FPS, and timeline.",
+                    "Подключи изображение TOP. Экспорт использует разрешение, FPS и таймлайн проекта.");
             case GEO_TRANSFORM: return tr("Connect a GEO mesh to transform it in 3D.",
                     "Подключи меш GEO, чтобы изменить его в 3D.");
             case GEO_MERGE: return tr("Connect up to four GEO meshes to combine them. Unconnected inputs are ignored.",
@@ -2384,7 +2426,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void addNodeText(LinearLayout content, GraphDocument.Node node) {
-        boolean shader = node.type == GraphDocument.Type.GLSL || node.type == GraphDocument.Type.PLUGIN;
+        boolean multiShader = node.type == GraphDocument.Type.TOP_GLSL_MULTI;
+        boolean shader = multiShader || node.type == GraphDocument.Type.GLSL || node.type == GraphDocument.Type.PLUGIN;
         String title = shader ? tr("Fragment shader", "Фрагментный шейдер") : tr("Text", "Текст");
         addRow(content, label(title, 12, false), 8, -2);
         EditText value = input(title, node.text, false);
@@ -2402,9 +2445,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             scheduleLiveChange(node.id + ":text");
         });
         addRow(content, value, 3, dp(shader ? 176 : 87));
-        if (shader) addRow(content, label(node.plugin() == null
-                ? "GLSL ES 1.00 · vUv, uTexture, uResolution, uTime, uValue"
-                : pluginShaderGuide(node.plugin()), 11, false), 6, -2);
+        if (shader) {
+            String guide = node.plugin() == null
+                    ? "GLSL ES 1.00 · vUv, uTexture, uResolution, uTime, uValue" : pluginShaderGuide(node.plugin());
+            if (multiShader) guide += ", uTexture0–uTexture" + (node.inputCount() - 1);
+            addRow(content, label(guide, 11, false), 6, -2);
+        }
     }
 
     private static String pluginShaderGuide(NodePlugin plugin) {
@@ -2412,6 +2458,128 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         for (int port = 0; port < plugin.inputCount(); port++) guide.append(", uTexture").append(port);
         for (int slot = 0; slot < plugin.parameters().size(); slot++) guide.append(", ").append(plugin.uniform(slot));
         return guide.toString();
+    }
+
+    private static boolean isNetworkNode(GraphDocument.Type type) {
+        return type == GraphDocument.Type.TOP_VIDEO_STREAM_IN || type == GraphDocument.Type.TOP_VIDEO_STREAM_OUT
+                || type == GraphDocument.Type.TOP_WEB_RENDER;
+    }
+
+    private void addNetworkActions(LinearLayout content, GraphDocument.Node node, int panel) {
+        boolean output = node.type == GraphDocument.Type.TOP_VIDEO_STREAM_OUT;
+        EditText address;
+        if (output) {
+            address = null;
+        } else {
+            String title = node.type == GraphDocument.Type.TOP_WEB_RENDER ? tr("HTTPS address", "Адрес HTTPS")
+                    : tr("Stream address", "Адрес потока");
+            address = input(title, node.text, false);
+            address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            address.setHint("https://");
+            addField(content, title, address);
+            watchText(address, text -> {
+                String url = text.trim();
+                if (url.equals(node.text)) return;
+                stopNetworkNode(node.id);
+                node.text = url;
+                address.setError(null);
+                scheduleLiveChange(node.id + ":url");
+            });
+        }
+
+        TextView control = button("", true, false, () -> {
+            if (TopHttpSources.active(node.id)) {
+                stopNetworkNode(node.id);
+                return;
+            }
+            if (address != null) hideKeyboard(address);
+            flushLiveChanges();
+            try {
+                if (output) startLocalVideoStream(node);
+                else if (node.type == GraphDocument.Type.TOP_WEB_RENDER) {
+                    TopHttpSources.startWeb(this, node.id, node.text, node.value(0) >= .5f);
+                } else {
+                    TopHttpSources.startStream(this, node.id, node.text);
+                }
+                activeNetworkNodes.add(node.id);
+            } catch (IllegalArgumentException | IllegalStateException | IOException error) {
+                String message = error.getMessage();
+                if (message == null) message = tr("Could not start the network node", "Не удалось запустить сетевую ноду");
+                if (address != null && error instanceof IllegalArgumentException) address.setError(message);
+                toast(message);
+            }
+            updateNetworkStatuses();
+        });
+        inspectorNetworkControls[panel] = control;
+        addRow(content, control, 6, dp(42));
+        TextView status = label("", 12, false);
+        status.setTextIsSelectable(output);
+        inspectorNetworkStatuses[panel] = status;
+        addRow(content, status, 6, -2);
+        String guide = output ? tr("Use the MJPEG link on this phone while TouchSensor stays visible, for example in split screen. Restart after changing the graph.",
+                "Ссылку MJPEG можно открыть на этом телефоне, пока TouchSensor виден, например в режиме разделения экрана. После изменения графа перезапусти поток.")
+                : node.type == GraphDocument.Type.TOP_WEB_RENDER
+                    ? tr("JavaScript is optional. Start again after changing the address or JavaScript setting.",
+                            "JavaScript можно включить в настройках ноды. После изменения адреса или JavaScript запусти ноду заново.")
+                    : tr("Enter an HTTP or HTTPS MJPEG stream or JPEG address without credentials.",
+                            "Укажи адрес потока MJPEG или изображения JPEG по HTTP или HTTPS без логина и пароля.");
+        addRow(content, label(guide, 12, false), 4, -2);
+    }
+
+    private void startLocalVideoStream(GraphDocument.Node node) throws IOException {
+        TopProgram program = TopProgram.compile(document, node.id);
+        if (program == null || node.input(0) == null) {
+            throw new IllegalArgumentException(tr("Connect a renderable TOP to Video Stream Out",
+                    "Подключи TOP с изображением к Video Stream Out"));
+        }
+        ProjectSettings settings = projectSettings;
+        long firstFrame = preview.currentTimelineFrame();
+        double scale = Math.min(1d, 720d / Math.max(settings.width, settings.height));
+        int width = Math.max(1, (int) Math.round(settings.width * scale));
+        int height = Math.max(1, (int) Math.round(settings.height * scale));
+        TopHttpSources.startOutput(this, node.id, Math.round(node.value(0)), (session, elapsed) -> {
+            long frame = (firstFrame + elapsed * settings.frameRate / 1_000L) % settings.durationFrames();
+            return session.render(program, width, height, frame * 1_000L / settings.frameRate, frame, settings.frameRate);
+        });
+    }
+
+    private void stopNetworkNode(String id) {
+        TopHttpSources.stop(id);
+        activeNetworkNodes.remove(id);
+        updateNetworkStatuses();
+    }
+
+    private void stopNetworkNodes() {
+        TopHttpSources.stopAll();
+        activeNetworkNodes.clear();
+        updateNetworkStatuses();
+    }
+
+    private void updateNetworkStatuses() {
+        handler.removeCallbacks(networkStatusTick);
+        long generation = TopHttpSources.generation();
+        if (generation != visibleNetworkGeneration) {
+            visibleNetworkGeneration = generation;
+            refreshExternalSources();
+        }
+        for (int panel = 0; panel < inspectorNetworkStatuses.length; panel++) {
+            TextView row = inspectorNetworkStatuses[panel];
+            if (row == null) continue;
+            String id = inspectorIds[panel];
+            if (id == null) continue;
+            boolean active = TopHttpSources.active(id);
+            String status = TopHttpSources.status(id);
+            if (status == null) status = tr("Stopped", "Остановлено");
+            if (!status.contentEquals(row.getText())) row.setText(status);
+            TextView control = inspectorNetworkControls[panel];
+            String action = active ? tr("Stop", "Остановить") : tr("Start", "Запустить");
+            if (!action.contentEquals(control.getText())) {
+                control.setText(action);
+                styleButton(control, !active, false);
+            }
+        }
+        activeNetworkNodes.removeIf(id -> !TopHttpSources.active(id));
+        if (!activeNetworkNodes.isEmpty()) handler.postDelayed(networkStatusTick, 500);
     }
 
     private void updateParameter(GraphDocument.Node node, int index, float value) {
@@ -2439,6 +2607,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         } else {
             if (node.type == GraphDocument.Type.SCREEN_OUT && node.value(index) == value) return;
+            if (isNetworkNode(node.type) && node.value(index) != value) stopNetworkNode(node.id);
             node.setValue(index, value);
             if (node.type == GraphDocument.Type.SCREEN_OUT) ScreenSessionService.updateOverlayOpacity(node.id, value);
         }
@@ -2530,6 +2699,33 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, label(guidance, 12, false), 6, -2);
     }
 
+    private void addFrameGrabActions(LinearLayout content, GraphDocument.Node node, int panel) {
+        addScreenAction(content, tr("Capture one frame…", "Захватить один кадр…"), ScreenRequest.GRAB, node.id, true);
+        addRow(content, button(tr("Cancel capture / clear frame", "Отменить захват / очистить кадр"), false, false, () -> {
+            ScreenSessionService.cancelFrameGrab(this, node.id);
+            ScreenStillFrames.clear(node.id);
+            updateScreenStatuses();
+        }), 6, dp(40));
+        TextView status = label("", 12, false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        inspectorGrabStatuses[panel] = status;
+        addRow(content, status, 6, -2);
+        addRow(content, label(tr("The snapshot stays in memory for this project session.",
+                "Снимок хранится в памяти, пока открыт этот проект."), 12, false), 6, -2);
+    }
+
+    private void refreshScreenStillSources() {
+        long generation = ScreenStillFrames.generation();
+        if (generation == visibleScreenStillGeneration) return;
+        visibleScreenStillGeneration = generation;
+        refreshExternalSources();
+    }
+
+    private void refreshExternalSources() {
+        nodePreviews.refreshExternalSources();
+        preview.refreshExternalSources();
+    }
+
     private void addScreenAction(LinearLayout content, String title, ScreenRequest action, String outputId,
                                  boolean primary) {
         TextView control = button(title, primary, false, () -> requestScreen(action, outputId));
@@ -2564,6 +2760,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             row.setText(visible ? status : "");
             row.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
+        for (int panel = 0; panel < inspectorGrabStatuses.length; panel++) {
+            TextView row = inspectorGrabStatuses[panel];
+            if (row == null) continue;
+            String label = ScreenSessionService.isGrabbing(inspectorIds[panel]) ? status
+                    : ScreenStillFrames.frame(inspectorIds[panel]) != null ? tr("Frame ready", "Кадр готов")
+                    : tr("No captured frame", "Кадр не захвачен");
+            if (!label.contentEquals(row.getText())) row.setText(label);
+        }
+        refreshScreenStillSources();
     }
 
     private void requestScreen(ScreenRequest action, String outputId) {
@@ -2572,7 +2777,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             toast(tr("Stop the current screen session before starting another", "Останови текущую экранную сессию перед запуском новой"));
             return;
         }
-        if (action != ScreenRequest.CAPTURE && Build.VERSION.SDK_INT < 26) {
+        if (usesOverlayPermission(action) && Build.VERSION.SDK_INT < 26) {
             toast(tr("App overlays require Android 8.0 or later", "Режим поверх приложений доступен с Android 8.0"));
             return;
         }
@@ -2582,7 +2787,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         pendingScreenAction = action;
         try {
             boolean expectsCapture = action == ScreenRequest.LIVE_APP || action == ScreenRequest.SNAPSHOT;
-            if (outputId != null && ScreenSessionService.needsCapture(document, outputId) != expectsCapture) {
+            if (action != ScreenRequest.GRAB && outputId != null
+                    && ScreenSessionService.needsCapture(document, outputId) != expectsCapture) {
                 throw new IllegalStateException(tr("The Screen Out connection changed. Select the action again.", "Подключение Screen Out изменилось. Выбери действие заново."));
             }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -2599,8 +2805,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
+    private static boolean usesOverlayPermission(ScreenRequest action) {
+        return action != ScreenRequest.CAPTURE && action != ScreenRequest.GRAB;
+    }
+
     private void checkOverlayPermission() {
-        if (pendingScreenAction != ScreenRequest.CAPTURE && !Settings.canDrawOverlays(this)) {
+        if (usesOverlayPermission(pendingScreenAction) && !Settings.canDrawOverlays(this)) {
             screenSystemRequest = true;
             try {
                 startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -2627,6 +2837,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 break;
             case SNAPSHOT:
                 confirmScreenSnapshot();
+                break;
+            case GRAB:
+                showImmersive(screenConsentDialog(tr("Capture one screen frame", "Захват одного кадра экрана"),
+                        tr("Grant screen capture in Android. You will have 3 seconds to open the screen you want to capture.",
+                                "Разреши захват в Android. Затем будет 3 секунды, чтобы открыть нужный экран.")).create());
                 break;
             case LIVE_APP:
                 confirmLiveScreenOutput();
@@ -2692,6 +2907,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 ScreenSessionService.startCapture(this, result, data);
                 clearScreenRequest();
                 toast(tr("Screen capture started", "Захват экрана запущен"));
+            } else if (pendingScreenAction == ScreenRequest.GRAB) {
+                GraphDocument.Node target = document.find(pendingScreenOutput);
+                if (target == null || target.type != GraphDocument.Type.TOP_SCREEN_GRAB) {
+                    clearScreenRequest();
+                    return;
+                }
+                ScreenSessionService.startFrameGrab(this, target.id, result, data);
+                clearScreenRequest();
+                toast(tr("Capturing one frame in 3 seconds", "Захват одного кадра через 3 секунды"));
             } else {
                 boolean live = pendingScreenAction == ScreenRequest.LIVE_APP;
                 screenOutputId = live ? pendingScreenOutput : null;
@@ -3076,7 +3300,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         return lastSegment == null ? "Media" : lastSegment.substring(lastSegment.lastIndexOf('/') + 1);
     }
 
-    private void beginExport() {
+    private void beginExport() { beginExport(null); }
+
+    private void beginExport(String nodeId) {
         if (recorder.isRunning() || awaitingRecordingFile || finishingRecording) {
             toast(tr("Finish recording the output first", "Сначала завершите запись вывода"));
             return;
@@ -3085,19 +3311,26 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             openExportProgress();
             return;
         }
-        GraphDocument.RenderPlan plan = document.resolvePreview();
+        GraphDocument.RenderPlan plan = nodeId == null ? document.resolvePreview() : document.resolve(nodeId);
         if (!plan.available()) {
-            showOutput(true, true);
-            toast(tr("Select an output node first", "Сначала укажите ноду с результатом"));
+            if (nodeId == null) showOutput(true, true);
+            toast(nodeId == null ? tr("Select an output node first", "Сначала укажите ноду с результатом")
+                    : tr("Connect a renderable TOP to Movie File Out", "Подключи TOP с изображением к Movie File Out"));
             return;
         }
         if (!canExport(plan)) return;
+        if (nodeId != null && !nodeId.equals(document.previewId())) {
+            document.setPreview(nodeId);
+            onGraphChanged();
+        }
         showExportOptions(false);
     }
 
     private boolean canExport(GraphDocument.RenderPlan plan) {
         if (plan.program == null || !plan.program.liveInput) return true;
-        String source = plan.program.screenInput ? tr("screen capture", "захват экрана") : tr("a camera or microphone", "камера или микрофон");
+        String source = plan.program.screenInput ? tr("screen capture", "захват экрана")
+                : plan.program.networkInput ? tr("a live network source", "живой сетевой источник")
+                : tr("a camera or microphone", "камера или микрофон");
         toast(tr("This graph uses ", "В графе используется ") + source + tr(". Use output recording to save it", ". Открой запись предпросмотра"));
         return false;
     }
@@ -3879,6 +4112,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         showExportProgress();
         nodePreviews.onHostStart();
         preview.onHostStart();
+        refreshScreenStillSources();
+        for (GraphDocument.Node node : document.nodes()) {
+            if (isNetworkNode(node.type) && TopHttpSources.active(node.id)) activeNetworkNodes.add(node.id);
+        }
+        updateNetworkStatuses();
         updateTimeline();
     }
 
@@ -3889,6 +4127,18 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         liveInputs.onHostStop();
         nodePreviews.onHostStop();
         preview.onHostStop();
+        if (!awaitingRecordingFile) {
+            if (recorder.isRunning()) {
+                TopProgram program = document.resolvePreview().program;
+                if (program != null && program.networkInput) {
+                    stopRecording();
+                    toast(tr("Recording ended because TouchSensor moved to the background",
+                            "Запись завершена, потому что TouchSensor перешёл в фон"));
+                }
+            }
+            stopNetworkNodes();
+        }
+        handler.removeCallbacks(networkStatusTick);
         handler.removeCallbacks(timelineTick);
         handler.removeCallbacks(exportProgressTick);
         super.onStop();
@@ -3941,6 +4191,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (recorder.isRunning() && !finishingRecording) recorder.stop();
         nodePreviews.release();
         preview.release();
+        if (!isChangingConfigurations()) {
+            TopHttpSources.stopAll();
+            ScreenSessionService.cancelFrameGrab(this, null);
+            ScreenStillFrames.clearAll();
+        }
         if (isFinishing()) stopLiveDevices();
         super.onDestroy();
     }

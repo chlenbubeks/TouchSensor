@@ -100,11 +100,14 @@ public final class ExportService extends Service {
             throw new IllegalArgumentException(program.screenInput
                     ? tr("This graph uses screen capture. Use output recording to save it",
                             "В графе используется захват экрана. Открой запись предпросмотра")
+                    : program.networkInput
+                    ? tr("This graph uses a live network source. Use output recording to save it",
+                            "В графе используется сетевой источник. Открой запись предпросмотра")
                     : tr("This graph uses a camera or microphone. Use output recording to save it",
                             "В графе используется камера или микрофон. Открой запись предпросмотра"));
         }
         long id = ++sequence;
-        Request task = new Request(id, plan, program, document.resolveAudioRoute(), destination, options, project);
+        Request task = new Request(id, plan, program.freezeScreenGrabs(), document.resolveAudioRoute(), destination, options, project);
         pending = task;
         status = task.snapshot(-1, State.RUNNING, null);
         Intent intent = new Intent(context, ExportService.class).setAction(ACTION_START)

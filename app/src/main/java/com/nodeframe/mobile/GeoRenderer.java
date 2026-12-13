@@ -18,6 +18,15 @@ final class GeoRenderer {
     private GeoRenderer() { }
 
     static Bitmap render(GeoScene scene, GraphDocument.Step settings, int width, int height) {
+        return render(scene, settings, width, height, false);
+    }
+
+    static Bitmap renderDepth(GeoScene scene, GraphDocument.Step settings, int width, int height) {
+        return render(scene, settings, width, height, true);
+    }
+
+    private static Bitmap render(GeoScene scene, GraphDocument.Step settings, int width, int height,
+                                 boolean depthPass) {
         int w = Math.max(1, width);
         int h = Math.max(1, height);
         // ARGB output, double-precision depth and the returned Bitmap use 16 bytes per pixel together.
@@ -26,7 +35,7 @@ final class GeoRenderer {
                 Math.sqrt(pixelBudget / ((double) w * h)));
         w = Math.max(1, (int) Math.floor(w * scale));
         h = Math.max(1, (int) Math.floor(h * scale));
-        int color = background(settings);
+        int color = depthPass ? 0xffffffff : background(settings);
         if (scene == null || scene.meshes().isEmpty()) {
             Bitmap result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             if (color != 0) result.eraseColor(color);
@@ -34,10 +43,21 @@ final class GeoRenderer {
         }
 
         Camera camera = new Camera(scene.bounds(), settings, w, h);
-        boolean wireframe = value(settings, 9, 0) >= .5;
-        Rasterizer raster = new Rasterizer(camera, w, h, color, wireframe);
+        boolean wireframe = !depthPass && value(settings, 9, 0) >= .5;
+        Rasterizer raster = new Rasterizer(camera, w, h, color, wireframe, depthPass);
         for (GeoScene.Mesh mesh : scene.meshes()) {
             raster.mesh(mesh);
+        }
+        if (depthPass) {
+            double near = limit(value(settings, 9, .01), 0, 1e8);
+            double far = limit(value(settings, 10, 20), near + .0001, 1e9);
+            for (int index = 0; index < raster.depth.length; index++) {
+                double depth = raster.depth[index];
+                if (depth == Double.NEGATIVE_INFINITY) continue;
+                double distance = camera.orthographic ? -depth : 1 / depth;
+                int grey = channel((distance - near) / (far - near));
+                raster.colors[index] = 0xff000000 | grey * 0x010101;
+            }
         }
         return Bitmap.createBitmap(raster.colors, w, h, Bitmap.Config.ARGB_8888);
     }
@@ -207,6 +227,7 @@ final class GeoRenderer {
         private final int width, height;
         private final int background;
         private final boolean wireframe;
+        private final boolean depthPass;
         private final Vertex[] polygon = vertices(MAX_POLYGON);
         private final Vertex[] clipped = vertices(MAX_POLYGON);
         private final ScreenVertex[] screen = new ScreenVertex[MAX_POLYGON];
@@ -215,12 +236,13 @@ final class GeoRenderer {
         private final double[] wireOffset = new double[3];
         private int wireCount;
 
-        Rasterizer(Camera camera, int width, int height, int background, boolean wireframe) {
+        Rasterizer(Camera camera, int width, int height, int background, boolean wireframe, boolean depthPass) {
             this.camera = camera;
             this.width = width;
             this.height = height;
             this.background = background;
             this.wireframe = wireframe;
+            this.depthPass = depthPass;
             colors = new int[width * height];
             if (background != 0) Arrays.fill(colors, background);
             depth = new double[colors.length];
@@ -324,6 +346,7 @@ final class GeoRenderer {
                     double z = (wa * a.depth + wb * b.depth + wc * c.depth) * invArea;
                     if (z <= depth[pixel]) continue;
                     depth[pixel] = z;
+                    if (depthPass) continue;
                     if (wireframe) {
                         // A nearer face's interior occludes any rear wire at this same pixel sample.
                         colors[pixel] = onWire(x + .5, y + .5) ? tint : background;

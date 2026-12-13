@@ -33,12 +33,15 @@ final class TopRaster {
                         int width, int height, long ms) throws IOException {
         GraphDocument.Step step = op.step;
         Bitmap primary = first(sources);
-        if (primary != null && step.type != GraphDocument.Type.RESOLUTION && step.type != GraphDocument.Type.FIT) {
+        if (primary != null && step.type != GraphDocument.Type.RESOLUTION && step.type != GraphDocument.Type.FIT
+                && step.type != GraphDocument.Type.TOP_LAYOUT && step.type != GraphDocument.Type.TOP_CUBE_MAP
+                && step.type != GraphDocument.Type.TOP_PROJECTION) {
             width = primary.getWidth();
             height = primary.getHeight();
         }
         switch (step.type) {
             case OUTPUT: case SCREEN_OUT: case NULL: case SELECT:
+            case TOP_MOVIE_FILE_OUT: case TOP_VIDEO_STREAM_OUT:
                 return primary;
             case COMPOSITE:
                 return composite(sources, step);
@@ -106,7 +109,20 @@ final class TopRaster {
                 return opticalFlow(session, op, sources, width, height, ms);
             case SLOPE:
                 return slope(primary, step, width, height);
-            case GLSL:
+            case TOP_ADD: case TOP_DIFFERENCE: case TOP_MULTIPLY: case TOP_OVER: case TOP_SCREEN:
+            case TOP_SUBTRACT: case TOP_LAYER_MIX: case TOP_LAYOUT: case TOP_REMAP:
+                return TopSpatialOperators.apply(step, sources, width, height);
+            case TOP_ANALYZE: case TOP_ANTI_ALIAS: case TOP_CONVOLVE: case TOP_EMBOSS:
+            case TOP_NORMAL_MAP: case TOP_SSAO:
+                return TopFilterOperators.apply(step, sources, width, height);
+            case TOP_CHANNEL_MIX: case TOP_FUNCTION: case TOP_HSV_TO_RGB: case TOP_RGB_TO_HSV:
+            case TOP_LIMIT: case TOP_LUMA_LEVEL: case TOP_MATH: case TOP_REORDER: case TOP_TONE_MAP:
+                return TopColorOperators.apply(step, sources, width, height);
+            case TOP_PROJECTION: case TOP_CUBE_MAP:
+                return TopProjectionOperators.apply(step, sources, width, height);
+            case TOP_SPECTRUM:
+                return TopSignalTexture.spectrum(primary, step);
+            case GLSL: case TOP_GLSL_MULTI:
                 float value = bounded(step.value(0), -1e6f, 1e6f);
                 float time = step.value(2) >= .5f ? (ms / 1000f) * bounded(step.value(1), -1e6f, 1e6f) : 0f;
                 sources[0] = fit(primary, width, height);

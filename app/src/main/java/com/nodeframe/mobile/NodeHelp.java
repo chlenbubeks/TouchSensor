@@ -8,6 +8,76 @@ final class NodeHelp {
 
     static String description(GraphDocument.Type type) {
         return switch (type) {
+            case TOP_ADD -> tr("Adds the color values of two images.",
+                    "Складывает значения цветов двух изображений.");
+            case TOP_ANALYZE -> tr("Reduces the selected channel to one pixel with average, minimum, maximum, or sum.",
+                    "Сворачивает выбранный канал в один пиксель со средним, минимумом, максимумом или суммой.");
+            case TOP_ANTI_ALIAS -> tr("Softens visible stair-stepping along high-contrast edges.",
+                    "Сглаживает ступеньки на контрастных границах.");
+            case TOP_CHANNEL_MIX -> tr("Combines the RGBA channels using a 4 × 4 matrix and offsets.",
+                    "Смешивает каналы RGBA по матрице 4 × 4 и применяет смещения.");
+            case TOP_CHOP_TO -> tr("Turns MATH or AUDIO channel values into a grayscale strip, bars, or RGB/RGBA pixel groups.",
+                    "Представляет значения каналов MATH или AUDIO в виде полосы, столбцов или пикселей RGB/RGBA.");
+            case TOP_CONVOLVE -> tr("Applies an editable 3 × 3 kernel to neighboring pixels.",
+                    "Применяет настраиваемое ядро 3 × 3 к соседним пикселям.");
+            case TOP_CUBE_MAP -> tr("Packs six picture inputs into a 3 × 2 atlas in signed axis order.",
+                    "Собирает шесть граней в атлас 3 × 2 в порядке осей со знаками.");
+            case TOP_DEPTH -> tr("Renders a GEO scene as linear grayscale camera depth.",
+                    "Рендерит сцену GEO в линейную карту глубины камеры.");
+            case TOP_DIFFERENCE -> tr("Displays absolute differences between two images.",
+                    "Показывает абсолютную разницу между двумя изображениями.");
+            case TOP_EMBOSS -> tr("Creates directional relief from local luminance differences.",
+                    "Создаёт направленный рельеф по изменению яркости.");
+            case TOP_FUNCTION -> tr("Evaluates a mathematical function independently on each RGB channel.",
+                    "Вычисляет математическую функцию отдельно для каждого канала RGB.");
+            case TOP_GLSL_MULTI -> tr("Runs a fragment shader with eight addressable texture inputs.",
+                    "Выполняет фрагментный шейдер с восемью отдельными входами текстур.");
+            case TOP_HSV_TO_RGB -> tr("Converts three channels encoded as HSV into RGB.",
+                    "Преобразует три канала в кодировке HSV в RGB.");
+            case TOP_LAYER_MIX -> tr("Stacks up to four inputs with independent opacities. Input 1 is in front.",
+                    "Накладывает до четырёх входов с отдельной непрозрачностью. Вход 1 находится сверху.");
+            case TOP_LAYOUT -> tr("Places up to four inputs in fixed cells in the project frame.",
+                    "Располагает до четырёх входов по фиксированным ячейкам в кадре проекта.");
+            case TOP_LIMIT -> tr("Limits or repeats color values within a chosen range.",
+                    "Ограничивает или повторяет значения цветов в выбранном диапазоне.");
+            case TOP_LUMA_LEVEL -> tr("Adjusts luminance brightness, contrast, and gamma.",
+                    "Меняет яркость, контраст и гамму по светимости.");
+            case TOP_MATH -> tr("Combines RGB values with a second image or a constant.",
+                    "Выполняет операции с RGB другого изображения или с константой.");
+            case TOP_MOVIE_FILE_OUT -> tr("Sends its input to the project video exporter.",
+                    "Отправляет изображение на входе в экспорт видео проекта.");
+            case TOP_MULTIPLY -> tr("Multiplies normalized color values from the two inputs.",
+                    "Перемножает нормализованные значения цветов двух входов.");
+            case TOP_NORMAL_MAP -> tr("Creates RGB surface normals from changes in input luminance.",
+                    "Создаёт нормали RGB по изменению яркости входа.");
+            case TOP_OVER -> tr("Composites the second image over the first with alpha.",
+                    "Накладывает второе изображение поверх первого с учётом альфы.");
+            case TOP_PROJECTION -> tr("Converts a panoramic image to fisheye, or a cube atlas to a panoramic image.",
+                    "Преобразует панораму в рыбий глаз или атлас куба в панораму.");
+            case TOP_REMAP -> tr("Samples the first input using coordinates from red and green in the second.",
+                    "Считывает первый вход по координатам из красного и зелёного каналов второго.");
+            case TOP_REORDER -> tr("Picks each output channel from either input or a constant.",
+                    "Выбирает каждый выходной канал из любого входа или из константы.");
+            case TOP_RGB_TO_HSV -> tr("Stores hue, saturation, and value in the output RGB channels.",
+                    "Записывает оттенок, насыщенность и яркость в каналы RGB на выходе.");
+            case TOP_SCREEN -> tr("Applies the Screen blend mode to two images.",
+                    "Применяет режим наложения Screen к двум изображениям.");
+            case TOP_SCREEN_GRAB -> tr("Captures one Android screen image after permission and a short delay.",
+                    "Сохраняет один кадр экрана Android после разрешения и короткой задержки.");
+            case TOP_SPECTRUM -> tr("Shows centered 2D Fourier magnitude of image luminance.",
+                    "Показывает центрированный двумерный спектр Фурье яркости изображения.");
+            case TOP_SSAO -> tr("Estimates ambient occlusion from a grayscale depth input.",
+                    "Оценивает затенение по карте глубины в оттенках серого.");
+            case TOP_SUBTRACT -> tr("Subtracts the second image from the first.",
+                    "Вычитает второе изображение из первого.");
+            case TOP_TONE_MAP -> tr("Adjusts exposure and applies a tone mapping curve to RGB.",
+                    "Меняет экспозицию и применяет кривую тонального отображения к RGB.");
+            case TOP_VIDEO_STREAM_IN -> tr("Reads MJPEG frames from an HTTP or HTTPS address.",
+                    "Читает кадры MJPEG с адреса HTTP или HTTPS.");
+            case TOP_VIDEO_STREAM_OUT -> tr("Publishes the input as an MJPEG stream on this device.",
+                    "Публикует вход как поток MJPEG на этом устройстве.");
+            case TOP_WEB_RENDER -> tr("Renders an HTTPS webpage as a TOP texture with optional JavaScript.",
+                    "Рендерит страницу HTTPS как текстуру TOP с возможностью включить JavaScript.");
             case VIDEO -> tr("Reads frames from a video file using the timeline, playback controls, or a fixed position.",
                     "Читает кадры видеофайла по таймлайну, с настройками воспроизведения или из заданной позиции.");
             case IMAGE -> tr("Loads a still image as a texture.", "Загружает изображение как текстуру.");

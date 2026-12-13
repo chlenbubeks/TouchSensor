@@ -154,6 +154,45 @@ public final class GraphDocument {
                 "In 1 R", "In 1 G", "In 1 B", "In 1 A", "0", "1");
     }
 
+    private static Parameter topFit() {
+        return c("Масштабирование", "Fit", 0, "Contain", "Cover", "Stretch");
+    }
+
+    private static Parameter topBoundary() {
+        return c("Границы", "Extend mode", 0, "Hold", "Repeat", "Mirror", "Transparent");
+    }
+
+    private static Parameter[] blendParameters() {
+        return new Parameter[]{p("Смешивание", "Mix", 1, 0, 1, .01f), topFit(),
+                c("Фильтр", "Filter", 1, "Nearest", "Linear")};
+    }
+
+    private static Parameter[] channelMatrix() {
+        Parameter[] parameters = new Parameter[20];
+        String channels = "RGBA";
+        for (int row = 0; row < 4; row++) {
+            for (int column = 0; column < 4; column++) {
+                String weight = channels.charAt(row) + " ← " + channels.charAt(column);
+                parameters[row * 4 + column] = p(weight, weight, row == column ? 1 : 0, -4, 4, .01f);
+            }
+            String channel = Character.toString(channels.charAt(row));
+            parameters[16 + row] = p("Смещение " + channel, channel + " bias", 0, -2, 2, .01f);
+        }
+        return parameters;
+    }
+
+    private static Parameter[] convolutionParameters() {
+        Parameter[] parameters = new Parameter[12];
+        for (int index = 0; index < 9; index++) {
+            String label = "K" + (index / 3 + 1) + (index % 3 + 1);
+            parameters[index] = p(label, label, index == 4 ? 1 : 0, -16, 16, .01f);
+        }
+        parameters[9] = p("Делитель", "Divisor", 1, -16, 16, .01f);
+        parameters[10] = p("Смещение", "Bias", 0, -1, 1, .01f);
+        parameters[11] = topBoundary();
+        return parameters;
+    }
+
     private static Parameter[] lfoParameters() {
         return new Parameter[]{c("Форма", "Shape", 0, "Sine", "Triangle", "Saw", "Square", "Ramp", "Gaussian"),
                 p("Частота, Гц", "Frequency, Hz", 1, 0, 12, .01f), p("Амплитуда", "Amplitude", 1, -10, 10, .01f),
@@ -632,7 +671,91 @@ public final class GraphDocument {
                 p("Фон R", "Background R", 0, 0, 1, .01f),
                 p("Фон G", "Background G", 0, 0, 1, .01f),
                 p("Фон B", "Background B", 0, 0, 1, .01f),
-                p("Фон A", "Background A", 0, 0, 1, .01f));
+                p("Фон A", "Background A", 0, 0, 1, .01f)),
+        TOP_ADD("Add", 2, blendParameters()),
+        TOP_ANALYZE("Analyze", 1,
+                c("Операция", "Operation", 0, "Average", "Minimum", "Maximum", "Sum"),
+                c("Канал", "Channel", 0, "RGBA", "Luminance", "Red", "Green", "Blue", "Alpha")),
+        TOP_ANTI_ALIAS("Anti Alias", 1, p("Порог", "Threshold", .08f, 0, 1, .01f),
+                p("Сила", "Strength", .8f, 0, 1, .01f)),
+        TOP_CHANNEL_MIX("Channel Mix", 1, channelMatrix()),
+        TOP_CHOP_TO("CHOP to", 1, c("Формат", "Format", 0, "Strip", "Bars", "RGB", "RGBA"),
+                p("Минимум", "Minimum", 0, -10, 10, .01f),
+                p("Максимум", "Maximum", 1, -10, 10, .01f)),
+        TOP_CONVOLVE("Convolve", 1, convolutionParameters()),
+        TOP_CUBE_MAP("Cube Map", 6, p("Сторона грани, px (0 = авто)", "Face size, px (0 = Auto)", 0, 0, 1024, 1)),
+        TOP_DEPTH("Depth", 1,
+                c("Проекция", "Projection", 0, "Перспектива", "Ортографическая"),
+                p("Камера X", "Camera X", 4, -20, 20, .01f),
+                p("Камера Y", "Camera Y", 3, -20, 20, .01f),
+                p("Камера Z", "Camera Z", 6, -20, 20, .01f),
+                p("Цель X", "Target X", 0, -20, 20, .01f),
+                p("Цель Y", "Target Y", 0, -20, 20, .01f),
+                p("Цель Z", "Target Z", 0, -20, 20, .01f),
+                p("Угол обзора, °", "Field of view, °", 45, 5, 160, 1),
+                p("Высота ортографического вида", "Orthographic height", 6, .01f, 30, .01f),
+                p("Ближнее расстояние", "Near distance", .01f, .01f, 20, .01f),
+                p("Дальнее расстояние", "Far distance", 20, .02f, 100, .01f)),
+        TOP_DIFFERENCE("Difference", 2, blendParameters()),
+        TOP_EMBOSS("Emboss", 1, p("Угол, °", "Angle, °", 45, -180, 180, 1),
+                p("Сила", "Strength", 1, 0, 8, .01f), p("Радиус, px", "Radius, px", 1, 1, 16, 1)),
+        TOP_FUNCTION("Function", 1,
+                c("Функция", "Function", 0, "Sine", "Cosine", "Square Root", "Absolute", "Power", "Exponential", "Logarithm", "Invert"),
+                p("Смешивание", "Mix", 1, 0, 1, .01f), p("Аргумент", "Argument", 2, -10, 10, .01f)),
+        TOP_GLSL_MULTI("GLSL Multi", 8,
+                p("Параметр uValue", "uValue parameter", 1, -10, 10, .01f),
+                p("Скорость времени", "Time speed", 1, -8, 8, .01f),
+                c("Время", "Time", 1, "Выкл.", "Вкл.")),
+        TOP_HSV_TO_RGB("HSV to RGB", 1),
+        TOP_LAYER_MIX("Layer Mix", 4,
+                p("Слой 1", "Layer 1 opacity", 1, 0, 1, .01f),
+                p("Слой 2", "Layer 2 opacity", 1, 0, 1, .01f),
+                p("Слой 3", "Layer 3 opacity", 1, 0, 1, .01f),
+                p("Слой 4", "Layer 4 opacity", 1, 0, 1, .01f)),
+        TOP_LAYOUT("Layout", 4,
+                p("Столбцы", "Columns", 2, 1, 4, 1), p("Интервал, px", "Gap, px", 0, 0, 100, 1),
+                topFit()),
+        TOP_LIMIT("Limit", 1, p("Минимум", "Minimum", 0, 0, 1, .01f),
+                p("Максимум", "Maximum", 1, 0, 1, .01f), p("Усиление", "Gain", 1, -4, 4, .01f),
+                c("Режим", "Mode", 0, "Clamp", "Wrap", "Mirror")),
+        TOP_LUMA_LEVEL("Luma Level", 1, p("Яркость", "Brightness", 0, -1, 1, .01f),
+                p("Контраст", "Contrast", 1, 0, 4, .01f), p("Гамма", "Gamma", 1, .01f, 4, .01f)),
+        TOP_MATH("Math", 2,
+                c("Операция", "Operation", 0, "Add", "Subtract", "Multiply", "Divide", "Minimum", "Maximum"),
+                p("Константа B", "Constant B", 1, -8, 8, .01f),
+                p("Усиление", "Gain", 1, -8, 8, .01f), p("Смещение", "Bias", 0, -8, 8, .01f)),
+        TOP_MOVIE_FILE_OUT("Movie File Out", 1),
+        TOP_MULTIPLY("Multiply", 2, blendParameters()),
+        TOP_NORMAL_MAP("Normal Map", 1, p("Сила", "Strength", 2, 0, 16, .01f),
+                p("Радиус, px", "Radius, px", 1, 1, 16, 1), c("Инвертировать Y", "Invert Y", 0, "Выкл.", "Вкл.")),
+        TOP_OVER("Over", 2, blendParameters()),
+        TOP_PROJECTION("Projection", 1,
+                c("Проекция", "Projection", 0, "Equirectangular → Fisheye", "Cube Atlas → Equirectangular"),
+                p("Поворот, °", "Yaw, °", 0, -180, 180, 1),
+                p("Угол обзора, °", "Field of view, °", 180, 1, 360, 1)),
+        TOP_REMAP("Remap", 2, p("Сила", "Strength", 1, 0, 1, .01f), topBoundary()),
+        TOP_REORDER("Reorder", 2,
+                shuffleChannel("Источник красного", "Red source", 0),
+                shuffleChannel("Источник зелёного", "Green source", 1),
+                shuffleChannel("Источник синего", "Blue source", 2),
+                shuffleChannel("Источник альфы", "Alpha source", 3),
+                c("Фильтр второго входа", "Secondary filter", 1, "Nearest", "Linear")),
+        TOP_RGB_TO_HSV("RGB to HSV", 1),
+        TOP_SCREEN("Screen", 2, blendParameters()),
+        TOP_SCREEN_GRAB("Screen Grab", 0),
+        TOP_SPECTRUM("Spectrum", 1,
+                p("Сторона БПФ, px", "FFT size, px", 64, 32, 256, 32),
+                p("Усиление", "Gain", 1, 0, 64, .01f)),
+        TOP_SSAO("SSAO", 1, p("Радиус, px", "Radius, px", 4, 1, 32, 1),
+                p("Сила", "Strength", 1, 0, 8, .01f), p("Смещение", "Bias", .015f, 0, 1, .005f)),
+        TOP_SUBTRACT("Subtract", 2, blendParameters()),
+        TOP_TONE_MAP("Tone Map", 1, c("Кривая", "Curve", 0, "Reinhard", "ACES", "Hable"),
+                p("Экспозиция, EV", "Exposure, EV", 0, -8, 8, .01f),
+                p("Точка белого", "White point", 4, .01f, 16, .01f)),
+        TOP_VIDEO_STREAM_IN("Video Stream In", 0),
+        TOP_VIDEO_STREAM_OUT("Video Stream Out", 1,
+                p("Порт (0 = авто)", "Port (0 = Auto)", 0, 0, 65535, 1)),
+        TOP_WEB_RENDER("Web Render", 0, c("JavaScript", "JavaScript", 0, "Выкл.", "Вкл."));
 
         private final String namePrefix;
         private final String title;
@@ -728,8 +851,15 @@ public final class GraphDocument {
 
         public Category inputCategory(int port) {
             if (port < 0 || port >= inputs) return null;
-            return this == GEO_RENDER ? Category.GEO : category();
+            if (this == GEO_RENDER || this == TOP_DEPTH) return Category.GEO;
+            if (this == TOP_CHOP_TO) return Category.MATH;
+            return category();
         }
+
+        boolean isBuiltInShader() { return this == GLSL || this == TOP_GLSL_MULTI; }
+
+        boolean usesText() { return isBuiltInShader() || this == TEXT || this == PLUGIN
+                || this == TOP_VIDEO_STREAM_IN || this == TOP_WEB_RENDER; }
 
         public boolean isMediaFile() { return isSource() || this == AUDIO_FILE; }
 
@@ -858,7 +988,7 @@ public final class GraphDocument {
             this.y = canvasCoordinate(y);
             extraInputs = new String[Math.max(0, inputCount() - 1)];
             text = plugin != null ? plugin.fragment()
-                    : type == Type.TEXT ? "TouchSensor" : type == Type.GLSL ? TopShader.DEFAULT : "";
+                    : type == Type.TEXT ? "TouchSensor" : type.isBuiltInShader() ? TopShader.DEFAULT : "";
             List<Parameter> parameters = parameters();
             values = new float[parameters.size()];
             for (int index = 0; index < values.length; index++) {
@@ -881,7 +1011,13 @@ public final class GraphDocument {
 
         public String inputLabel(int port) {
             if (plugin != null) return plugin.displayInputLabel(port);
-            if (type == Type.GEO_RENDER && port == 0) return tr("Geometry", "Геометрия");
+            if ((type == Type.GEO_RENDER || type == Type.TOP_DEPTH) && port == 0) return tr("Geometry", "Геометрия");
+            if (type == Type.TOP_CHOP_TO && port == 0) return tr("Channels", "Каналы");
+            if (type == Type.TOP_CUBE_MAP && port >= 0 && port < 6) {
+                return (port % 2 == 0 ? "+" : "−") + "XYZ".charAt(port / 2);
+            }
+            if (type == Type.TOP_REMAP) return port == 0 ? tr("Image", "Изображение") : tr("UV map", "UV-карта");
+            if (type == Type.TOP_GLSL_MULTI) return "uTexture" + port;
             if (type == Type.MATH_MIX && port == 2) return tr("Amount of B", "Доля B");
             if (type == Type.MATH_MIX || type == Type.MATH_COMPARE || type == Type.MATH_LOGIC) {
                 if (port == 0) return "A";
@@ -903,7 +1039,8 @@ public final class GraphDocument {
         }
 
         public boolean hasOutput() {
-            return type != Type.OUTPUT && type != Type.AUDIO_OUT && type != Type.SCREEN_OUT;
+            return type != Type.OUTPUT && type != Type.AUDIO_OUT && type != Type.SCREEN_OUT
+                    && type != Type.TOP_MOVIE_FILE_OUT && type != Type.TOP_VIDEO_STREAM_OUT;
         }
 
         public String name() {
@@ -1685,7 +1822,7 @@ public final class GraphDocument {
                 if (node.plugin != null) {
                     saved.put("plugin", node.plugin.toJson());
                     if (!Objects.equals(node.text, node.plugin.fragment())) saved.put("text", node.text);
-                } else if (node.type == Type.GLSL || node.type == Type.TEXT) {
+                } else if (node.type.usesText()) {
                     saved.put("text", node.text);
                 }
                 if (node.hasCommon()) {
@@ -1816,7 +1953,7 @@ public final class GraphDocument {
                 if (name != null) {
                     document.renameNode(id, name);
                 }
-                if ((type == Type.GLSL || type == Type.TEXT || type == Type.PLUGIN) && record.has("text")) {
+                if (type.usesText() && record.has("text")) {
                     node.text = record.optString("text", node.text);
                 }
                 inputs.put(id, record);
