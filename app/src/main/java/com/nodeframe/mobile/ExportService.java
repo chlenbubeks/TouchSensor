@@ -82,7 +82,7 @@ public final class ExportService extends Service {
     private boolean foreground;
     private boolean cancelling;
 
-    /** Start from the visible editor after an ACTION_CREATE_DOCUMENT result. */
+    /** Start from the visible editor with a document from the picker or the saved export directory. */
     public static long start(Context context, GraphDocument document, String nodeId, Uri destination,
                              ExportSettings options, ProjectSettings project) {
         if (isRunning()) {
@@ -233,6 +233,8 @@ public final class ExportService extends Service {
     }
 
     private void keepWriteGrant(Uri uri) {
+        // Child documents inherit the user's saved directory grant. Never release that grant here.
+        if (DocumentsContract.isTreeUri(uri)) return;
         try {
             getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             heldWriteGrant = true;
@@ -381,7 +383,7 @@ public final class ExportService extends Service {
         super.onDestroy();
     }
 
-    private static void discardDocument(Context context, Uri uri) {
+    static void discardDocument(Context context, Uri uri) {
         if (uri == null) return;
         Context app = context.getApplicationContext();
         new Thread(() -> {

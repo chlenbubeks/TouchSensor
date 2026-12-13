@@ -53,13 +53,13 @@ public final class GraphEditor extends View {
     private static final float MIN_ZOOM = .36f;
     private static final float MAX_ZOOM = 2f;
     private static final Palette DARK = new Palette(
-            0xFF11151D, 0xFF31394B, 0xFF455069, 0xFF59677E, 0xFF171D29,
-            0xFFF0F3FA, 0xFFAAB6CA, 0xFF8DA0BD, 0xFFADC7FF,
-            0xFF283952, 0xFF223D39, 0xFF383047, 0xFF4B3423, 0xFFFFC384, 0xFFFFB4AB);
+            0xFF0E1115, 0xFF2B333C, 0xFF43515E, 0xFF53606E, 0xFF101519,
+            0xFFEFF4F7, 0xFFADB9C5, 0xFF8DE5C4,
+            0xFF202E41, 0xFF1C3732, 0xFF312943, 0xFF3B2E22, 0xFFFFA7AC);
     private static final Palette LIGHT = new Palette(
-            0xFFFFF8F3, 0xFFD8D0CB, 0xFFB7AFAE, 0xFF8594AE, 0xFFF1F3F8,
-            0xFF17243D, 0xFF455775, 0xFF6D7F9D, 0xFF36578D,
-            0xFFDDE9FF, 0xFFD9EEE2, 0xFFECE2FF, 0xFFFAE8CD, 0xFF8D470A, 0xFF9E2927);
+            0xFFEFF3F4, 0xFFC6D2D5, 0xFFA6B8BF, 0xFF82949C, 0xFFF9FCFC,
+            0xFF161F24, 0xFF506169, 0xFF006951,
+            0xFFE0EDFC, 0xFFDCF3EC, 0xFFF0E9FF, 0xFFFAE8CD, 0xFF9E2927);
 
     private enum Gesture { NONE, PAN, NODE, PORT, PINCH }
 
@@ -442,7 +442,7 @@ public final class GraphEditor extends View {
 
         float labelCenter = labelTop + LABEL_HEIGHT / 2f - .5f;
         String categoryLabel = category.name();
-        textPaint.setColor(category == GraphDocument.Category.GEO ? palette.geoWire : palette.secondaryText);
+        textPaint.setColor(palette.wireColor(category, true));
         textPaint.setTextSize(8f);
         float categoryStart = right - 10f - textPaint.measureText(categoryLabel);
         drawCenteredText(canvas, categoryLabel, categoryStart, labelCenter);
@@ -483,7 +483,7 @@ public final class GraphEditor extends View {
 
     private void drawEmptyNode(Canvas canvas, GraphDocument.Type type, float x, float y) {
         boolean geometry = type.category() == GraphDocument.Category.GEO;
-        paint.setColor(geometry ? palette.geoWire : palette.secondaryText);
+        paint.setColor(geometry ? palette.wireColor(GraphDocument.Category.GEO, true) : palette.secondaryText);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.35f);
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -578,8 +578,7 @@ public final class GraphEditor extends View {
         rect.set(left - 2f, y - 6f, left + textPaint.measureText(label) + 2f, y + 6f);
         paint.setColor(palette.nodeSurface(category));
         canvas.drawRoundRect(rect, 4f, 4f, paint);
-        textPaint.setColor(category == GraphDocument.Category.GEO ? palette.geoWire
-                : hovered ? palette.accent : palette.text);
+        textPaint.setColor(hovered ? palette.wireColor(category, true) : palette.text);
         drawCenteredText(canvas, label, left, y);
     }
 
@@ -866,17 +865,15 @@ public final class GraphEditor extends View {
         final int screen;
         final int text;
         final int secondaryText;
-        final int wire;
         final int accent;
         final int top;
         final int math;
         final int audio;
         final int geo;
-        final int geoWire;
         final int rejectedWire;
 
         Palette(int background, int grid, int majorGrid, int frame, int screen, int text,
-                int secondaryText, int wire, int accent, int top, int math, int audio, int geo, int geoWire,
+                int secondaryText, int accent, int top, int math, int audio, int geo,
                 int rejectedWire) {
             this.background = background;
             this.grid = grid;
@@ -885,13 +882,11 @@ public final class GraphEditor extends View {
             this.screen = screen;
             this.text = text;
             this.secondaryText = secondaryText;
-            this.wire = wire;
             this.accent = accent;
             this.top = top;
             this.math = math;
             this.audio = audio;
             this.geo = geo;
-            this.geoWire = geoWire;
             this.rejectedWire = rejectedWire;
         }
 
@@ -905,8 +900,8 @@ public final class GraphEditor extends View {
         }
 
         int wireColor(GraphDocument.Category category, boolean emphasized) {
-            if (category == GraphDocument.Category.GEO) return geoWire;
-            return emphasized ? accent : wire;
+            int color = TouchSensorTheme.family(category, this == LIGHT);
+            return emphasized ? color : withAlpha(color, 194);
         }
     }
 

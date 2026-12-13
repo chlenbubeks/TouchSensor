@@ -1,4 +1,4 @@
-# TouchSensor 0.8.8
+# TouchSensor 0.8.9
 
 [Русский](README.md) · **English**
 
@@ -6,13 +6,20 @@ TouchSensor is a node-based Android editor for video, images, 3D geometry, audio
 
 **[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
 
-The app defaults to English. To switch to Russian, go to **Settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
+The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
 In the **+** menu, tap **?** next to a node to see what it does. Tap its name to add it to the graph.
 
 Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the editor, and tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+
+## What changed in 0.8.9
+
+- Projects appear above the examples. Home, the editor, pickers, confirmation cards and Credits share a new design. Turn off transitions in **Settings → App settings → Interface animations**.
+- Search for a node in **+** and tap **?** to expand its description directly below its name. Tap again to collapse it. **Delete** is the first action under each node inspector title. Use Undo to restore a deleted node.
+- Open **Settings → Export folder** and grant access to a writable folder. The choice applies to all projects on this device. Each MP4 export or live recording gets a new file named after the output node and a timestamp. Recording names also include `-rec-`.
+- Revisit **Export folder** to select **Change folder** or **Ask each time**. If the folder is temporarily unavailable, pick a file for that save. Revoking the permission clears the preference on the next save. Project and plugin JSON files still use individual file pickers.
 
 ## Features
 
@@ -29,7 +36,7 @@ MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 
 
 ### Rhythm and particles in 0.8.8
 
-Open **Projects → ▶ Pulse Garden · particles** to create a copy of the [example](examples/pulse-garden.touchsensor.json). Toggle a few pads on **Steps1**. The outer vortex follows your pattern while the gold center keeps its own rhythm.
+Open **Projects → Examples → Pulse Garden · particles** to create a copy of the [example](examples/pulse-garden.touchsensor.json). Toggle a few pads on **Steps1**. The outer vortex follows your pattern while the gold center keeps its own rhythm.
 
 - **MATH → Beat** generates six signals from the project clock. Enter BPM or tap the tempo. Use `Beat1.accent` for a flash and `Beat1.phase` for a repeating ramp.
 - **MATH → Step Sequencer** plays up to 16 levels. Tap a pad to toggle it, hold it to enter a precise value or binding, then try swing, transitions and playback directions.
@@ -40,7 +47,7 @@ Build your own graph with **Beat → Step Sequencer → Particles → Output**. 
 
 ### Keyframe animation in 0.8.7
 
-Open **Projects → ▶ Try keyframe animation** to create a copy of [Orbit](examples/keyframe-orbit.touchsensor.json). This four-second scene needs no media files. Open **Tilt → Edit keyframes**, drag the highest diamond and watch the ring change its angle in the output thumbnail. Enable node previews to see it.
+Open **Projects → Examples → Orbit · keyframes** to create a copy of [Orbit](examples/keyframe-orbit.touchsensor.json). This four-second scene needs no media files. Open **Tilt → Edit keyframes**, drag the highest diamond and watch the ring change its angle in the output thumbnail. Enable node previews to see it.
 
 1. Pick an unbound parameter such as Transform's scale. Tap **ƒ → Animate with keys**. TouchSensor creates an Animation node and keys the current value at the playhead.
 2. Tap an empty spot on the graph, tap **Value** and enter a new number. Press **▶** to play. Drag a diamond to adjust its timing and value, or tap the numbers for precise changes.

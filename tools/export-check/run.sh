@@ -13,6 +13,9 @@ test -r "$sdk/platforms/android-35/android.jar"
 compiled=$(sed -n 's/^EXPORT_CP=//p' "$out/gradle")
 test -n "$compiled"
 cp="$json:$sdk/platforms/android-35/android.jar:$compiled"
+mapfile -t folder < <(find folder -name '*.java' -print)
+javac -cp "$cp" -d "$out/folder" "${folder[@]}" stubs/android/content/Context.java stubs/android/net/Uri.java
+java -cp "$out/folder:$cp" com.nodeframe.mobile.FolderCheck
 mapfile -t graphics < <(find stubs decode -name '*.java' -print)
 javac -cp "$cp" -d "$out/check" "${graphics[@]}" ./*.java
 for test in RhythmCheck AnimationCheck ExportRegression ProjectionCheck MovieCheck ExportCacheAudit ProjectsAudit DecodeAudit IndexedFrameProbe CompareAudit

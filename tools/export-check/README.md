@@ -13,3 +13,7 @@ Treat times as comparisons of CPU algorithms on the same host. These checks do n
 ## Beat, sequence and particles
 
 `RhythmCheck` checks tap-tempo timing, 24–120 FPS transport, named channels, sequencing, interpolation, swing, signal routing, duplication, history, four particle presets, five emitter shapes and alpha compositing. It compares all 120 frames of [Pulse Garden](../../examples/pulse-garden.touchsensor.json) at 192 × 192 after a JSON round trip, then tests out-of-order seeking and the loop boundary. The checks use real Java graph and particle code with host bitmap doubles. They do not measure phone performance.
+
+## MP4 destination
+
+`FolderCheck` runs the compiled `ExportFolder` class with an isolated in-memory document provider and preferences. It covers reuse across instances, distinct Unicode file names, recording and export, rejection of read-only or temporary permissions, transient creation failure, replacing a directory, revocation, and preservation of previously held access. The Android picker, external storage providers and UI still require device testing.

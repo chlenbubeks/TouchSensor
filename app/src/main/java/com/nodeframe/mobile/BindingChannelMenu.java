@@ -2,8 +2,6 @@ package com.nodeframe.mobile;
 
 import static com.nodeframe.mobile.AppLanguage.tr;
 
-import android.app.AlertDialog;
-import android.content.Context;
 import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -76,7 +74,7 @@ final class BindingChannelMenu {
     private BindingChannelMenu() {
     }
 
-    static AlertDialog create(AlertDialog.Builder builder, GraphDocument document, String targetNodeId,
+    static StudioDialog create(StudioDialog.Builder builder, GraphDocument document, String targetNodeId,
                               BiConsumer<GraphDocument.Node, String> listener) {
         List<Row> rows = collectRows(document, targetNodeId);
         builder.setTitle(tr("Choose a channel", "Выбрать канал"));
@@ -92,7 +90,7 @@ final class BindingChannelMenu {
                 }
             }).setNegativeButton(tr("Cancel", "Отмена"), null);
         }
-        AlertDialog dialog = builder.create();
+        StudioDialog dialog = builder.create();
         Window window = dialog.getWindow();
         if (window != null) {
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -140,10 +138,10 @@ final class BindingChannelMenu {
     }
 
     private static final class ChannelAdapter extends BaseAdapter {
-        private final Context context;
+        private final MainActivity context;
         private final List<Row> rows;
 
-        ChannelAdapter(Context context, List<Row> rows) {
+        ChannelAdapter(MainActivity context, List<Row> rows) {
             this.context = context;
             this.rows = rows;
         }
@@ -174,8 +172,9 @@ final class BindingChannelMenu {
 
         private TextView headerView() {
             TextView header = new TextView(context);
-            header.setTextAppearance(android.R.style.TextAppearance_Material_Body2);
-            header.setPadding(dp(24), dp(9), dp(24), dp(3));
+            header.setTextColor(context.palette().primary());
+            header.setTextSize(12);
+            header.setPadding(dp(12), dp(9), dp(12), dp(3));
             header.setMinHeight(dp(33));
             header.setGravity(Gravity.CENTER_VERTICAL);
             header.setSingleLine(true);
@@ -191,25 +190,27 @@ final class BindingChannelMenu {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(32), dp(5), dp(24), dp(5));
+            row.setPadding(dp(16), dp(5), dp(16), dp(5));
             row.setMinimumHeight(dp(48));
             row.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
 
             TextView name = new TextView(context);
             name.setId(android.R.id.text1);
-            name.setTextAppearance(android.R.style.TextAppearance_Material_Body1);
+            name.setTextColor(context.palette().onSurface());
+            name.setTextSize(15);
             row.addView(name, new LinearLayout.LayoutParams(-2, -2));
 
             TextView description = new TextView(context);
             description.setId(android.R.id.text2);
-            description.setTextAppearance(android.R.style.TextAppearance_Material_Caption);
+            description.setTextColor(context.palette().onSurfaceVariant());
+            description.setTextSize(13);
             description.setPadding(dp(13), 0, 0, 0);
             row.addView(description, new LinearLayout.LayoutParams(0, -2, 1f));
             return row;
         }
 
         private int dp(int size) {
-            return Math.round(size * context.getResources().getDisplayMetrics().density);
+            return context.dp(size);
         }
     }
 }
