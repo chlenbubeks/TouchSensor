@@ -12,7 +12,7 @@ import android.os.SystemClock;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,13 +31,17 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
 
     private final Context context;
     private final BooleanSupplier cancelled;
-    private final Map<String, Reader> readers = new HashMap<>();
+    private final Map<String, Reader> readers = new LinkedHashMap<>(4, .75f, true);
+    private final Set<String> inPicture = new HashSet<>();
     private final Set<String> fallback = new HashSet<>();
 
     IndexedExportVideo(Context context, BooleanSupplier cancelled) {
         this.context = context;
         this.cancelled = cancelled;
     }
+
+    /** One call per output picture, shared by all local clip clocks and overlapping shots. */
+    void beginPicture() { inPicture.clear(); }
 
     @Override public Bitmap frame(String source, long timeMs, int width, int height) {
         if (cancelled.getAsBoolean()) throw new CancellationException();
@@ -46,13 +50,18 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             Reader reader = readers.get(source);
             if (reader == null) {
                 if (readers.size() == MAX_READERS) {
-                    // Keep the existing sequential decoders warm in graphs with more than two movies.
-                    fallback.add(source);
-                    return null;
+                    // A new shot can evict a past one. Never evict a reader needed for this blend.
+                    String idle = null;
+                    for (String key : readers.keySet()) {
+                        if (!inPicture.contains(key)) { idle = key; break; }
+                    }
+                    if (idle == null) return null;
+                    readers.remove(idle).close();
                 }
                 reader = new Reader(context, Uri.parse(source), cancelled);
                 readers.put(source, reader);
             }
+            inPicture.add(source);
             return reader.frame(timeMs * 1_000L, Math.max(width, height));
         } catch (IOException | RuntimeException unsupported) {
             Reader reader = readers.remove(source);
@@ -66,6 +75,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
     @Override public void close() {
         for (Reader reader : readers.values()) reader.close();
         readers.clear();
+        inPicture.clear();
         fallback.clear();
     }
 

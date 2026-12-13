@@ -124,6 +124,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private GraphDocument curveDraft;
     private int draftFrame;
     private TopProgram.Session session;
+    private final boolean exactMovies;
+    private IndexedExportVideo movieIndex;
     private int workerWidth;
     private int workerHeight;
     private ProjectSettings projectCanvas = ProjectSettings.DEFAULT;
@@ -147,7 +149,10 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private boolean renderingPaused;
     private boolean sourceRefreshPending;
 
-    public NodePreviews(Context context, Runnable changed) {
+    public NodePreviews(Context context, Runnable changed) { this(context, changed, false); }
+
+    NodePreviews(Context context, Runnable changed, boolean exactMovies) {
+        this.exactMovies = exactMovies;
         this.context = context.getApplicationContext();
         this.changed = changed;
     }
@@ -232,11 +237,17 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     }
 
     public void setDocument(GraphDocument document) {
+        setDocument(document, null);
+    }
+
+    /** A dedicated editor monitor only needs the graph rooted at the edited node. */
+    void setDocument(GraphDocument document, String onlyOutput) {
         if (released) {
             return;
         }
         Map<String, GraphDocument.RenderPlan> latest = new LinkedHashMap<>();
         for (GraphDocument.Node node : document.nodes()) {
+            if (onlyOutput != null && !node.id.equals(onlyOutput)) continue;
             GraphDocument.RenderPlan plan = document.resolve(node.id);
             if (plan.available()) {
                 latest.put(node.id, plan);
@@ -476,7 +487,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             Bitmap bitmap;
             if (plan.program != null) {
                 if (session == null) {
-                    session = new TopProgram.Session(context, this::timelineVideoFrame);
+                    if (exactMovies) movieIndex = new IndexedExportVideo(context, () -> !isBatchActive());
+                    session = new TopProgram.Session(context, movieIndex != null ? movieIndex : this::timelineVideoFrame);
                 }
                 input = session.render(plan.program, width, height, elapsed, projectFrame, projectRate);
                 bitmap = input;
@@ -632,6 +644,10 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         if (session != null) {
             session.close();
             session = null;
+        }
+        if (movieIndex != null) {
+            movieIndex.close();
+            movieIndex = null;
         }
     }
 

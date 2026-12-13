@@ -820,18 +820,17 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         return bitmap;
     }
 
-    private static Bitmap orientPhoto(Context context, Uri uri, Bitmap bitmap) {
-        int orientation;
+    static int photoOrientation(Context context, Uri uri) {
         try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
-            if (stream == null) {
-                return bitmap;
-            }
-            ExifInterface exif = new ExifInterface(stream);
-            orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            if (stream == null) return ExifInterface.ORIENTATION_NORMAL;
+            return new ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
         } catch (IOException | RuntimeException error) {
-            return bitmap;
+            return ExifInterface.ORIENTATION_NORMAL;
         }
+    }
 
+    private static Bitmap orientPhoto(Context context, Uri uri, Bitmap bitmap) {
+        int orientation = photoOrientation(context, uri);
         Matrix matrix = new Matrix();
         switch (orientation) {
             case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: matrix.setScale(-1, 1); break;

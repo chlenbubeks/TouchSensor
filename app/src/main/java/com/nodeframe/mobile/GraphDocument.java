@@ -121,6 +121,14 @@ public final class GraphDocument {
                 case "С освещением" -> "Shaded";
                 case "Каркас" -> "Wireframe";
                 case "Удержание" -> "Hold";
+                case "Прозрачность" -> "Transparent";
+                case "Ускорение" -> "Ease in";
+                case "Замедление" -> "Ease out";
+                case "Вписать" -> "Fit";
+                case "Заполнить" -> "Fill";
+                case "Растянуть" -> "Stretch";
+                case "Фрагмент" -> "Clip";
+                case "Проект" -> "Project";
                 case "Цикл" -> "Cycle";
                 case "Туда и обратно" -> "Ping-pong";
                 case "Ноль" -> "Zero";
@@ -842,7 +850,14 @@ public final class GraphDocument {
         TOP_VIDEO_STREAM_OUT("Video Stream Out", 1,
                 p("Порт (0 = авто)", "Port (0 = Auto)", 0, 0, 65535, 1)),
         TOP_WEB_RENDER("Web Render", 0, c("JavaScript", "JavaScript", 0, "Выкл.", "Вкл.")),
-        TOP_PARTICLES("Particles", "Частицы", 1, particleParameters());
+        TOP_PARTICLES("Particles", "Частицы", 1, particleParameters()),
+        TOP_MONTAGE("Montage", "Монтаж", Montage.PORTS,
+                c("После последнего кадра", "After last frame", 0, "Удержание", "Цикл", "Прозрачность"),
+                c("Кривая переходов", "Transition easing", 1, "Линейно", "Плавно", "Ускорение", "Замедление"),
+                c("Размер источника", "Source fit", 1, "Вписать", "Заполнить", "Растянуть"),
+                c("Время источника", "Source clock", 0, "Фрагмент", "Проект"),
+                p("Мягкость границ", "Edge softness", .035f, 0, 1, .005f),
+                p("Сдвиг, кадры", "Frame offset", 0, -300, 300, 1));
 
         private final String namePrefix;
         private final String title;
@@ -889,6 +904,8 @@ public final class GraphDocument {
         }
 
         public String[] searchNames() {
+            if (this == TOP_MONTAGE) return new String[]{name(), namePrefix, title, "Timeline editor", "sequence", "cut",
+                    "clips", "crossfade", "transitions", "нарезка", "клипы", "переходы", "склейка"};
             if (this == MATH_BEAT) return new String[]{name(), namePrefix, title, "Beat CHOP", "Tap tempo", "BPM", "темп", "бит"};
             if (this == MATH_SEQUENCER) return new String[]{name(), namePrefix, title, englishTitle(), "Pattern CHOP", "16 steps", "паттерн"};
             if (this == TOP_PARTICLES) return new String[]{name(), namePrefix, title, "Particle SOP", "particlesGpu", "sparks", "искры"};
@@ -899,7 +916,7 @@ public final class GraphDocument {
 
         private String englishTitle() {
             return switch (this) {
-                case MATH_BEAT, TOP_PARTICLES -> namePrefix;
+                case MATH_BEAT, TOP_PARTICLES, TOP_MONTAGE -> namePrefix;
                 case MATH_SEQUENCER -> "Step Sequencer";
                 case IMAGE, TRANSFORM, OUTPUT, PLUGIN -> namePrefix;
                 case MATH_CLAMP, MATH_QUANTIZE, MATH_LOGIC, MATH_COMPARE,
@@ -1085,6 +1102,7 @@ public final class GraphDocument {
         private final Map<Integer, String> expressions = new LinkedHashMap<>();
         private final Map<Integer, BindingAdjustment> bindingAdjustments = new LinkedHashMap<>();
         private AnimationCurve curve;
+        private Montage montage;
         private final float[] common = {0, 0, 0, 0, 1, 1};
 
         private Node(String id, Type type, float x, float y) {
@@ -1097,6 +1115,7 @@ public final class GraphDocument {
             this.plugin = plugin;
             this.x = canvasCoordinate(x);
             if (type == Type.MATH_ANIMATION) curve = AnimationCurve.DEFAULT;
+            if (type == Type.TOP_MONTAGE) montage = Montage.DEFAULT;
             this.y = canvasCoordinate(y);
             extraInputs = new String[Math.max(0, inputCount() - 1)];
             text = plugin != null ? plugin.fragment()
@@ -1122,6 +1141,7 @@ public final class GraphDocument {
         }
 
         public String inputLabel(int port) {
+            if (type == Type.TOP_MONTAGE && port >= 0 && port < Montage.PORTS) return String.valueOf((char) ('A' + port));
             if (type == Type.MATH_SEQUENCER && port == 0) return tr("Beats", "Доли");
             if (type == Type.TOP_PARTICLES && port == 0) return tr("Drive", "Энергия");
             if (type == Type.MATH_ANIMATION && port == 0) return tr("Index", "Позиция");
@@ -1176,6 +1196,12 @@ public final class GraphDocument {
 
         AnimationCurve curve() { return curve; }
 
+        Montage montage() { return montage; }
+        void setMontage(Montage edit) {
+            if (type != Type.TOP_MONTAGE) throw new IllegalStateException("Only Montage has clips");
+            montage = Objects.requireNonNull(edit);
+        }
+
         void setCurve(AnimationCurve curve) {
             if (type != Type.MATH_ANIMATION) throw new IllegalStateException("Only Animation has keyframes");
             this.curve = Objects.requireNonNull(curve);
@@ -1183,6 +1209,7 @@ public final class GraphDocument {
 
         public void resetParameters() {
             if (type == Type.MATH_ANIMATION) curve = AnimationCurve.DEFAULT;
+            if (type == Type.TOP_MONTAGE) montage = Montage.DEFAULT;
             List<Parameter> controls = parameters();
             for (int index = 0; index < values.length; index++) {
                 values[index] = controls.get(index).defaultValue;
@@ -1276,11 +1303,13 @@ public final class GraphDocument {
         private final float[] values;
         private final NodePlugin plugin;
         final AnimationCurve curve;
+        final Montage montage;
 
         Step(Node node) {
             type = node.type;
             plugin = node.plugin;
             curve = node.curve;
+            montage = node.montage;
             values = type == Type.TRANSFORM
                     ? new float[]{finite(node.scale, 1f), finite(node.rotation, 0f),
                         finite(node.offsetX, 0f), finite(node.offsetY, 0f),
@@ -1298,6 +1327,7 @@ public final class GraphDocument {
             this.values = values.clone();
             plugin = source.plugin;
             curve = source.curve;
+            montage = source.montage;
         }
 
         public int valueCount() { return values.length; }
@@ -1437,12 +1467,12 @@ public final class GraphDocument {
             }
             Step step = (Step) other;
             return type == step.type && Objects.equals(plugin, step.plugin) && Objects.equals(curve, step.curve)
-                    && Arrays.equals(values, step.values);
+                    && Objects.equals(montage, step.montage) && Arrays.equals(values, step.values);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(type, plugin, curve, Arrays.hashCode(values));
+            return Objects.hash(type, plugin, curve, montage, Arrays.hashCode(values));
         }
     }
 
@@ -1565,6 +1595,7 @@ public final class GraphDocument {
         copy.expressions.putAll(src.expressions);
         copy.bindingAdjustments.putAll(src.bindingAdjustments);
         copy.curve = src.curve;
+        copy.montage = src.montage;
         if (src.type == Type.TRANSFORM) {
             copy.scale = src.scale;
             copy.rotation = src.rotation;
@@ -2016,6 +2047,7 @@ public final class GraphDocument {
                 }
                 saved.put("referenceId", node.referenceId);
                 if (node.curve != null) saved.put("keys", node.curve.toJson());
+                if (node.montage != null) saved.put("clips", node.montage.toJson());
                 if (!node.expressions.isEmpty()) {
                     JSONObject bindings = new JSONObject();
                     for (Map.Entry<Integer, String> binding : node.expressions.entrySet()) {
@@ -2117,6 +2149,10 @@ public final class GraphDocument {
                         // Keep the node and its connections in a damaged local save. TextProject
                         // validates external imports before they reach this recovery path.
                     }
+                }
+                if (type == Type.TOP_MONTAGE && record.has("clips")) {
+                    try { node.setMontage(Montage.parse(record.opt("clips"))); }
+                    catch (IllegalArgumentException invalid) { /* Keep connections during local recovery. */ }
                 }
                 if (graphVersion < 9) applyLegacyDefaults(node);
                 if (type.isMediaFile()) {

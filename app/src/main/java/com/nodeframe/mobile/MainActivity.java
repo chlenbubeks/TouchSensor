@@ -101,6 +101,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int OVERLAY_PERMISSION = 32;
     private static final int SCREEN_NOTIFICATIONS_REQUEST = 33;
     private static final int PICK_EXPORT_FOLDER = 34;
+    private static final int PICK_MONTAGE = 35;
+    private Dialog montageImport;
     private ExportFolder exportFolder;
     private Dialog preparingMp4;
     private boolean choosingFolder;
@@ -206,6 +208,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private final KeyframeGraph[] curvePreviews = new KeyframeGraph[2];
     private final StepPads[] stepPads = new StepPads[2];
     private KeyframeSheet keyframeSheet;
+    private MontageEditor montageEditor;
     private final LinearLayout[] inspectorInputs = new LinearLayout[2];
     private final TextView[] inspectorMediaNames = new TextView[2];
     private final TextView[] inspectorScreenStatuses = new TextView[2];
@@ -899,6 +902,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeAction(actions, StudioIcon.Kind.IMPORT, tr("Open project JSON", "Открыть проект JSON"), false,
                 () -> openDocument(IMPORT_PROJECT, "application/json", false));
         addRow(content, actions, 0, -2);
+        addHomeEntry(content, StudioIcon.Kind.MONTAGE, tr("New montage", "Новый монтаж"),
+                tr("Pick up to 6 videos or photos · 30 FPS", "Выбери до 6 видео или фото · 30 FPS"),
+                false, this::pickMontage, null, null);
         addRow(content, sectionHeading(tr("Projects", "Проекты")), 16, -2);
         String current = projectStore.current().id;
         for (ProjectStore.Project project : projectStore.projects()) {
@@ -912,6 +918,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.MONTAGE, "Prism Cut",
+                tr("Edit an animated sequence with transitions", "Монтаж анимации с переходами"),
+                false, () -> openMotionExample("prism-cut"), null, null);
         LinearLayout motion = row();
         addHomeAction(motion, StudioIcon.Kind.KEY, tr("Orbit · keyframes", "Orbit · ключевые кадры"), false,
                 () -> openMotionExample("keyframe-orbit"));
@@ -1623,7 +1632,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addChoiceProperty(content, title, labels, selected, position -> update.accept(values[position]));
     }
 
-    private Switch setting(LinearLayout parent, String title, boolean checked,
+    Switch setting(LinearLayout parent, String title, boolean checked,
                            CompoundButton.OnCheckedChangeListener listener) {
         Switch control = new Switch(this);
         control.setText(title);
@@ -1933,6 +1942,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
         y = freeNodeY(x, y);
         GraphDocument.Node node = plugin == null ? document.add(type, x, y) : document.addPlugin(plugin, x, y);
+        if (type == GraphDocument.Type.TOP_MONTAGE) {
+            node.setMontage(Montage.single((int) projectSettings.durationFrames()));
+            if (anchor != null) document.connect(anchor.id, node.id, 0);
+        }
         if (type == GraphDocument.Type.MATH_ANIMATION) {
             node.setCurve(AnimationCurve.pulse((int) projectSettings.durationFrames()));
         }
@@ -1945,6 +1958,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         onGraphChanged();
         if (type == GraphDocument.Type.DEVICE_IN || type == GraphDocument.Type.AUDIO_IN) startLiveDevice(node);
         revealNewNode(node);
+        if (type == GraphDocument.Type.TOP_MONTAGE) editNode(node);
         if (type.isMediaFile()) {
             pickMedia(node);
         }
@@ -2020,8 +2034,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         recordGraph(mergeKey);
     }
 
-    private void recordGraph(String mergeKey) {
-        history.record(document.toJson(), mergeKey);
+    private void recordGraph(String mergeKey) { recordGraph(mergeKey, null); }
+
+    private void recordGraph(String mergeKey, ProjectSettings previousSettings) {
+        history.record(document.toJson(), mergeKey, previousSettings, projectSettings);
         updateHistoryButtons();
         projectStore.save(openProjectId, document, editor.getSelectedNodeId());
         reconcileLiveDevices();
@@ -2031,8 +2047,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void restoreHistory(boolean redo) {
         flushLiveChanges();
         history.finishEdit();
+        ProjectSettings targetSettings = history.settingsForStep(redo, projectSettings);
         String revision = redo ? history.redo() : history.undo();
         if (revision == null) return;
+        if (!targetSettings.equals(projectSettings)) {
+            projectSettings = targetSettings;
+            projectStore.saveSettings(openProjectId, projectSettings);
+            applyProjectTimeline(false);
+        }
         stopNetworkNodes();
         ScreenSessionService.cancelFrameGrab(this, null);
         String selected = editor.getSelectedNodeId();
@@ -2176,6 +2198,16 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }), 7, dp(42));
         }
 
+        if (node.type == GraphDocument.Type.TOP_MONTAGE) {
+            TextView edit = button(tr("Edit montage", "Править монтаж"), true, false, () -> openMontage(node));
+            leading(edit, StudioIcon.Kind.MONTAGE, palette().onPrimary());
+            addRow(content, edit, 6, dp(44));
+            Montage cut = node.montage();
+            TextView info = label(String.format(AppLanguage.locale(), tr("%d clips · %d frames · %.2f s", "Фрагментов %d · %d кадр. · %.2f с"),
+                    cut.size(), cut.frames, cut.frames / (double) projectSettings.frameRate), 12, false);
+            info.setTextColor(mutedColor());
+            addRow(content, info, 7, -2);
+        }
         if (node.type == GraphDocument.Type.MATH_ANIMATION) {
             KeyframeGraph graph = new KeyframeGraph(this, node, palette(), dp(10) / 10f, null);
             curvePreviews[panel] = graph;
@@ -2797,6 +2829,73 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                         }
                         onGraphChanged();
                     }).setNegativeButton(tr("Cancel", "Отмена"), null).create());
+        }
+    }
+
+    private void openMontage(GraphDocument.Node node) {
+        if (montageEditor != null || node == null) return;
+        if (recorder.isRunning() || finishingRecording || awaitingRecordingFile) {
+            toast(tr("Stop recording before editing clips", "Заверши запись перед монтажом"));
+            return;
+        }
+        dismissSettings();
+        hideKeyboard(workspace);
+        boolean resume = preview.isTimelinePlaying();
+        preview.setTimelinePlaying(false);
+        preview.setActive(false);
+        nodePreviews.onHostStop();
+        String project = openProjectId;
+        MontageEditor sheet = new MontageEditor(this, document, node.id, projectSettings,
+                (int) preview.currentTimelineFrame(), this::commitMontage, this::dismissSettings);
+        montageEditor = sheet;
+        Dialog dialog = new Dialog(this, dialogTheme()) {
+            @Override public void cancel() { if (isShowing()) sheet.cancel(); }
+        };
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        arrangeDialog(dialog, sheet.panel, true, true, false);
+        settingsDialog = dialog;
+        showImmersive(dialog);
+        dialog.setOnDismissListener(ignored -> {
+            sheet.release();
+            if (settingsDialog == dialog) settingsDialog = null;
+            if (montageEditor == sheet) {
+                montageEditor = null;
+                if (!isFinishing() && !isDestroyed() && home == null && project.equals(openProjectId)) {
+                    if (editorResumed) nodePreviews.onHostStart();
+                    preview.setActive(outputVisible && !turboOutputSuspended);
+                    preview.setTimelinePlaying(resume);
+                    nodePreviews.updateTimelinePosition();
+                    updateTimeline();
+                }
+            }
+            hideSystemBars();
+        });
+        sheet.onStart();
+    }
+
+    private void commitMontage(MontageEditor sheet) {
+        if (sheet != montageEditor) return;
+        GraphDocument.Node node = document.find(sheet.draft.node.id);
+        if (node == null) return;
+        try {
+            ProjectSettings previous = projectSettings;
+            sheet.draft.applyTo(document);
+            if (sheet.matchDuration.isChecked() && projectSettings.durationFrames() != sheet.draft.edit().frames) {
+                projectSettings = new ProjectSettings(projectSettings.width, projectSettings.height,
+                        projectSettings.frameRate, ProjectSettings.DurationUnit.FRAMES,
+                        Integer.toString(sheet.draft.edit().frames)).withDurationUnit(projectSettings.durationUnit);
+                projectStore.saveSettings(openProjectId, projectSettings);
+                applyProjectTimeline(false);
+            }
+            if (!document.resolvePreview().available()) document.setPreview(node.id);
+            recordGraph(null, previous);
+            preview.seekToFrame(Math.min(projectSettings.durationFrames() - 1, sheet.draft.cursor));
+            for (int slot = 0; slot < inspectors.length; slot++) {
+                if (node.id.equals(inspectorIds[slot])) showInspector(node, slot);
+            }
+            dismissSettings();
+        } catch (IllegalArgumentException error) {
+            toast(error.getMessage());
         }
     }
 
@@ -3818,6 +3917,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             enterEditor();
             showOutput(true, true);
             editor.post(editor::fitGraph);
+            if ("prism-cut".equals(file)) {
+                for (GraphDocument.Node node : document.nodes()) {
+                    if (node.type == GraphDocument.Type.TOP_MONTAGE) {
+                        preview.seekToFrame(0);
+                        openMontage(node);
+                        break;
+                    }
+                }
+            }
         } catch (IOException | IllegalArgumentException error) {
             toast(tr("Could not open the example project", "Не удалось открыть пример проекта"));
         }
@@ -3986,7 +4094,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         super.onActivityResult(code, result, data);
         hideSystemBars();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
-        if (code == PICK_EXPORT_FOLDER) {
+        if (code == PICK_MONTAGE) {
+            if (result == RESULT_OK && data != null) importMontage(data);
+        } else if (code == PICK_EXPORT_FOLDER) {
             if (uri != null) saveExportFolder(uri, data.getFlags());
         } else if (code == PICK_MEDIA) {
             GraphDocument.Node target = document.find(pendingMediaId);
@@ -4009,6 +4119,78 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         } else if (code == SCREEN_CONSENT || code == OVERLAY_PERMISSION) {
             finishScreenRequest(code, result, data);
         }
+    }
+
+    private void pickMontage() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/mp4", "video/quicktime", "video/x-quicktime",
+                        "video/mov", "image/jpeg", "image/png"})
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(picker, PICK_MONTAGE); }
+        catch (android.content.ActivityNotFoundException error) {
+            toast(tr("Android file picker is unavailable", "Системное окно выбора файлов недоступно"));
+        }
+    }
+
+    private void importMontage(Intent result) {
+        if (montageImport != null) return;
+        List<Uri> files = new java.util.ArrayList<>();
+        android.content.ClipData data = result.getClipData();
+        if (data != null) {
+            for (int i = 0; i < data.getItemCount(); i++) {
+                Uri file = data.getItemAt(i).getUri();
+                if (file != null) files.add(file);
+            }
+        } else if (result.getData() != null) files.add(result.getData());
+        if (files.isEmpty() || files.size() > Montage.PORTS) {
+            toast(tr("Choose between one and six files", "Выбери от одного до шести файлов"));
+            return;
+        }
+        Dialog pending = prompt().icon(StudioIcon.Kind.MONTAGE).setTitle(tr("New montage", "Новый монтаж"))
+                .setMessage(tr("Reading clip lengths and dimensions…", "Определяю длину и размер фрагментов…"))
+                .setNegativeButton(tr("Cancel", "Отмена"), null).create();
+        montageImport = pending;
+        showImmersive(pending);
+        Thread load = new Thread(() -> {
+            try {
+                MontageProject project = MontageImport.read(this, files);
+                String text = TextProject.write(tr("Montage · ", "Монтаж · ") + project.document.find(project.montage.input(0)).label,
+                        project.montage.id, project.document, project.settings);
+                handler.post(() -> {
+                    if (!pending.isShowing() || isDestroyed() || isFinishing() || montageImport != pending) return;
+                    pending.dismiss();
+                    try {
+                        projectStore.importProject(text);
+                        boolean temporary = false;
+                        for (Uri file : files) {
+                            try { getContentResolver().takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+                            catch (RuntimeException error) { temporary = true; }
+                        }
+                        enterEditor();
+                        preview.seekToFrame(0);
+                        showOutput(true, true);
+                        editor.post(editor::fitGraph);
+                        openMontage(document.find(project.montage.id));
+                        if (temporary) toast(tr("Android granted temporary access. You may need to relink files later.",
+                                "Android дал временный доступ. При повторном открытии может понадобиться выбрать файлы заново."));
+                    } catch (IllegalArgumentException error) { toast(error.getMessage()); }
+                });
+            } catch (IOException | RuntimeException error) {
+                handler.post(() -> {
+                    if (!pending.isShowing() || isDestroyed() || isFinishing()) return;
+                    pending.dismiss();
+                    toast(error.getMessage() != null ? error.getMessage()
+                            : tr("Cannot create montage", "Не удалось создать монтаж"));
+                });
+            }
+        }, "TouchSensor-montage-import");
+        pending.setOnDismissListener(ignored -> {
+            load.interrupt();
+            if (montageImport == pending) montageImport = null;
+            hideSystemBars();
+        });
+        load.start();
     }
 
     private void importMedia(GraphDocument.Node node, Uri uri) {
@@ -4041,7 +4223,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         preview.retryIfFailed();
     }
 
-    private boolean isSupportedMedia(GraphDocument.Type type, Uri uri, String name) {
+    boolean isSupportedMedia(GraphDocument.Type type, Uri uri, String name) {
         String lowercase = name.toLowerCase(Locale.ROOT);
         String mime;
         try {
@@ -4153,7 +4335,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         liveInputs.disableMicrophone();
     }
 
-    private String displayName(Uri uri) {
+    String displayName(Uri uri) {
         try (Cursor cursor = getContentResolver().query(
                 uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
@@ -4762,7 +4944,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         return scroll;
     }
 
-    private StudioDialog.Builder prompt() {
+    StudioDialog.Builder prompt() {
         return new StudioDialog.Builder(this);
     }
 
@@ -4842,7 +5024,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         });
     }
 
-    private void showImmersive(Dialog dialog) {
+    void showImmersive(Dialog dialog) {
         Window window = dialog.getWindow();
         View decor = window == null ? null : window.getDecorView();
         if (window != null) {
@@ -4904,7 +5086,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, input, 3, dp(38));
     }
 
-    private EditText input(String description, String value, boolean numeric) {
+    EditText input(String description, String value, boolean numeric) {
         EditText field = new EditText(this);
         field.setSingleLine(true);
         field.setContentDescription(description);
@@ -5039,7 +5221,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         return TouchSensorTheme.palette(light);
     }
 
-    private GradientDrawable shape(int fill, int border, int radius) {
+    GradientDrawable shape(int fill, int border, int radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setCornerRadius(dp(radius));
         shape.setColor(fill);
@@ -5078,7 +5260,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         return Math.round(value * getResources().getDisplayMetrics().density * uiScale);
     }
 
-    private void toast(String message) {
+    void toast(String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
@@ -5090,7 +5272,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         liveInputs.onHostStart();
         reconcileLiveDevices();
         showExportProgress();
-        nodePreviews.onHostStart();
+        if (montageEditor == null) nodePreviews.onHostStart();
+        else montageEditor.onStart();
         preview.onHostStart();
         refreshScreenStillSources();
         for (GraphDocument.Node node : document.nodes()) {
@@ -5105,6 +5288,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         ScreenSessionService.removeStatusListener(screenStatusListener);
         flushLiveChanges();
         liveInputs.onHostStop();
+        if (montageEditor != null) montageEditor.onStop();
         nodePreviews.onHostStop();
         preview.onHostStop();
         if (!awaitingRecordingFile) {
@@ -5162,6 +5346,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     @Override
     protected void onDestroy() {
+        if (montageImport != null) montageImport.dismiss();
         if (preparingMp4 != null) preparingMp4.dismiss();
         closePopup();
         dismissSettings();
@@ -5170,6 +5355,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         closeExport();
         handler.removeCallbacks(recordingTick);
         if (recorder.isRunning() && !finishingRecording) recorder.stop();
+        if (montageEditor != null) {
+            montageEditor.release();
+            montageEditor = null;
+        }
         nodePreviews.release();
         preview.release();
         if (!isChangingConfigurations()) {

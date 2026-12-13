@@ -17,3 +17,7 @@ Treat times as comparisons of CPU algorithms on the same host. These checks do n
 ## MP4 destination
 
 `FolderCheck` runs the compiled `ExportFolder` class with an isolated in-memory document provider and preferences. It covers reuse across instances, distinct Unicode file names, recording and export, rejection of read-only or temporary permissions, transient creation failure, replacing a directory, revocation, and preservation of previously held access. The Android picker, external storage providers and UI still require device testing.
+
+## Montage
+
+`MontageCheck` exercises frame selection, split and trim continuity, reversible edits, duration history, all eight transitions, alpha handling and invalid JSON. It renders both sides of a transition from one simulated movie at different offsets and tests six source changes with a return to the first reader. It also round-trips [Prism Cut](../../examples/prism-cut.touchsensor.json) and compares preview, normal export and optimized frames at 112 × 112 across all 240 frames. The Android file picker, codecs and gestures still require device testing.

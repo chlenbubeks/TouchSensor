@@ -107,7 +107,7 @@ final class TopProgram {
                     break;
                 case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
                 case TOP_SCREEN_GRAB: case TOP_VIDEO_STREAM_IN: case TOP_WEB_RENDER:
-                case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
+                case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION: case BLOB_TRACK:
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     return false;
@@ -238,7 +238,7 @@ final class TopProgram {
                 case MATH_RANDOM:
                     dynamic |= op.step.value(1) > 0f || op.bindings.containsKey(1);
                     break;
-                case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
+                case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION:
                     dynamic = true;
                     break;
@@ -281,6 +281,11 @@ final class TopProgram {
             else if (node.binding(0) == null) geometryPort = GeoScene.switchPort(new GraphDocument.Step(node));
         }
         for (int i = 0; i < inputCount; i++) {
+            if (node.type == GraphDocument.Type.TOP_MONTAGE
+                    && (node.common(0) >= .5f ? i != 0 : !node.montage().uses(i))) {
+                inputs.add(null);
+                continue;
+            }
             if ((geometryPort >= 0 && i != geometryPort) || (i == 1 && skipSecondInput)
                     || (selectorBypassed && i != 0)
                     || !selectorBypassed && selector != null && ((node.type == GraphDocument.Type.SWITCH
@@ -384,6 +389,13 @@ final class TopProgram {
         private final Map<Operation, float[]> numeric = new HashMap<>();
         private final Map<Operation, GeoScene> geometry = new LinkedHashMap<>(8, .75f, true);
         private final Map<Operation, GeoScene> staticGeometry;
+        // Shots with independent source clocks must not alias the ordinary per-frame cache.
+        // Keep two workers' worth of state for the outgoing and incoming shots on this render thread.
+        private record ShotKey(String node, int index, Montage.Shot shot, Operation source) {}
+        private final Map<ShotKey, Session> shotSessions = new LinkedHashMap<>(4, .75f, true);
+        private Session parentSession;
+        private String ownerMontage;
+        private TopProgram activeProgram;
         private final Map<String, Clip> clips = new LinkedHashMap<>(8, .75f, true);
         private final Map<String, MediaTop.MovieState> movieStates = new LinkedHashMap<>(8, .75f, true);
         private final Map<String, Bitmap> videoFrames = new LinkedHashMap<>(8, .75f, true);
@@ -438,6 +450,12 @@ final class TopProgram {
 
         Bitmap render(TopProgram program, int width, int height, long timeMs, long projectFrame, double projectRate)
                 throws IOException {
+            if (videoProvider instanceof IndexedExportVideo indexed) indexed.beginPicture();
+            return render(program, width, height, timeMs, projectFrame, projectRate, fillSources ? 1 : 0);
+        }
+
+        private Bitmap render(TopProgram program, int width, int height, long timeMs, long projectFrame,
+                              double projectRate, int finalFit) throws IOException {
             if (staticFrames != null && fillSources && (exportPlan == null || exportPlan.program != program)) {
                 exportPlan = new ExportGraphPlan(program, program.feedbackTargets.values());
             }
@@ -506,6 +524,7 @@ final class TopProgram {
                 frameWidth = width;
                 frameHeight = height;
             }
+            activeProgram = program;
             feedbackTargets = program.feedbackTargets;
             for (Map.Entry<String, Operation> entry : feedbackTargets.entrySet()) {
                 String id = entry.getKey();
@@ -531,11 +550,12 @@ final class TopProgram {
                 captureFeedback(width, height, timeMs);
             } finally {
                 pendingFeedback.clear();
+                activeProgram = null;
                 feedbackTargets = Collections.emptyMap();
             }
             if (image == null) return blank(width, height);
             if (image.getWidth() != width || image.getHeight() != height) {
-                image = canvasFit(image, width, height, fillSources ? 1 : 0, 1, 0, 0,
+                image = canvasFit(image, width, height, finalFit, 1, 0, 0,
                         program.root.common[4] >= .5f);
             }
             if (movieInput != null) exportPlan.remember(movieInput, image);
@@ -603,6 +623,8 @@ final class TopProgram {
             } else if (op.common[0] >= .5f) {
                 if (op.feedbackTarget != null) feedback.remove(op.id);
                 result = op.inputs.isEmpty() ? null : evaluate(op.inputs.get(0), width, height, ms, !invariant);
+            } else if (op.step.type == GraphDocument.Type.TOP_MONTAGE) {
+                result = montage(op, resolveStep(op, ms), width, height, ms);
             } else if (op.step.type == GraphDocument.Type.FEEDBACK && op.feedbackTarget != null) {
                 result = feedbackFrame(op, width, height, ms);
             } else if (op.step.type == GraphDocument.Type.IMAGE) {
@@ -690,6 +712,51 @@ final class TopProgram {
             frame.put(op, result);
             if (invariant && cacheOutput) staticFrames.remember(op, result);
             return result;
+        }
+
+        private Bitmap montage(Operation op, GraphDocument.Step step, int width, int height, long ms)
+                throws IOException {
+            // A feedback reference may point back across a clock boundary.
+            for (Session s = this; s != null; s = s.parentSession) {
+                if (op.id.equals(s.ownerMontage)) return blank(width, height);
+            }
+            double rate = projectRate > 0 ? projectRate : 30;
+            long f = projectFrame >= 0 ? projectFrame : Math.round(ms * rate / 1000d);
+            Montage.Sample sample = step.montage.sample(f + Math.round(step.value(5)),
+                    Math.round(step.safeValue(0)), Math.round(step.safeValue(1)));
+            if (sample == null) return blank(width, height);
+            Bitmap a = shotImage(op, step, sample.left(), sample.offset(), width, height, ms, rate);
+            if (sample.right() < 0) return a;
+            Bitmap b = shotImage(op, step, sample.right(), sample.offsetB(), width, height, ms, rate);
+            return MontagePixels.blend(a, b, sample.transition(), sample.mix(), step.safeValue(4));
+        }
+
+        private Bitmap shotImage(Operation op, GraphDocument.Step step, int index, int offset,
+                                 int width, int height, long ms, double rate) throws IOException {
+            Montage.Shot shot = step.montage.shot(index);
+            Operation source = op.inputs.get(shot.port());
+            if (source == null) return blank(width, height);
+            int fit = Math.round(step.safeValue(2));
+            if (source.frameInvariant || step.safeValue(3) >= .5f) {
+                Bitmap image = evaluate(source, width, height, ms);
+                if (image == null) return blank(width, height);
+                return image.getWidth() == width && image.getHeight() == height ? image
+                        : canvasFit(image, width, height, fit, 1, 0, 0, source.common[4] >= .5f);
+            }
+            ShotKey key = new ShotKey(op.id, index, shot, source);
+            Session local = shotSessions.get(key);
+            if (local == null) {
+                if (shotSessions.size() >= 2) shotSessions.remove(shotSessions.keySet().iterator().next()).close();
+                local = new Session(context, fillSources, videoProvider, false);
+                local.parentSession = this;
+                local.ownerMontage = op.id;
+                shotSessions.put(key, local);
+            }
+            TopProgram p = activeProgram;
+            TopProgram branch = new TopProgram(source, null, true, p.screenInput, p.deviceInput,
+                    p.cameraInput, p.networkInput, p.screenGrab, feedbackTargets, frozenScreenStills);
+            double clock = shot.source(offset);
+            return local.render(branch, width, height, (long) (clock * 1000d / rate), (long) clock, rate, fit);
         }
 
         private Bitmap feedbackFrame(Operation operation, int width, int height, long timeMs)
@@ -1022,6 +1089,8 @@ final class TopProgram {
         }
 
         void resetHistory() {
+            for (Session child : shotSessions.values()) child.close();
+            shotSessions.clear();
             if (exportPlan != null) exportPlan.clearPicture();
             histories.clear();
             historyKeys.clear();

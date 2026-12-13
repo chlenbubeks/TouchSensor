@@ -134,6 +134,7 @@ final class NodeReference {
             case MATH_BEAT -> "Beat_CHOP";
             case MATH_SEQUENCER -> "Pattern_CHOP";
             case TOP_PARTICLES -> "Palette:particlesGpu";
+            case TOP_MONTAGE -> "Cross_TOP";
             case LFO, AUDIO_LFO -> "LFO_CHOP";
             case AUDIO_IN -> "Audio_Device_In_CHOP";
             case AUDIO_FILE -> "Audio_File_In_CHOP";

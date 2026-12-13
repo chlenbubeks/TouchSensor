@@ -272,6 +272,8 @@ final class NodeHelp {
                     "Настучи темп или введи BPM. Канал beats задаёт время секвенсору, phase даёт плавный отсчёт, pulse переключает режимы, а accent создаёт затухающую вспышку.");
             case MATH_SEQUENCER -> tr("Play up to 16 editable steps. Tap a pad to toggle it or hold it for a precise value. A Beat input overrides local tempo.",
                     "Воспроизводит до 16 шагов. Касание включает или выключает шаг, удержание открывает точное значение. Вход Beat заменяет локальный темп.");
+            case TOP_MONTAGE -> tr("Cut together up to six TOP sources. Connect A–F, open Edit montage and add clips. Trim, reverse or blend them. Keep sound on the separate AUDIO route.",
+                    "Собирает ролик из шести входов TOP. Подключи A–F и открой «Править монтаж». Добавляй фрагменты, меняй скорость и переходы. Звук идёт отдельно через AUDIO.");
             case TOP_PARTICLES -> tr("Emit dots with curved trails on transparent pixels. Use the optional numeric input to drive their brightness and size. Set time scale to zero to animate phase manually.",
                     "Рисует частицы с изогнутыми следами на прозрачном фоне. Числовой вход управляет яркостью и размером. При нулевой скорости времени управляй фазой вручную.");
             case MATH_TIMELINE -> tr("Supplies the current render time and frame as channels for parameter bindings.",

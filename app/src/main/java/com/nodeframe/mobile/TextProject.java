@@ -178,6 +178,13 @@ final class TextProject {
             NodePlugin plugin = readPlugin(type, record.optJSONObject("plugin"), path);
             NodeRecord entry = new NodeRecord(id, type, path, record, plugin);
             records.put(id, entry);
+            if (record.has("clips")) {
+                if (type != GraphDocument.Type.TOP_MONTAGE) {
+                    throw invalid(path + ".clips", "only Montage accepts clips", "фрагменты доступны только для ноды «Монтаж»");
+                }
+                try { Montage.parse(record.opt("clips")); }
+                catch (IllegalArgumentException error) { throw invalid(path + ".clips", error.getMessage()); }
+            }
             if (record.has("keys")) {
                 if (type != GraphDocument.Type.MATH_ANIMATION) {
                     throw invalid(path + ".keys", "only Animation accepts keys", "ключи доступны только для Animation");

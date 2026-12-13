@@ -11,7 +11,7 @@ import android.graphics.drawable.Drawable;
 final class StudioIcon extends Drawable {
     enum Kind { BRAND, PROJECTS, PLUGINS, SETTINGS, NEW, IMPORT, HOME, SLIDERS, EXPORT, RECORD,
         THEME, PREVIEW, FIT, OVERLAY, FOLDER, NEXT, DOWN, CLOSE, CHECK, SEARCH, INFO, TRASH,
-        KEY, SPARK, TOP, MATH, AUDIO, GEO, MORE, GRID, PLAY, PAUSE, UNDO, REDO }
+        KEY, SPARK, MONTAGE, TOP, MATH, AUDIO, GEO, MORE, GRID, PLAY, PAUSE, UNDO, REDO }
 
     private final Kind kind;
     private final int iconSize;
@@ -116,6 +116,12 @@ final class StudioIcon extends Drawable {
                 c.drawLine(4+i*4,12-extent,4+i*4,12+extent,pen); } }
             case GEO -> { path(c,3,7,12,2,21,7,21,17,12,22,3,17,3,7,12,12,21,7); c.drawLine(12,12,12,22,pen); }
             case MORE -> { dot(c,5,12,1.65f); dot(c,12,12,1.65f); dot(c,19,12,1.65f); }
+            case MONTAGE -> {
+                box(c, 2, 4, 20, 16, 3);
+                c.drawLine(2, 12, 22, 12, pen);
+                c.drawLine(9, 4, 9, 12, pen);
+                c.drawLine(15, 12, 15, 20, pen);
+            }
             case PLAY -> { line.rewind(); line.moveTo(6,3); line.lineTo(21,12); line.lineTo(6,21); line.close();
                 pen.setStyle(Paint.Style.FILL); c.drawPath(line,pen); pen.setStyle(Paint.Style.STROKE); }
             case PAUSE -> {

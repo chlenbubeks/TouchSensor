@@ -1,4 +1,4 @@
-# TouchSensor 0.8.9
+# TouchSensor 0.9
 
 [Русский](README.md) · **English**
 
@@ -14,6 +14,20 @@ Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the editor, and tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
 
+## Montage in 0.9
+
+Choose **Projects → New montage** and pick one to six MP4, MOV, JPEG or PNG files. TouchSensor builds a connected project containing the sources, a Montage TOP and an output. Keep the originals available. The graph stores file references. The first source sets the aspect ratio, with even dimensions and a maximum long edge of 1920 pixels. New montages start at 30 FPS. Video lengths come from metadata and each still starts at three seconds.
+
+Open **Projects → Examples → Prism Cut** for a built-in, eight-second sequence with no external media. Tap Play to watch it.
+
+1. Scrub the two-lane strip or tap the frame counter to jump. Use −1 and +1 for single frames. Expand the monitor to inspect transitions.
+2. Choose **Split**, **Set in** or **Set out** at the playhead. Edit the clip duration, source offset and playback speed. Zero freezes the source. **Reverse this clip** plays the selected range backwards.
+3. Use **+ Clip** to insert after the selection. Reuse a source, reorder clips or select a different branch. Choose the outgoing transition on the earlier clip. Hatching marks the overlap. Transitions include a straight cut, dissolve, dip to black, flash, two wipes, push and iris.
+4. Review **Match project length to montage**. Turning it off keeps the existing export length. **Apply** commits the edit and any matched duration as one undo step.
+5. Connect an **Audio File In → Audio Out** route for a separate soundtrack. Montage only sequences pictures. It does not automatically cut audio from source movies.
+
+In any existing graph, use **+ → TOP → Montage → Edit montage**. Connect any TOP branches to A–F, including Render 3D or effect chains. Tapping a clip's source selects a compatible node and can wire it automatically. Connect Montage to more effects or send it to the output, then use **Menu → Export video**.
+
 ## What changed in 0.8.9
 
 - Projects appear above the examples. Home, the editor, pickers, confirmation cards and Credits share a new design. Turn off transitions in **Settings → App settings → Interface animations**.
@@ -23,11 +37,11 @@ Home, the editor, and tool panels share light and dark themes. Node labels use d
 
 ## Features
 
-TouchSensor includes 145 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 146 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
-| TOP · 93 types | Image and video I/O, Render 3D, depth and projection, particles, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
+| TOP · 94 types | Montage, image and video I/O, Render 3D, depth and projection, particles, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
 | MATH · 16 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, Animation, Beat, and Step Sequencer. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
 | GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
@@ -96,6 +110,8 @@ Save projects as `.touchsensor.json` from the project menu. You can edit the UTF
 - Media is referenced by Android file links. You may need to select the media again on another device.
 
 ### Examples
+
+- [Prism Cut](examples/prism-cut.touchsensor.json) combines four clips, three animated TOP branches and three transitions in 240 frames.
 
 - [Gradient and circle](examples/gradient-composite.touchsensor.json) demonstrates image compositing.
 - [LFO-driven transform](examples/audio-reactive-touchsensor.touchsensor.json) demonstrates parameter bindings and runs without external media.

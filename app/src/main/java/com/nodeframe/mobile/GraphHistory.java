@@ -8,36 +8,43 @@ import java.util.Objects;
 final class GraphHistory {
     private static final int LIMIT = 64;
     private static final long MERGE_NANOS = 450_000_000L;
-    private final List<String> revisions = new ArrayList<>();
+    private record Revision(String json, ProjectSettings before, ProjectSettings after) {}
+    private final List<Revision> revisions = new ArrayList<>();
     private int cursor;
     private String key;
     private long lastEdit;
 
     GraphHistory(GraphDocument initial) { this(initial.toJson()); }
 
-    GraphHistory(String initial) { revisions.add(Objects.requireNonNull(initial)); }
+    GraphHistory(String initial) { revisions.add(new Revision(Objects.requireNonNull(initial), null, null)); }
 
     boolean record(String json) { return record(json, null); }
 
-    boolean record(String json, String coalesceKey) {
-        if (Objects.equals(json, revisions.get(cursor))) {
+    boolean record(String json, String coalesceKey) { return record(json, coalesceKey, null, null); }
+
+    // A montage commit may resize the timeline in the same undo step as it changes the graph.
+    boolean record(String json, String coalesceKey, ProjectSettings before, ProjectSettings after) {
+        boolean resized = before != null && after != null && !before.equals(after);
+        if (resized) coalesceKey = null;
+        Revision entry = new Revision(json, resized ? before : null, resized ? after : null);
+        if (!resized && Objects.equals(json, revisions.get(cursor).json)) {
             if (coalesceKey == null) finishEdit();
             return false;
         }
         long now = System.nanoTime();
         boolean replace = cursor > 0 && cursor == revisions.size() - 1 && coalesceKey != null
                 && coalesceKey.equals(key) && now - lastEdit <= MERGE_NANOS;
-        if (replace && json.equals(revisions.get(cursor - 1))) {
+        if (replace && json.equals(revisions.get(cursor - 1).json)) {
             revisions.remove(cursor);
             cursor--;
             finishEdit();
             return true;
         }
         if (replace) {
-            revisions.set(cursor, json);
+            revisions.set(cursor, entry);
         } else {
             revisions.subList(cursor + 1, revisions.size()).clear();
-            revisions.add(json);
+            revisions.add(entry);
             cursor++;
             if (revisions.size() > LIMIT) {
                 revisions.remove(0);
@@ -52,14 +59,22 @@ final class GraphHistory {
     boolean canUndo() { return cursor > 0; }
     boolean canRedo() { return cursor + 1 < revisions.size(); }
 
+    /** Preserve any project settings the user has since changed independently. */
+    ProjectSettings settingsForStep(boolean forward, ProjectSettings current) {
+        if (forward ? !canRedo() : !canUndo()) return current;
+        Revision step = revisions.get(forward ? cursor + 1 : cursor);
+        if (!current.equals(forward ? step.before : step.after)) return current;
+        return forward ? step.after : step.before;
+    }
+
     String undo() {
         finishEdit();
-        return canUndo() ? revisions.get(--cursor) : null;
+        return canUndo() ? revisions.get(--cursor).json : null;
     }
 
     String redo() {
         finishEdit();
-        return canRedo() ? revisions.get(++cursor) : null;
+        return canRedo() ? revisions.get(++cursor).json : null;
     }
 
     void finishEdit() { key = null; }
