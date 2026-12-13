@@ -119,6 +119,13 @@ public final class GraphDocument {
                 case "Ортографическая" -> "Orthographic";
                 case "С освещением" -> "Shaded";
                 case "Каркас" -> "Wireframe";
+                case "Удержание" -> "Hold";
+                case "Цикл" -> "Cycle";
+                case "Туда и обратно" -> "Ping-pong";
+                case "Ноль" -> "Zero";
+                case "Доля кривой" -> "Fraction";
+                case "Кадры от нуля" -> "Frames from zero";
+                case "Секунды" -> "Seconds";
                 default -> choice;
             };
         }
@@ -506,6 +513,10 @@ public final class GraphDocument {
                 p("Минимум", "Minimum", 0, -10, 10, .01f), p("Максимум", "Maximum", 1, -10, 10, .01f)),
         MATH_TIMELINE("Timeline", "Шкала времени", 0,
                 p("Опорный FPS (0 = FPS проекта)", "Reference FPS (0 = project FPS)", 0, 0, 240, 1)),
+        MATH_ANIMATION("Animation", "Анимация", 1,
+                c("До первого ключа", "Before first key", 0, "Удержание", "Цикл", "Туда и обратно", "Ноль"),
+                c("После последнего ключа", "After last key", 0, "Удержание", "Цикл", "Туда и обратно", "Ноль"),
+                c("Единицы входа", "Input index units", 0, "Доля кривой", "Кадры от нуля", "Секунды")),
         AUDIO_IN("AudioIn", "Audio In", 0, p("Усиление", "Gain", 1, 0, 8, .01f), c("Активно", "Active", 1, "Выкл.", "Вкл.")),
         AUDIO_FILE("AudioFile", "Audio File In", 0, p("Усиление", "Gain", 1, 0, 8, .01f),
                 p("Скорость", "Speed", 1, .1f, 4, .01f), c("Воспроизведение", "Playback", 1, "Выкл.", "Вкл.")),
@@ -802,6 +813,8 @@ public final class GraphDocument {
         }
 
         public String[] searchNames() {
+            if (this == MATH_ANIMATION) return new String[]{name(), namePrefix, title, "Keyframe CHOP",
+                    "Animation COMP", "Keyframes", "curve", "ключевые кадры", "ключи", "кривая"};
             return new String[]{name(), namePrefix, title, englishTitle()};
         }
 
@@ -809,7 +822,7 @@ public final class GraphDocument {
             return switch (this) {
                 case IMAGE, TRANSFORM, OUTPUT, PLUGIN -> namePrefix;
                 case MATH_CLAMP, MATH_QUANTIZE, MATH_LOGIC, MATH_COMPARE,
-                        MATH_TRIG, MATH_MIX, MATH_RANDOM, MATH_TIMELINE -> namePrefix;
+                        MATH_TRIG, MATH_MIX, MATH_RANDOM, MATH_TIMELINE, MATH_ANIMATION -> namePrefix;
                 case GEO_BOX, GEO_SPHERE, GEO_PLANE, GEO_CYLINDER, GEO_TORUS, GEO_MERGE -> namePrefix;
                 case GEO_TRANSFORM -> "Transform 3D";
                 case GEO_COLOR -> "Color";
@@ -832,7 +845,7 @@ public final class GraphDocument {
             switch (this) {
                 case MATH_CONSTANT: case MATH_NULL: case MATH_OP: case LFO: case MATH_RANGE:
                 case MATH_CLAMP: case MATH_QUANTIZE: case MATH_LOGIC: case MATH_COMPARE:
-                case MATH_TRIG: case MATH_MIX: case MATH_RANDOM: case MATH_TIMELINE:
+                case MATH_TRIG: case MATH_MIX: case MATH_RANDOM: case MATH_TIMELINE: case MATH_ANIMATION:
                     return Category.MATH;
                 case AUDIO_IN: case AUDIO_FILE: case AUDIO_ANALYZE: case AUDIO_OUT:
                 case AUDIO_NULL: case AUDIO_COUNT: case AUDIO_LFO:
@@ -981,6 +994,7 @@ public final class GraphDocument {
         private final float[] values;
         private final Map<Integer, String> expressions = new LinkedHashMap<>();
         private final Map<Integer, BindingAdjustment> bindingAdjustments = new LinkedHashMap<>();
+        private AnimationCurve curve;
         private final float[] common = {0, 0, 0, 0, 1, 1};
 
         private Node(String id, Type type, float x, float y) {
@@ -992,6 +1006,7 @@ public final class GraphDocument {
             this.type = type;
             this.plugin = plugin;
             this.x = canvasCoordinate(x);
+            if (type == Type.MATH_ANIMATION) curve = AnimationCurve.DEFAULT;
             this.y = canvasCoordinate(y);
             extraInputs = new String[Math.max(0, inputCount() - 1)];
             text = plugin != null ? plugin.fragment()
@@ -1017,6 +1032,7 @@ public final class GraphDocument {
         }
 
         public String inputLabel(int port) {
+            if (type == Type.MATH_ANIMATION && port == 0) return tr("Index", "Позиция");
             if (plugin != null) return plugin.displayInputLabel(port);
             if ((type == Type.GEO_RENDER || type == Type.TOP_DEPTH) && port == 0) return tr("Geometry", "Геометрия");
             if (type == Type.TOP_CHOP_TO && port == 0) return tr("Channels", "Каналы");
@@ -1066,7 +1082,15 @@ public final class GraphDocument {
             values[index] = finite(value, parameters().get(index).defaultValue);
         }
 
+        AnimationCurve curve() { return curve; }
+
+        void setCurve(AnimationCurve curve) {
+            if (type != Type.MATH_ANIMATION) throw new IllegalStateException("Only Animation has keyframes");
+            this.curve = Objects.requireNonNull(curve);
+        }
+
         public void resetParameters() {
+            if (type == Type.MATH_ANIMATION) curve = AnimationCurve.DEFAULT;
             List<Parameter> controls = parameters();
             for (int index = 0; index < values.length; index++) {
                 values[index] = controls.get(index).defaultValue;
@@ -1159,10 +1183,12 @@ public final class GraphDocument {
         public final Type type;
         private final float[] values;
         private final NodePlugin plugin;
+        final AnimationCurve curve;
 
         Step(Node node) {
             type = node.type;
             plugin = node.plugin;
+            curve = node.curve;
             values = type == Type.TRANSFORM
                     ? new float[]{finite(node.scale, 1f), finite(node.rotation, 0f),
                         finite(node.offsetX, 0f), finite(node.offsetY, 0f),
@@ -1175,17 +1201,18 @@ public final class GraphDocument {
                     : node.values.clone();
         }
 
-        private Step(Type type, float[] values, NodePlugin plugin) {
-            this.type = type;
+        private Step(Step source, float[] values) {
+            type = source.type;
             this.values = values.clone();
-            this.plugin = plugin;
+            plugin = source.plugin;
+            curve = source.curve;
         }
 
         public int valueCount() { return values.length; }
 
         public NodePlugin plugin() { return plugin; }
 
-        Step withValues(float[] changed) { return new Step(type, changed, plugin); }
+        Step withValues(float[] changed) { return new Step(this, changed); }
 
         public float value(int index) {
             return values[index];
@@ -1317,12 +1344,13 @@ public final class GraphDocument {
                 return false;
             }
             Step step = (Step) other;
-            return type == step.type && Objects.equals(plugin, step.plugin) && Arrays.equals(values, step.values);
+            return type == step.type && Objects.equals(plugin, step.plugin) && Objects.equals(curve, step.curve)
+                    && Arrays.equals(values, step.values);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(type, plugin, Arrays.hashCode(values));
+            return Objects.hash(type, plugin, curve, Arrays.hashCode(values));
         }
     }
 
@@ -1627,6 +1655,38 @@ public final class GraphDocument {
                 "op('" + quoteReference(source.name()) + "')['" + quoteReference(channel.trim()) + "']");
     }
 
+    /** One edit creates both the source and its binding. Never replace a user formula. */
+    Node animateParameter(Node target, int index, int frame, float x, float y) {
+        if (target == null || find(target.id) != target || !target.supportsBinding(index)
+                || target.binding(index) != null) return null;
+        boolean discrete = target.type == Type.TRANSFORM
+                ? (index >= 8 && index <= 11) || index == 13
+                : target.parameters().get(index).choices.length != 0;
+        AnimationCurve curve = AnimationCurve.single(frame, new Step(target).value(index),
+                discrete ? AnimationCurve.Shape.HOLD : AnimationCurve.Shape.SMOOTH);
+        Node source = add(Type.MATH_ANIMATION, x, y);
+        source.setCurve(curve);
+        if (!bindParameter(target.id, index, source.id, "chan1")) {
+            remove(source.id);
+            return null;
+        }
+        target.bindingAdjustments.remove(index);
+        return source;
+    }
+
+    Node boundAnimation(Node target, int index) {
+        String expression = target.binding(index);
+        if (expression == null) return null;
+        Node found = null;
+        for (ChannelExpression.Reference reference : ChannelExpression.parse(expression).references()) {
+            Node candidate = findByName(reference.node);
+            if (candidate == null || candidate.type != Type.MATH_ANIMATION) continue;
+            if (found != null && found != candidate) return null;
+            found = candidate;
+        }
+        return found;
+    }
+
     private static String quoteReference(String text) {
         return text.replace("\\", "\\\\").replace("'", "\\'");
     }
@@ -1808,6 +1868,7 @@ public final class GraphDocument {
                     saved.put("extraInputs", extra);
                 }
                 saved.put("referenceId", node.referenceId);
+                if (node.curve != null) saved.put("keys", node.curve.toJson());
                 if (!node.expressions.isEmpty()) {
                     JSONObject bindings = new JSONObject();
                     for (Map.Entry<Integer, String> binding : node.expressions.entrySet()) {
@@ -1902,6 +1963,14 @@ public final class GraphDocument {
                     }
                 }
                 Node node = new Node(id, type, number(record, "x", 0f), number(record, "y", 0f), plugin);
+                if (type == Type.MATH_ANIMATION && record.has("keys")) {
+                    try {
+                        node.setCurve(AnimationCurve.parse(record.opt("keys")));
+                    } catch (IllegalArgumentException ignored) {
+                        // Keep the node and its connections in a damaged local save. TextProject
+                        // validates external imports before they reach this recovery path.
+                    }
+                }
                 if (graphVersion < 9) applyLegacyDefaults(node);
                 if (type.isMediaFile()) {
                     node.uri = text(record, "uri");

@@ -107,7 +107,7 @@ final class TopProgram {
                     break;
                 case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
                 case TOP_SCREEN_GRAB: case TOP_VIDEO_STREAM_IN: case TOP_WEB_RENDER:
-                case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case BLOB_TRACK:
+                case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION: case BLOB_TRACK:
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     return false;
                 default:
@@ -237,7 +237,7 @@ final class TopProgram {
                 case MATH_RANDOM:
                     dynamic |= op.step.value(1) > 0f || op.bindings.containsKey(1);
                     break;
-                case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE:
+                case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION:
                     dynamic = true;
                     break;
                 default:
@@ -584,6 +584,11 @@ final class TopProgram {
                 GraphDocument.Step resolved = resolveStep(op, ms);
                 Bitmap input = evaluate(op.inputs.get(0), width, height, ms, !invariant);
                 result = TopProjectionOperators.project(resolved, input, width, height, exportPlan.projectionMap(op));
+            } else if (op.step.type == GraphDocument.Type.MATH_ANIMATION && op.common[0] < .5f) {
+                GraphDocument.Step step = resolveStep(op, ms);
+                double cursor = AnimationCurve.position(step, evaluateSignal(op.inputs.get(0), ms),
+                        ms, projectFrame, projectRate);
+                result = CurvePlot.thumbnail(step, cursor, evaluateSignal(op, ms)[0], width, height);
             } else if (op.step.type.category().isNumeric()) {
                 result = ValueSignals.draw(evaluateSignal(op, ms),
                         op.step.type.hasSpectrumChannels(), width, height);

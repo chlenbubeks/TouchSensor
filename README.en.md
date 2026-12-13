@@ -1,4 +1,4 @@
-# TouchSensor 0.8.6
+# TouchSensor 0.8.7
 
 [Русский](README.md) · **English**
 
@@ -16,16 +16,26 @@ Home, the editor, and tool panels share light and dark themes. Node labels use d
 
 ## Features
 
-TouchSensor includes 141 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 142 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
 | TOP · 92 types | Image and video I/O, Render 3D, depth and projection, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
-| MATH · 13 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, and Timeline. |
+| MATH · 14 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, and Animation. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
 | GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
 
 MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
+
+### Keyframe animation in 0.8.7
+
+Open **Projects → ▶ Try keyframe animation** to create a copy of [Orbit](examples/keyframe-orbit.touchsensor.json). This four-second scene needs no media files. Open **Tilt → Edit keyframes**, drag the highest diamond and watch the ring change its angle in the output thumbnail. Enable node previews to see it.
+
+1. Pick an unbound parameter such as Transform's scale. Tap **ƒ → Animate with keys**. TouchSensor creates an Animation node and keys the current value at the playhead.
+2. Tap an empty spot on the graph, tap **Value** and enter a new number. Press **▶** to play. Drag a diamond to adjust its timing and value, or tap the numbers for precise changes.
+3. Select the key at the start of a segment to choose Linear, Ease in/out, Ease in, Ease out, Auto spline or Hold. Close the editor to undo and redo changes.
+
+Use **+ → MATH → Animation** for a standalone curve. Bind its `chan1` to several parameters, or connect a MATH or AUDIO signal to control the position on the curve. The [JSON guide](SKILL.md#math_animation) covers input units and looping options.
 
 ### Export improvements in 0.8.6
 

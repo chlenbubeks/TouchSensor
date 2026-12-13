@@ -178,6 +178,16 @@ final class TextProject {
             NodePlugin plugin = readPlugin(type, record.optJSONObject("plugin"), path);
             NodeRecord entry = new NodeRecord(id, type, path, record, plugin);
             records.put(id, entry);
+            if (record.has("keys")) {
+                if (type != GraphDocument.Type.MATH_ANIMATION) {
+                    throw invalid(path + ".keys", "only Animation accepts keys", "ключи доступны только для Animation");
+                }
+                try {
+                    AnimationCurve.parse(record.opt("keys"));
+                } catch (IllegalArgumentException error) {
+                    throw invalid(path + ".keys", error.getMessage());
+                }
+            }
             if (!portable) continue;
             String name = optionalText(record, "name", path + ".name");
             if (name != null && !names.add(name.trim())) {

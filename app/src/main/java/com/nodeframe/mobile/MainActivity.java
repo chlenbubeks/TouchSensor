@@ -18,6 +18,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -198,6 +199,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String microphoneNodeId;
     private final String[] inspectorIds = new String[2];
     private final ScrollView[] inspectors = new ScrollView[2];
+    private final KeyframeGraph[] curvePreviews = new KeyframeGraph[2];
+    private KeyframeSheet keyframeSheet;
     private final LinearLayout[] inspectorInputs = new LinearLayout[2];
     private final TextView[] inspectorMediaNames = new TextView[2];
     private final TextView[] inspectorScreenStatuses = new TextView[2];
@@ -345,7 +348,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         editor = new GraphEditor(this, document, this);
         editor.setInterfaceScale(uiScale);
         workspace.addView(editor, new FrameLayout.LayoutParams(-1, -1));
-        nodePreviews = new NodePreviews(this, editor::invalidate);
+        nodePreviews = new NodePreviews(this, () -> {
+            editor.invalidate();
+            if (keyframeSheet != null && keyframeSheet.output != null) keyframeSheet.output.invalidate();
+        });
         nodePreviews.setFrameRate(cardRate);
         nodePreviews.setRenderWidth(cardWidth);
         if (showThumbnails) editor.setPreviewProvider(nodePreviews);
@@ -867,6 +873,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeAction(examples, tr("Save 3D sample JSON…", "Сохранить 3D-пример JSON…"), false,
                 () -> saveProjectExample("geometry-scene"));
         addRow(content, examples, 6, -2);
+        addRow(content, button(tr("▶  Try keyframe animation", "▶  Пример с ключевыми кадрами"),
+                false, false, this::openAnimationExample), 6, dp(42));
         String current = projectStore.current().id;
         for (ProjectStore.Project project : projectStore.projects()) {
             boolean active = project.id.equals(current);
@@ -1155,6 +1163,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (timeline == null || home != null) return;
         long frame = preview.currentTimelineFrame();
         if (!scrubbing && frame != timelineSeek.getProgress()) timelineSeek.setProgress((int) frame);
+        for (KeyframeGraph graph : curvePreviews) {
+            if (graph != null) graph.update((int) frame, (int) projectSettings.durationFrames());
+        }
+        if (keyframeSheet != null && preview.isTimelinePlaying()) keyframeSheet.sync((int) frame);
         String position = (frame + 1) + " / " + projectSettings.durationFrames();
         if (!position.contentEquals(timelinePosition.getText())) timelinePosition.setText(position);
         boolean playing = preview.isTimelinePlaying();
@@ -1678,21 +1690,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             x = anchor.x + GraphEditor.NODE_WIDTH + 46;
             y = anchor.y;
         }
-        boolean occupied = true;
-        while (occupied) {
-            occupied = false;
-            for (GraphDocument.Node other : document.nodes()) {
-                if (Math.abs(other.x - x) < GraphEditor.NODE_WIDTH + 36
-                        && Math.abs(other.y - y) < GraphEditor.NODE_HEIGHT + 22) {
-                    y += GraphEditor.NODE_HEIGHT + 30;
-                    occupied = true;
-                    break;
-                }
-            }
-        }
+        y = freeNodeY(x, y);
         GraphDocument.Node node = plugin == null ? document.add(type, x, y) : document.addPlugin(plugin, x, y);
+        if (type == GraphDocument.Type.MATH_ANIMATION) {
+            node.setCurve(AnimationCurve.pulse((int) projectSettings.durationFrames()));
+        }
         editor.selectNode(node.id);
-        if (!node.hasInput() && type != GraphDocument.Type.SELECT && !document.resolvePreview().available()) {
+        if ((!node.hasInput() || type == GraphDocument.Type.MATH_ANIMATION)
+                && type != GraphDocument.Type.SELECT && !document.resolvePreview().available()) {
             document.setPreview(node.id);
         }
         onGraphChanged();
@@ -1701,6 +1706,22 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (type.isMediaFile()) {
             pickMedia(node);
         }
+    }
+
+    private float freeNodeY(float x, float y) {
+        for (int attempts = 0; attempts <= document.nodes().size(); attempts++) {
+            boolean occupied = false;
+            for (GraphDocument.Node other : document.nodes()) {
+                if (Math.abs(other.x - x) < GraphEditor.NODE_WIDTH + 36
+                        && Math.abs(other.y - y) < GraphEditor.NODE_HEIGHT + 22) {
+                    occupied = true;
+                    break;
+                }
+            }
+            if (!occupied) break;
+            y += GraphEditor.NODE_HEIGHT + 30;
+        }
+        return y;
     }
 
     private void revealNewNode(GraphDocument.Node node) {
@@ -1857,6 +1878,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         flushLiveChanges();
         if (inspectors[slot] != null) workspace.removeView(inspectors[slot]);
         inspectors[slot] = null;
+        curvePreviews[slot] = null;
         inspectorInputs[slot] = null;
         inspectorIds[slot] = null;
         inspectorMediaNames[slot] = null;
@@ -1883,6 +1905,18 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String title = node.plugin() == null ? node.type.displayName() : node.plugin().displayName();
         boolean geometry = node.type.category() == GraphDocument.Category.GEO;
         LinearLayout content = dialogContent(title, () -> closeInspector(panel));
+
+        if (node.type == GraphDocument.Type.MATH_ANIMATION) {
+            KeyframeGraph graph = new KeyframeGraph(this, node, palette(), dp(10) / 10f, null);
+            curvePreviews[panel] = graph;
+            graph.update((int) preview.currentTimelineFrame(), (int) projectSettings.durationFrames());
+            graph.setBackground(shape(inputColor(), 0, 14));
+            graph.setContentDescription(tr("Open keyframe editor", "Открыть редактор ключей"));
+            graph.setOnClickListener(v -> openKeyframes(node));
+            addRow(content, graph, 7, dp(99));
+            addRow(content, button(tr("◆  Edit keyframes", "◆  Править ключи"), true, false,
+                    () -> openKeyframes(node)), 6, dp(41));
+        }
 
         EditText name = input(tr("Node name", "Имя ноды"), node.name(), false);
         addField(content, tr("Name", "Имя"), name);
@@ -2074,6 +2108,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, button(tr("Reset parameters", "Сбросить параметры"), false, false, () -> {
             if (isNetworkNode(node.type)) stopNetworkNode(node.id);
             node.resetParameters();
+            if (node.type == GraphDocument.Type.MATH_ANIMATION) {
+                node.setCurve(AnimationCurve.pulse((int) projectSettings.durationFrames()));
+            }
             onGraphChanged();
             showInspector(node, panel);
         }), 7, dp(42));
@@ -2131,6 +2168,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private static String inputGuide(GraphDocument.Type type) {
         switch (type) {
+            case MATH_ANIMATION: return tr("Bind chan1 to a parameter via ƒ. Connect MATH or AUDIO to control the curve position instead of the timeline.",
+                    "Привяжи chan1 к параметру через ƒ. Подключи MATH или AUDIO, чтобы управлять позицией по входу вместо таймлайна.");
             case CHANNEL_SHUFFLE: return tr("0 · Primary texture   1 · Secondary texture",
                     "0 · Основная текстура   1 · Дополнительная текстура");
             case MATH_LOGIC: case MATH_COMPARE: return tr("0 · A   1 · B", "0 · A   1 · B");
@@ -2302,8 +2341,354 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, expanded, 4, -2);
     }
 
+    private void openKeyframes(GraphDocument.Node node) {
+        dismissSettings();
+        hideKeyboard(workspace);
+        preview.setTimelinePlaying(false);
+        nodePreviews.updateTimelinePosition();
+        KeyframeSheet sheet = new KeyframeSheet(node);
+        keyframeSheet = sheet;
+        nodePreviews.focusOutput(sheet.outputId);
+        settingsDialog = showPanelDialog(sheet.panel, true, true);
+        settingsDialog.setOnDismissListener(dialog -> {
+            if (keyframeSheet == sheet) {
+                keyframeSheet = null;
+                nodePreviews.focusOutput(null);
+            }
+            if (settingsDialog == dialog) settingsDialog = null;
+            hideSystemBars();
+        });
+        updateTimeline();
+    }
+
+    /** The frame numbers shown in this sheet follow the main timeline (first frame is 1). */
+    private final class KeyframeSheet implements KeyframeGraph.Listener {
+        final GraphDocument.Node node;
+        final LinearLayout panel = column();
+        final KeyframeGraph graph;
+        final String outputId;
+        final View output;
+        private GraphDocument draftDocument;
+        final TextView play, add, remove, timing, position, value, status, count;
+        final int duration = (int) projectSettings.durationFrames();
+        int cursor;
+
+        KeyframeSheet(GraphDocument.Node node) {
+            this.node = node;
+            panel.setPadding(dp(13), dp(9), dp(13), dp(11));
+            LinearLayout header = row();
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            TextView title = label(node.name(), 17, true);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            addWeighted(header, title, -2, 0);
+            status = label("", 13, true);
+            status.setGravity(Gravity.END);
+            status.setTextColor(accentColor());
+            status.setSingleLine(true);
+            status.setEllipsize(TextUtils.TruncateAt.END);
+            addWeighted(header, status, -2, 5);
+            TextView close = button("×", false, false, MainActivity.this::dismissSettings);
+            close.setContentDescription(tr("Close keyframe editor", "Закрыть редактор ключей"));
+            close.setTextSize(20 * uiScale);
+            LinearLayout.LayoutParams closeSize = new LinearLayout.LayoutParams(dp(42), dp(38));
+            closeSize.leftMargin = dp(10);
+            header.addView(close, closeSize);
+            addRow(panel, header, 0, -2);
+
+            LinearLayout body = row();
+            LinearLayout.LayoutParams main = new LinearLayout.LayoutParams(-1, 0, 1);
+            main.topMargin = dp(7);
+            panel.addView(body, main);
+            LinearLayout left = column();
+            body.addView(left, new LinearLayout.LayoutParams(0, -1, 1));
+            graph = new KeyframeGraph(MainActivity.this, node, palette(), dp(10) / 10f, this);
+            graph.setBackground(shape(inputColor(), 0, 16));
+            graph.setClipToOutline(true);
+            left.addView(graph, new LinearLayout.LayoutParams(-1, 0, 1));
+
+            LinearLayout transport = row();
+            play = icon("▶", tr("Play", "Воспроизвести"), this::toggle);
+            transport.addView(play, new LinearLayout.LayoutParams(dp(41), -1));
+            TextView previous = icon("‹", tr("Previous key", "Предыдущий ключ"), () -> jump(-1));
+            TextView next = icon("›", tr("Next key", "Следующий ключ"), () -> jump(1));
+            addWeighted(transport, previous, -1, 6);
+            add = button("", true, false, this::insert);
+            add.setPadding(dp(3), 0, dp(3), 0);
+            add.setMaxLines(2);
+            LinearLayout.LayoutParams insertSize = new LinearLayout.LayoutParams(0, -1, 2.2f);
+            insertSize.leftMargin = dp(6);
+            transport.addView(add, insertSize);
+            addWeighted(transport, next, -1, 6);
+            addRow(left, transport, 7, dp(41));
+
+            LinearLayout tools = column();
+            outputId = showThumbnails && !node.id.equals(document.previewId())
+                    && document.resolvePreview().available() ? document.previewId() : null;
+            if (outputId != null) {
+                output = new View(MainActivity.this) {
+                    private final RectF bounds = new RectF();
+                    @Override protected void onDraw(Canvas canvas) {
+                        super.onDraw(canvas);
+                        NodePreviews.Frame frame = nodePreviews.getPreview(outputId);
+                        if (frame == null) return;
+                        bounds.set(0, 0, getWidth(), getHeight());
+                        frame.draw(canvas, bounds);
+                    }
+                };
+                output.setContentDescription(tr("Output preview", "Предпросмотр вывода") + " · " + document.previewName());
+                output.setBackground(shape(inputColor(), 0, 12));
+                output.setClipToOutline(true);
+                addRow(tools, output, 0, Math.min(dp(110), Math.max(dp(64), workspace.getHeight() - dp(314))));
+            } else output = null;
+            count = label("", 12, true);
+            count.setTextColor(mutedColor());
+            addRow(tools, count, 3, -2);
+            position = button("", false, false, () -> editNumber(true));
+            value = button("", false, false, () -> editNumber(false));
+            timing = button("", false, false, this::chooseShape);
+            for (TextView control : new TextView[]{position, value, timing}) {
+                control.setSingleLine(true);
+                control.setEllipsize(TextUtils.TruncateAt.END);
+                addRow(tools, control, 5, dp(40));
+            }
+            remove = button(tr("Delete key", "Удалить ключ"), false, true, () -> {
+                pause();
+                int index = node.curve().indexAt(cursor);
+                if (index >= 0) commit(node.curve().remove(index), cursor);
+            });
+            addRow(tools, remove, 7, dp(40));
+            TextView hint = label(node.input(0) == null
+                    ? tr("Tap to seek. Drag a diamond to edit. The curve type applies up to the next key.",
+                        "Коснись графика для перемотки. Перетаскивай ромбы. Тип кривой действует до следующего ключа.")
+                    : tr("The connected input controls playback. Here you edit the curve by frame.",
+                        "При воспроизведении позицию задаёт вход. Здесь кривая редактируется по кадрам."), 12, false);
+            hint.setTextColor(mutedColor());
+            addRow(tools, hint, 8, -2);
+            int width = Math.min(dp(212), Math.round(getResources().getDisplayMetrics().widthPixels * .34f));
+            LinearLayout.LayoutParams toolSize = new LinearLayout.LayoutParams(width, -1);
+            toolSize.leftMargin = dp(12);
+            body.addView(dialogScroll(tools), toolSize);
+            sync((int) preview.currentTimelineFrame());
+        }
+
+        private TextView icon(String text, String description, Runnable action) {
+            TextView view = button(text, false, false, action);
+            view.setContentDescription(description);
+            view.setTextSize(19 * uiScale);
+            view.setPadding(0, 0, 0, 0);
+            return view;
+        }
+
+        private void toggle() {
+            preview.setTimelinePlaying(!preview.isTimelinePlaying());
+            nodePreviews.updateTimelinePosition();
+            sync((int) preview.currentTimelineFrame());
+            updateTimeline();
+        }
+
+        private void pause() {
+            if (preview.isTimelinePlaying()) {
+                preview.setTimelinePlaying(false);
+                nodePreviews.updateTimelinePosition();
+                sync((int) preview.currentTimelineFrame());
+                updateTimeline();
+            }
+        }
+
+        private void jump(int direction) {
+            pause();
+            AnimationCurve curve = node.curve();
+            int i = curve.floor(cursor);
+            if (direction > 0) i++;
+            else if (i >= 0 && curve.key(i).frame() == cursor) i--;
+            if (i < 0) i = curve.size() - 1;
+            if (i >= curve.size()) i = 0;
+            seek(curve.key(i).frame());
+        }
+
+        private float at(int frame) {
+            return node.curve().sample(frame, Math.round(node.value(0)), Math.round(node.value(1)));
+        }
+
+        private AnimationCurve.Key newKey(float v) {
+            AnimationCurve curve = node.curve();
+            AnimationCurve.Shape shape = curve.key(Math.max(0, curve.floor(cursor))).shape();
+            return new AnimationCurve.Key(cursor, v, shape);
+        }
+
+        private void insert() {
+            pause();
+            if (node.curve().indexAt(cursor) < 0) commit(node.curve().put(newKey(at(cursor))), cursor);
+            else editNumber(false);
+        }
+
+        @Override public void seek(int frame) {
+            nodePreviews.showCurveDraft(null, 0);
+            preview.setTimelinePlaying(false);
+            preview.seekToFrame(Math.min(frame, duration - 1));
+            nodePreviews.updateTimelinePosition();
+            sync(frame);
+            updateTimeline();
+        }
+
+        private void showPosition(int frame, float v) {
+            status.setText(String.format(AppLanguage.locale(), "%d   ·   %s", frame + 1, CurvePlot.compact(v)));
+        }
+
+        @Override public void moving(AnimationCurve draft, int frame, float v) {
+            showPosition(frame, v);
+            if (output == null) return;
+            // This sheet is modal. Only its curve can change until the sheet is closed.
+            if (draftDocument == null) draftDocument = GraphDocument.fromJson(document.toJson());
+            GraphDocument.Node working = draftDocument.find(node.id);
+            if (working == null) return;
+            working.setCurve(draft);
+            nodePreviews.showCurveDraft(draftDocument, Math.min(frame, duration - 1));
+        }
+
+        @Override public void commit(AnimationCurve curve, int frame) {
+            if (document.find(node.id) != node) return;
+            if (!node.curve().equals(curve)) {
+                node.setCurve(curve);
+                onGraphChanged();
+            }
+            seek(frame);
+        }
+
+        void sync(int frame) {
+            cursor = frame;
+            AnimationCurve curve = node.curve();
+            int index = curve.indexAt(frame);
+            boolean keyed = index >= 0;
+            boolean playing = preview.isTimelinePlaying();
+            play.setText(playing ? "Ⅱ" : "▶");
+            play.setContentDescription(playing ? tr("Pause", "Пауза") : tr("Play", "Воспроизвести"));
+            graph.update(frame, duration);
+            float sample = at(frame);
+            showPosition(frame, sample);
+            count.setText(frame >= duration ? tr("Outside project", "За пределами проекта")
+                    : tr("Keys  ·  ", "Ключи  ·  ") + (keyed ? (index + 1) + " / " : "") + curve.size());
+            position.setText(String.format(AppLanguage.locale(), tr("Frame  %d  ›", "Кадр  %d  ›"), frame + 1));
+            value.setText(String.format(AppLanguage.locale(), tr("Value  %s  ›", "Значение  %s  ›"), CurvePlot.compact(sample)));
+            add.setText(keyed ? tr("◆  Value", "◆  Значение") : tr("+  Key", "+  Ключ"));
+            timing.setText(keyed ? curve.key(index).shape().label() + "  ▾" : tr("Interpolation", "Переход"));
+            timing.setEnabled(keyed);
+            timing.setAlpha(keyed ? 1f : .45f);
+            remove.setEnabled(keyed && curve.size() > 1);
+            remove.setAlpha(remove.isEnabled() ? 1f : .45f);
+        }
+
+        private void chooseShape() {
+            pause();
+            int index = node.curve().indexAt(cursor);
+            if (index < 0) return;
+            AnimationCurve.Key current = node.curve().key(index);
+            AnimationCurve.Shape[] options = AnimationCurve.Shape.values();
+            String[] names = new String[options.length];
+            for (int i = 0; i < options.length; i++) names[i] = options[i].label();
+            showImmersive(alertBuilder().setTitle(tr("To next key", "До следующего ключа"))
+                    .setSingleChoiceItems(names, current.shape().ordinal(), (dialog, selected) -> {
+                        dialog.dismiss();
+                        commit(node.curve().replace(index, new AnimationCurve.Key(cursor, current.value(), options[selected])), cursor);
+                    }).setNegativeButton(tr("Cancel", "Отмена"), null).create());
+        }
+
+        private void editNumber(boolean frame) {
+            pause();
+            int index = node.curve().indexAt(cursor);
+            String title = frame ? tr("Frame number", "Номер кадра") : tr("Key value", "Значение ключа");
+            EditText field = input(title, frame ? String.valueOf(cursor + 1) : number(at(cursor)), true);
+            LinearLayout form = column();
+            form.setPadding(dp(20), dp(12), dp(20), dp(4));
+            addRow(form, field, 0, dp(44));
+            String action = frame ? (index >= 0 ? tr("Move key", "Переместить") : tr("Go", "Перейти"))
+                    : (index >= 0 ? tr("Apply", "Применить") : tr("Add key", "Добавить ключ"));
+            AlertDialog.Builder builder = alertBuilder().setTitle(title).setView(form)
+                    .setPositiveButton(action, null).setNegativeButton(tr("Cancel", "Отмена"), null);
+            if (frame && index >= 0) builder.setNeutralButton(tr("Go", "Перейти"), null);
+            AlertDialog dialog = builder.create();
+            showImmersive(dialog);
+            Consumer<Boolean> apply = move -> {
+                try {
+                    String raw = normalizedNumber(field.getText().toString());
+                    if (frame) {
+                        int n = Integer.parseInt(raw);
+                        if (n < 1 || n > duration) {
+                            field.setError(tr("Frame range 1–", "Диапазон кадров 1–") + duration);
+                            return;
+                        }
+                        int target = n - 1;
+                        if (index >= 0 && move) {
+                            if (target != cursor && node.curve().indexAt(target) >= 0) {
+                                field.setError(tr("This frame already has a key", "В этом кадре уже есть ключ"));
+                                return;
+                            }
+                            AnimationCurve.Key key = node.curve().key(index);
+                            commit(node.curve().replace(index, new AnimationCurve.Key(target, key.value(), key.shape())), target);
+                        } else seek(target);
+                    } else {
+                        float v = Float.parseFloat(raw);
+                        if (!Float.isFinite(v)) throw new NumberFormatException();
+                        commit(node.curve().put(newKey(v)), cursor);
+                    }
+                    hideKeyboard(field);
+                    dialog.dismiss();
+                } catch (NumberFormatException invalid) {
+                    field.setError(frame ? tr("Enter a whole frame number", "Введите целый номер кадра")
+                            : tr("Enter a finite number", "Введите конечное число"));
+                }
+            };
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> apply.accept(true));
+            if (frame && index >= 0) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> apply.accept(false));
+            field.setOnEditorActionListener((v, actionId, event) -> {
+                if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+                apply.accept(true);
+                return true;
+            });
+            field.requestFocus();
+            field.selectAll();
+            field.post(() -> {
+                InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+                if (keyboard != null && dialog.isShowing()) keyboard.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
+            });
+        }
+    }
+
     private void addBindingEditor(LinearLayout expanded, GraphDocument.Node node, int index) {
         EditText expression = input(tr("Formula", "Формула"), node.binding(index) == null ? "" : node.binding(index), false);
+        TextView animation = button("", false, false, () -> {
+            hideKeyboard(expression);
+            flushLiveChanges();
+            if (document.find(node.id) != node) return;
+            GraphDocument.Node curve = document.boundAnimation(node, index);
+            if (curve == null && node.binding(index) == null && expression.getText().toString().trim().isEmpty()) {
+                preview.setTimelinePlaying(false);
+                float x = node.x - GraphEditor.NODE_WIDTH - 46;
+                curve = document.animateParameter(node, index, (int) preview.currentTimelineFrame(),
+                        x, freeNodeY(x, node.y));
+                if (curve == null) return;
+                onGraphChanged();
+                for (int panel = 0; panel < inspectorIds.length; panel++) {
+                    if (node.id.equals(inspectorIds[panel])) {
+                        int y = inspectors[panel].getScrollY();
+                        showInspector(node, panel);
+                        ScrollView rebuilt = inspectors[panel];
+                        rebuilt.post(() -> rebuilt.scrollTo(0, y));
+                    }
+                }
+            }
+            if (curve != null) openKeyframes(curve);
+        });
+        Runnable syncCurve = () -> {
+            boolean create = node.binding(index) == null;
+            boolean available = create || document.boundAnimation(node, index) != null;
+            animation.setVisibility(available && expression.getError() == null ? View.VISIBLE : View.GONE);
+            animation.setText(create ? tr("◇  Animate with keys", "◇  Анимировать ключами")
+                    : tr("◆  Edit keyframes", "◆  Править ключи"));
+        };
+        syncCurve.run();
+        addRow(expanded, animation, 6, dp(40));
         String[] lastAccepted = {expression.getText().toString().trim()};
         expression.setTag((Runnable) () -> {
             // Leave an incomplete draft in place while another inspector renames the source.
@@ -2327,6 +2712,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (Objects.equals(old, value.isEmpty() ? null : value)) {
                 lastAccepted[0] = value;
                 expression.setError(null);
+                syncCurve.run();
                 return;
             }
             if (document.setBinding(node.id, index, value)) {
@@ -2336,6 +2722,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             } else {
                 expression.setError(tr("Check the formula and connections", "Проверьте формулу и связи"));
             }
+            syncCurve.run();
         });
         addBindingAdjustment(expanded, tr("Binding gain", "Усиление привязки"), node.bindingGain(index), gain -> {
             if (Float.compare(node.bindingGain(index), gain) != 0 && node.setBindingGain(index, gain)) {
@@ -2953,6 +3340,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String message = error instanceof IllegalArgumentException || error instanceof IllegalStateException
                 ? error.getMessage() : null;
         toast(message == null ? tr("Could not start screen capture or output", "Не удалось открыть режим захвата или вывода экрана") : message);
+    }
+
+    private void openAnimationExample() {
+        try (InputStream input = getAssets().open("keyframe-orbit.touchsensor.json")) {
+            projectStore.importProject(readProjectText(input));
+            enterEditor();
+            showOutput(true, true);
+            editor.post(editor::fitGraph);
+        } catch (IOException | IllegalArgumentException error) {
+            toast(tr("Could not open the example project", "Не удалось открыть пример проекта"));
+        }
     }
 
     private void saveProjectExample(String name) {
@@ -3847,6 +4245,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private Dialog showPanelDialog(View panel, boolean fillHeight) {
+        return showPanelDialog(panel, fillHeight, false);
+    }
+
+    private Dialog showPanelDialog(View panel, boolean fillHeight, boolean wide) {
         Dialog dialog = new Dialog(this, light ? android.R.style.Theme_Material_Light_Dialog
                 : android.R.style.Theme_Material_Dialog);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -3858,11 +4260,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         panel.setClipToOutline(true);
         int displayWidth = workspace.getWidth() > 0 ? workspace.getWidth()
                 : getResources().getDisplayMetrics().widthPixels;
-        int edge = Math.min(dp(63), displayWidth / 7);
+        int edge = wide ? dp(10) : Math.min(dp(63), displayWidth / 7);
         int safeWidth = displayWidth - workspace.getPaddingLeft() - workspace.getPaddingRight();
-        int panelWidth = Math.max(1, Math.min(dp(350), safeWidth - edge - dp(10)));
+        int panelWidth = Math.max(1, Math.min(dp(wide ? 940 : 350), safeWidth - edge - dp(10)));
         FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(panelWidth, fillHeight ? -1 : -2,
-                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                wide ? Gravity.CENTER : Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         size.setMargins(dp(10), dp(8), edge, dp(8));
         area.addView(panel, size);
         dialog.setContentView(area);

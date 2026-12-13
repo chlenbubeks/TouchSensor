@@ -130,6 +130,7 @@ final class NodeReference {
             case MATH_TRIG -> "Function_CHOP";
             case MATH_RANDOM -> "Noise_CHOP";
             case MATH_TIMELINE -> "Timer_CHOP";
+            case MATH_ANIMATION -> "Keyframe_CHOP";
             case LFO, AUDIO_LFO -> "LFO_CHOP";
             case AUDIO_IN -> "Audio_Device_In_CHOP";
             case AUDIO_FILE -> "Audio_File_In_CHOP";

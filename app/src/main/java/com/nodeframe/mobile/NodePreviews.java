@@ -117,6 +117,9 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private Map<String, GraphDocument.RenderPlan> plans = new LinkedHashMap<>();
     private Map<String, Frame> frames = new LinkedHashMap<>();
     private Set<String> visibleIds;
+    private String focusedOutput;
+    private GraphDocument curveDraft;
+    private int draftFrame;
     private TopProgram.Session session;
     private int workerWidth;
     private int workerHeight;
@@ -171,6 +174,26 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             revision++;
             requestWithVideoWarmup();
         }
+    }
+
+    /** A modal keyframe editor only needs the selected result, even if its card is offscreen. */
+    void focusOutput(String id) {
+        if (released || Objects.equals(focusedOutput, id)) return;
+        curveDraft = null;
+        focusedOutput = id;
+        revision++;
+        requestWithVideoWarmup();
+    }
+
+    /** Keep only the latest drag position. Compile a snapshot when the renderer is ready for it. */
+    void showCurveDraft(GraphDocument draft, int frame) {
+        if (released || focusedOutput == null || (curveDraft == null && draft == null)) return;
+        // Let intermediate frames finish while dragging. On release discard any last in-flight draft.
+        if (draft == null) revision++;
+        curveDraft = draft;
+        draftFrame = frame;
+        sourceRefreshPending = true;
+        requestNow();
     }
 
     /** Positive values set a frame cap. Zero renders the next batch as soon as it is ready. */
@@ -283,6 +306,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         if (!released) {
             onHostStop();
             released = true;
+            curveDraft = null;
             plans.clear();
             frames.clear();
             worker.shutdown();
@@ -340,7 +364,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
 
     private void schedule(long delay) {
         if (canRender() && !rendering && !requested && !plans.isEmpty()
-                && (visibleIds == null || !visibleIds.isEmpty())) {
+                && (focusedOutput != null || visibleIds == null || !visibleIds.isEmpty())) {
             requested = true;
             main.postDelayed(tick, delay);
         }
@@ -351,8 +375,13 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         if (!canRender() || plans.isEmpty()) {
             return;
         }
-        Map<String, GraphDocument.RenderPlan> snapshot = visibleIds == null ? plans : new LinkedHashMap<>();
-        if (visibleIds != null) {
+        boolean drafting = curveDraft != null && focusedOutput != null;
+        Map<String, GraphDocument.RenderPlan> snapshot = visibleIds == null && focusedOutput == null
+                ? plans : new LinkedHashMap<>();
+        if (focusedOutput != null) {
+            GraphDocument.RenderPlan result = drafting ? curveDraft.resolve(focusedOutput) : plans.get(focusedOutput);
+            if (result != null && result.available()) snapshot.put(focusedOutput, result);
+        } else if (visibleIds != null) {
             for (Map.Entry<String, GraphDocument.RenderPlan> item : plans.entrySet()) {
                 if (visibleIds.contains(item.getKey())) {
                     snapshot.put(item.getKey(), item.getValue());
@@ -370,7 +399,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         int width = stage[0];
         int height = stage[1];
         long clock = SystemClock.elapsedRealtime();
-        long projectFrame = timelineClock == null ? -1 : timelineClock.getAsLong();
+        long projectFrame = drafting ? draftFrame : timelineClock == null ? -1 : timelineClock.getAsLong();
         int projectRate = projectFrameRate == null ? 0 : projectFrameRate.getAsInt();
         long elapsed = projectRate > 0 ? projectFrame * 1_000L / projectRate : clock - startedAt;
         boolean paused = timelinePlaying != null && !timelinePlaying.getAsBoolean();
@@ -396,7 +425,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                     workerHeight = height;
                 }
                 videoBatch.clear();
-                if (workerRevision != version) {
+                if (workerRevision != version || drafting) {
                     workerRevision = version;
                     rendered.keySet().retainAll(new HashSet<>(snapshot.values()));
                     discardUnusedReaders(snapshot);

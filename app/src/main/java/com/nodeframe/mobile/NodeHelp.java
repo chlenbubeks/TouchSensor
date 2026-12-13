@@ -266,6 +266,8 @@ final class NodeHelp {
                     "Смешивает два числовых сигнала. Третий вход может управлять долей смешивания.");
             case MATH_RANDOM -> tr("Generates a seeded random signal that repeats at the same project time.",
                     "Генерирует случайный сигнал с заданным seed. На том же времени проекта значения повторяются.");
+            case MATH_ANIMATION -> tr("Draw keyframes to animate a parameter via chan1. Drag diamonds to change timing and value. An optional MATH or AUDIO input controls the curve position.",
+                    "Задаёт анимацию параметра через chan1. Перетаскивай ромбы, чтобы менять время и значение. Вместо таймлайна позицией может управлять вход MATH или AUDIO.");
             case MATH_TIMELINE -> tr("Supplies the current render time and frame as channels for parameter bindings.",
                     "Передаёт время и номер текущего кадра в виде каналов для привязок параметров.");
             case AUDIO_IN -> tr("Reads microphone levels and frequency bands after permission is granted.",

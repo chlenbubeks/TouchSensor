@@ -1,0 +1,72 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Orbit",
+  "settings": {
+    "width": 720,
+    "height": 720,
+    "fps": 30,
+    "durationUnit": "FRAMES",
+    "durationFrames": 120
+  },
+  "graph": {
+    "previewId": "out",
+    "outputId": "out",
+    "nodes": [
+      {"id": "phase", "type": "MATH_ANIMATION", "name": "Orbit", "x": 20, "y": 14,
+        "keys": [
+          {"frame": 0, "value": 0, "interpolation": "LINEAR"},
+          {"frame": 18, "value": 0.62, "interpolation": "CUBIC"},
+          {"frame": 50, "value": 3.2, "interpolation": "CUBIC"},
+          {"frame": 72, "value": 3.84, "interpolation": "CUBIC"},
+          {"frame": 101, "value": 5.66, "interpolation": "LINEAR"},
+          {"frame": 119, "value": 6.25, "interpolation": "CUBIC"}
+        ]},
+      {"id": "tilt", "type": "MATH_ANIMATION", "name": "Tilt", "x": 20, "y": 316,
+        "keys": [
+          {"frame": 0, "value": 19, "interpolation": "SMOOTH"},
+          {"frame": 39, "value": 76, "interpolation": "SMOOTH"},
+          {"frame": 84, "value": -20, "interpolation": "SMOOTH"},
+          {"frame": 119, "value": 19, "interpolation": "SMOOTH"}
+        ]},
+      {"id": "moon", "type": "GEO_SPHERE", "name": "Moon", "x": 241, "y": 14,
+        "values": [0.255, 24, 40]},
+      {"id": "move", "type": "GEO_TRANSFORM", "name": "Fly", "x": 462, "y": 14,
+        "bindings": {"0": "1.42 * cos(Orbit.chan1)", "1": "1.42 * sin(Orbit.chan1)", "2": "0.68 * cos(Orbit.chan1 * 2)"}},
+      {"id": "moonColor", "type": "GEO_COLOR", "name": "Gold", "x": 683, "y": 14,
+        "values": [1, 0.74, 0.27]},
+      {"id": "core", "type": "GEO_SPHERE", "name": "Planet", "x": 462, "y": 165,
+        "values": [0.64, 36, 56]},
+      {"id": "coreColor", "type": "GEO_COLOR", "name": "Coral", "x": 683, "y": 165,
+        "values": [1, 0.33, 0.26]},
+      {"id": "ring", "type": "GEO_TORUS", "name": "Ring", "x": 241, "y": 316,
+        "values": [1.01, 0.134, 64, 24]},
+      {"id": "pose", "type": "GEO_TRANSFORM", "name": "Lean", "x": 462, "y": 316,
+        "values": [0, 0, 0, 0, 0, 29, 1, 1, 1],
+        "bindings": {"3": "Tilt.chan1"}},
+      {"id": "ringColor", "type": "GEO_COLOR", "name": "Lagoon", "x": 683, "y": 316,
+        "values": [0.26, 0.94, 0.9]},
+      {"id": "scene", "type": "GEO_MERGE", "name": "Solar", "x": 904, "y": 165},
+      {"id": "render", "type": "GEO_RENDER", "name": "Render", "x": 1125, "y": 165,
+        "values": [0, 0, 0, 5.5, 0, 0, 0, 43, 6, 0, 0.29, -37, 45, 0, 0, 0, 0]},
+      {"id": "bg", "type": "RAMP", "name": "Space", "x": 1125, "y": 316,
+        "values": [1, 0, 0.94, 0, 0, 0.48, 0.43, 0.146, 0.19, 0.35, 0.025, 0.032, 0.082, 1, 1, 1]},
+      {"id": "comp", "type": "TOP_OVER", "name": "Result", "x": 1346, "y": 165},
+      {"id": "out", "type": "OUTPUT", "name": "Output", "x": 1567, "y": 165}
+    ],
+    "connections": [
+      {"from": "moon", "to": "move", "input": 0},
+      {"from": "move", "to": "moonColor", "input": 0},
+      {"from": "moonColor", "to": "scene", "input": 0},
+      {"from": "core", "to": "coreColor", "input": 0},
+      {"from": "coreColor", "to": "scene", "input": 1},
+      {"from": "ring", "to": "pose", "input": 0},
+      {"from": "pose", "to": "ringColor", "input": 0},
+      {"from": "ringColor", "to": "scene", "input": 2},
+      {"from": "scene", "to": "render", "input": 0},
+      {"from": "render", "to": "comp", "input": 0},
+      {"from": "bg", "to": "comp", "input": 1},
+      {"from": "comp", "to": "out", "input": 0}
+    ]
+  }
+}

@@ -76,6 +76,9 @@ final class ValueSignals implements AutoCloseable {
                 return random(step, seconds(ms, projectFrame, projectRate));
             case MATH_TIMELINE:
                 return timeline(step, ms, projectFrame, projectRate);
+            case MATH_ANIMATION:
+                double frame = AnimationCurve.position(step, first, ms, projectFrame, projectRate);
+                return one(step.curve.sample(frame, Math.round(step.value(0)), Math.round(step.value(1))));
             case LFO:
             case AUDIO_LFO:
                 return one(lfo(nodeId, step, first, second, ms));
