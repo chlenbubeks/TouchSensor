@@ -48,32 +48,34 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private static final long OFFSCREEN_BYTES = 12L * 1024L * 1024L;
 
     public static final class Frame {
-        private static final int DRAW_WIDTH = 160;
-        private static final int DRAW_HEIGHT = 90;
         private static final Paint PAINT = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final int stageWidth;
+        private final int stageHeight;
         private final Bitmap bitmap;
         private final Matrix transform;
         private final RectF destination;
 
-        private Frame(Bitmap bitmap, GraphDocument.RenderPlan plan, boolean baked) {
+        private Frame(Bitmap bitmap, GraphDocument.RenderPlan plan, boolean baked, int stageWidth, int stageHeight) {
+            this.stageWidth = stageWidth;
+            this.stageHeight = stageHeight;
             this.bitmap = bitmap;
-            transform = baked ? null : plan.matrix(DRAW_WIDTH, DRAW_HEIGHT);
-            float fit = Math.min(DRAW_WIDTH / (float) bitmap.getWidth(), DRAW_HEIGHT / (float) bitmap.getHeight());
+            transform = baked ? null : plan.matrix(stageWidth, stageHeight);
+            float fit = Math.min(stageWidth / (float) bitmap.getWidth(), stageHeight / (float) bitmap.getHeight());
             float width = bitmap.getWidth() * fit;
             float height = bitmap.getHeight() * fit;
-            destination = new RectF((DRAW_WIDTH - width) / 2, (DRAW_HEIGHT - height) / 2,
-                    (DRAW_WIDTH + width) / 2, (DRAW_HEIGHT + height) / 2);
+            destination = new RectF((stageWidth - width) / 2, (stageHeight - height) / 2,
+                    (stageWidth + width) / 2, (stageHeight + height) / 2);
         }
 
         public void draw(Canvas canvas, RectF bounds) {
-            float scale = Math.min(bounds.width() / DRAW_WIDTH, bounds.height() / DRAW_HEIGHT);
+            float scale = Math.min(bounds.width() / stageWidth, bounds.height() / stageHeight);
             int saved = canvas.save();
             canvas.clipRect(bounds);
             canvas.drawColor(Color.rgb(6, 9, 13));
-            canvas.translate(bounds.centerX() - DRAW_WIDTH * scale / 2,
-                    bounds.centerY() - DRAW_HEIGHT * scale / 2);
+            canvas.translate(bounds.centerX() - stageWidth * scale / 2,
+                    bounds.centerY() - stageHeight * scale / 2);
             canvas.scale(scale, scale);
-            canvas.clipRect(0, 0, DRAW_WIDTH, DRAW_HEIGHT);
+            canvas.clipRect(0, 0, stageWidth, stageHeight);
             if (transform != null) {
                 canvas.concat(transform);
             }
@@ -116,7 +118,9 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
     private Map<String, Frame> frames = new LinkedHashMap<>();
     private Set<String> visibleIds;
     private TopProgram.Session session;
-    private int resolution;
+    private int workerWidth;
+    private int workerHeight;
+    private ProjectSettings projectCanvas = ProjectSettings.DEFAULT;
     private int frameRate = DEFAULT_FPS;
     private int renderWidth;
     private int revision;
@@ -181,7 +185,14 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         }
     }
 
-    /** Width zero uses the default card resolution. The render stage keeps a 16:9 aspect ratio. */
+    void setProjectCanvas(ProjectSettings settings) {
+        if (projectCanvas.width == settings.width && projectCanvas.height == settings.height) return;
+        projectCanvas = settings;
+        revision++;
+        requestWithVideoWarmup();
+    }
+
+    /** Zero uses the default maximum edge for card previews. */
     public void setRenderWidth(int width) {
         if (released) {
             return;
@@ -355,7 +366,9 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         long timelineVersion = timelineRevision;
         int generation = renderGeneration;
         long captureGeneration = ScreenFrames.snapshot().generation;
-        int width = renderWidth == 0 ? DEFAULT_WIDTH : renderWidth;
+        int[] stage = projectCanvas.previewSize(renderWidth == 0 ? DEFAULT_WIDTH : renderWidth);
+        int width = stage[0];
+        int height = stage[1];
         long clock = SystemClock.elapsedRealtime();
         long projectFrame = timelineClock == null ? -1 : timelineClock.getAsLong();
         int projectRate = projectFrameRate == null ? 0 : projectFrameRate.getAsInt();
@@ -376,13 +389,13 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                     rendered.keySet().removeIf(NodePreviews::usesScreen);
                     workerScreenGeneration = captureGeneration;
                 }
-                if (resolution != width) {
+                if (workerWidth != width || workerHeight != height) {
                     images.clear();
                     rendered.clear();
-                    resolution = width;
+                    workerWidth = width;
+                    workerHeight = height;
                 }
                 videoBatch.clear();
-                int height = Math.max(1, Math.round(width * (9f / 16f)));
                 if (workerRevision != version) {
                     workerRevision = version;
                     rendered.keySet().retainAll(new HashSet<>(snapshot.values()));
@@ -437,7 +450,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 bitmap = input;
             } else {
                 input = plan.sourceType == GraphDocument.Type.VIDEO
-                        ? videoFrame(plan.uri, elapsed, width, height) : imageFrame(plan.uri, width);
+                        ? videoFrame(plan.uri, elapsed, width, height) : imageFrame(plan.uri, Math.max(width, height));
                 if (previous != null && previous.input == input) {
                     return previous.frame;
                 }
@@ -447,7 +460,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 if (previous != null && previous.frame.bitmap == bitmap) {
                     return previous.frame;
                 }
-                Frame frame = new Frame(bitmap, plan, plan.program != null || plan.hasEffects());
+                Frame frame = new Frame(bitmap, plan, plan.program != null || plan.hasEffects(), width, height);
                 rendered.put(plan, new CachedFrame(input, frame));
                 return frame;
             }
@@ -535,7 +548,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             long interval = frameRate == 0 ? 0 : (1_000L + frameRate - 1) / frameRate;
             long work = SystemClock.elapsedRealtime() - batchStartedAt;
             schedule(Math.max(updated ? 0 : 4, interval - work));
-        } else if (snapshot.values().stream().anyMatch(plan -> plan.program != null && plan.program.networkInput)) {
+        } else if (TopHttpSources.hasActiveInputs()
+                && snapshot.values().stream().anyMatch(plan -> plan.program != null && plan.program.networkInput)) {
             schedule(Math.max(125, frameRate == 0 ? 0 : (1_000L + frameRate - 1) / frameRate));
         } else if (waitingForVideo && SystemClock.elapsedRealtime() < videoWarmupUntil) {
             schedule(VIDEO_RETRY_MS);

@@ -7,6 +7,10 @@ final class CompositePixels {
     private CompositePixels() { }
 
     static int apply(int first, int second, float amount, int operation) {
+        return apply(first, second, amount, operation, false);
+    }
+
+    static int apply(int first, int second, float amount, int operation, boolean preserveImageAlpha) {
         if (amount <= 0f) return second;
         if (operation == 0 && first >>> 24 == 255 && amount == 1f) return first;
         if (operation == 14 && second >>> 24 == 255) return second;
@@ -17,8 +21,8 @@ final class CompositePixels {
             case 1 -> a + b;           // Add
             case 2 -> a * b;           // Multiply
             case 3 -> a + b - a * b;   // Screen
-            case 4 -> 1f;              // Difference
-            case 5 -> a - b;           // Subtract
+            case 4 -> preserveImageAlpha ? a + b * (1 - a) : 1f; // Difference
+            case 5 -> preserveImageAlpha ? a : a - b;           // Subtract
             case 6 -> Math.min(a, b);
             case 7 -> Math.max(a, b);
             case 14 -> b + a * (1 - b); // Under

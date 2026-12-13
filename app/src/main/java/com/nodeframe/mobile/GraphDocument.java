@@ -875,15 +875,22 @@ public final class GraphDocument {
             };
         }
 
+        int signalChannelCount() {
+            if (!category().isNumeric() || this == AUDIO_OUT) return 0;
+            if (hasExtraScalarChannels() || hasSpectrumChannels()) return 6;
+            return this == MATH_TIMELINE ? 4 : 1;
+        }
+
         public int channelIndex(String channel) {
-            if (channel == null || !category().isNumeric() || this == AUDIO_OUT) return -1;
+            int count = signalChannelCount();
+            if (channel == null || count == 0) return -1;
             switch (channel.trim().toLowerCase(Locale.ROOT)) {
                 case "chan1": case "value": return 0;
-                case "chan2": return hasExtraScalarChannels() || hasSpectrumChannels() || this == MATH_TIMELINE ? 1 : -1;
-                case "chan3": return hasExtraScalarChannels() || hasSpectrumChannels() || this == MATH_TIMELINE ? 2 : -1;
-                case "chan4": return hasExtraScalarChannels() || hasSpectrumChannels() || this == MATH_TIMELINE ? 3 : -1;
-                case "chan5": return hasExtraScalarChannels() || hasSpectrumChannels() ? 4 : -1;
-                case "chan6": return hasExtraScalarChannels() || hasSpectrumChannels() ? 5 : -1;
+                case "chan2": return count >= 2 ? 1 : -1;
+                case "chan3": return count >= 3 ? 2 : -1;
+                case "chan4": return count >= 4 ? 3 : -1;
+                case "chan5": return count >= 5 ? 4 : -1;
+                case "chan6": return count >= 6 ? 5 : -1;
                 case "count": return this == AUDIO_COUNT ? 0 : -1;
                 case "seconds": return this == MATH_TIMELINE ? 0 : -1;
                 case "frame": return this == MATH_TIMELINE ? 1 : -1;

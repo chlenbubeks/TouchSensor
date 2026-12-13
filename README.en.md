@@ -1,4 +1,4 @@
-# TouchSensor 0.8.4
+# TouchSensor 0.8.5
 
 [Русский](README.md) · **English**
 
@@ -26,6 +26,10 @@ TouchSensor includes 141 node types. You can edit two node inspectors at once, p
 | GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
 
 MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
+
+### Fixes in 0.8.5
+
+Subtract and Difference preserve expected coverage. Bypass in Switch and Composite passes through the first input. CHOP to uses the channels exposed by the connected signal. Depth honors the near and far clipping planes. Node previews follow the project's aspect ratio. Returning a slider to its initial value removes the redundant Undo step. Video Stream In reconnects after repeated MJPEG interruptions when frames arrive between interruptions.
 
 ### New TOPs in 0.8.4
 

@@ -269,6 +269,7 @@ final class TopProgram {
         List<Operation> inputs = new ArrayList<>(inputCount);
         GraphDocument.Step selector = node.type == GraphDocument.Type.SWITCH
                 || node.type == GraphDocument.Type.COMPOSITE ? new GraphDocument.Step(node) : null;
+        boolean selectorBypassed = selector != null && node.common(0) >= .5f;
         boolean skipSecondInput = isChannelReorder(node.type)
                 && node.bindings().keySet().stream().noneMatch(index -> index < 4)
                 && !TopColorNodes.usesSecondInput(new GraphDocument.Step(node));
@@ -279,7 +280,8 @@ final class TopProgram {
         }
         for (int i = 0; i < inputCount; i++) {
             if ((geometryPort >= 0 && i != geometryPort) || (i == 1 && skipSecondInput)
-                    || selector != null && ((node.type == GraphDocument.Type.SWITCH
+                    || (selectorBypassed && i != 0)
+                    || !selectorBypassed && selector != null && ((node.type == GraphDocument.Type.SWITCH
                     && node.binding(0) == null && node.binding(1) == null && node.binding(2) == null
                     && !usesSwitchInput(selector, i, inputCount))
                     || (node.type == GraphDocument.Type.COMPOSITE && node.binding(6) == null && node.binding(7) == null
@@ -301,12 +303,14 @@ final class TopProgram {
                 && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
                 && inputs.stream().allMatch(Objects::isNull)) return null;
         Map<String, Operation> channels = new LinkedHashMap<>();
-        for (String expression : node.bindings().values()) {
-            for (ChannelExpression.Reference reference : ChannelExpression.parse(expression).references()) {
-                GraphDocument.Node referenced = graph.findByName(reference.node);
-                if (referenced == null || !referenced.type.category().isNumeric()) continue;
-                Operation signal = compile(graph, referenced.id, visited);
-                if (signal != null) channels.put(reference.node, signal);
+        if (!selectorBypassed) {
+            for (String expression : node.bindings().values()) {
+                for (ChannelExpression.Reference reference : ChannelExpression.parse(expression).references()) {
+                    GraphDocument.Node referenced = graph.findByName(reference.node);
+                    if (referenced == null || !referenced.type.category().isNumeric()) continue;
+                    Operation signal = compile(graph, referenced.id, visited);
+                    if (signal != null) channels.put(reference.node, signal);
+                }
             }
         }
         Operation result = new Operation(node, inputs, channels);
@@ -578,8 +582,13 @@ final class TopProgram {
                     result = sourcePlaceholder(width, height, tr("No network frame yet", "Сетевого кадра ещё нет"));
                 }
             } else if (op.step.type == GraphDocument.Type.TOP_CHOP_TO) {
-                result = TopSignalTexture.channels(evaluateSignal(op.inputs.get(0), ms),
-                        resolveStep(op, ms), width, height);
+                Operation source = op.inputs.get(0);
+                float[] values = evaluateSignal(source, ms);
+                if (values != null && values.length > source.step.type.signalChannelCount()) {
+                    // Scalar operators keep zero padding in the signal buffer for numeric evaluation.
+                    values = Arrays.copyOf(values, source.step.type.signalChannelCount());
+                }
+                result = TopSignalTexture.channels(values, resolveStep(op, ms), width, height);
             } else if (op.step.type == GraphDocument.Type.TOP_DEPTH) {
                 result = GeoRenderer.renderDepth(evaluateGeometry(op.inputs.get(0), ms),
                         resolveStep(op, ms), width, height);

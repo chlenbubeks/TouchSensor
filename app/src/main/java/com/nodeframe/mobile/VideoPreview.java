@@ -1080,7 +1080,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             requestVideoFrame();
             return;
         }
-        boolean externalInput = program != null && program.networkInput;
+        boolean externalInput = program != null && program.networkInput && TopHttpSources.hasActiveInputs();
         if (active && hostStarted && (externalInput || playRequested && (program == null || program.animated))) {
             long intervalNs = frameRate == 0 ? 0 : 1_000_000_000L / frameRate;
             if (externalInput && !playRequested) intervalNs = Math.max(intervalNs, 83_333_333L);

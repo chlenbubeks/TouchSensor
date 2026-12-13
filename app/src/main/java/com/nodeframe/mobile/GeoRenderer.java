@@ -9,8 +9,8 @@ final class GeoRenderer {
     private static final double NEAR = .01;
     private static final int MAX_EDGE = 4096;
     private static final int MAX_PIXELS = 8_388_608;
-    private static final int CLIP_PLANES = 5;
-    private static final int MAX_POLYGON = 3 + CLIP_PLANES;
+    private static final int MAX_CLIP_PLANES = 6;
+    private static final int MAX_POLYGON = 3 + MAX_CLIP_PLANES;
     private static final double WIRE_HALF_WIDTH = .8;
     private static final Vec3 UP = new Vec3(0, 1, 0);
     private static final Vec3 DEFAULT_EYE = new Vec3(4, 3, 6);
@@ -42,20 +42,18 @@ final class GeoRenderer {
             return result;
         }
 
-        Camera camera = new Camera(scene.bounds(), settings, w, h);
+        Camera camera = new Camera(scene.bounds(), settings, w, h, depthPass);
         boolean wireframe = !depthPass && value(settings, 9, 0) >= .5;
         Rasterizer raster = new Rasterizer(camera, w, h, color, wireframe, depthPass);
         for (GeoScene.Mesh mesh : scene.meshes()) {
             raster.mesh(mesh);
         }
         if (depthPass) {
-            double near = limit(value(settings, 9, .01), 0, 1e8);
-            double far = limit(value(settings, 10, 20), near + .0001, 1e9);
             for (int index = 0; index < raster.depth.length; index++) {
                 double depth = raster.depth[index];
                 if (depth == Double.NEGATIVE_INFINITY) continue;
                 double distance = camera.orthographic ? -depth : 1 / depth;
-                int grey = channel((distance - near) / (far - near));
+                int grey = channel((distance - camera.near) / (camera.far - camera.near));
                 raster.colors[index] = 0xff000000 | grey * 0x010101;
             }
         }
@@ -109,9 +107,15 @@ final class GeoRenderer {
         final double ambient;
         final double halfX;
         final double halfY;
+        final double near;
+        final double far;
+        final int clipPlanes;
 
-        Camera(GeoScene.Bounds bounds, GraphDocument.Step settings, int width, int height) {
+        Camera(GeoScene.Bounds bounds, GraphDocument.Step settings, int width, int height, boolean depthPass) {
             orthographic = value(settings, 0, 0) >= .5;
+            near = depthPass ? limit(value(settings, 9, NEAR), NEAR, 1e8) : NEAR;
+            far = depthPass ? limit(value(settings, 10, 20), near + .0001, 1e9) : Double.POSITIVE_INFINITY;
+            clipPlanes = depthPass ? MAX_CLIP_PLANES : MAX_CLIP_PLANES - 1;
             double aspect = width / (double) height;
             double fov = Math.toRadians(limit(value(settings, 7, 45), 5, 160));
             double halfFovTangent = Math.tan(fov * .5);
@@ -159,18 +163,19 @@ final class GeoRenderer {
         double distance(Vertex vertex, int plane) {
             double extent = orthographic ? 1 : vertex.z;
             return switch (plane) {
-                case 0 -> vertex.z - NEAR;
+                case 0 -> vertex.z - near;
                 case 1 -> extent * halfX + vertex.x;
                 case 2 -> extent * halfX - vertex.x;
                 case 3 -> extent * halfY + vertex.y;
                 case 4 -> extent * halfY - vertex.y;
+                case 5 -> far - vertex.z;
                 default -> throw new AssertionError(plane);
             };
         }
 
         int outside(Vertex vertex) {
             int flags = 0;
-            for (int plane = 0; plane < CLIP_PLANES; plane++) {
+            for (int plane = 0; plane < clipPlanes; plane++) {
                 if (distance(vertex, plane) < 0) flags |= 1 << plane;
             }
             return flags;
@@ -280,7 +285,7 @@ final class GeoRenderer {
                     polygon[0].edgeMask = 5;
                     polygon[1].edgeMask = 3;
                     polygon[2].edgeMask = 6;
-                    for (int plane = 0; plane < CLIP_PLANES && count >= 3; plane++) {
+                    for (int plane = 0; plane < camera.clipPlanes && count >= 3; plane++) {
                         if ((anyOutside & (1 << plane)) == 0) continue;
                         Vertex[] destination = points == polygon ? clipped : polygon;
                         count = clipPolygon(points, count, destination, plane);

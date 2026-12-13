@@ -107,7 +107,14 @@ final class TopHttpSources {
 
     static boolean active(String id) {
         Job job = JOBS.get(id);
-        return job != null && !job.closed && !job.failed;
+        return job != null && job.isActive();
+    }
+
+    static boolean hasActiveInputs() {
+        for (Job job : JOBS.values()) {
+            if (!(job instanceof OutputJob) && job.isActive()) return true;
+        }
+        return false;
     }
 
     static String status(String id) {
@@ -165,6 +172,10 @@ final class TopHttpSources {
         volatile Bitmap frame;
         Thread worker;
 
+        boolean isActive() {
+            return !closed && !failed;
+        }
+
         synchronized void publish(Bitmap image) {
             if (closed) {
                 image.recycle();
@@ -209,12 +220,15 @@ final class TopHttpSources {
         @Override public void run() {
             int reconnects = 0;
             while (!closed) {
+                Bitmap previousFrame = frame;
                 try {
                     readResponse();
                     reconnects = 0;
                     Thread.sleep(200);
                 } catch (IOException | RuntimeException | OutOfMemoryError error) {
                     if (closed) return;
+                    // A connection that delivered a frame has recovered, even if it ended with EOF.
+                    if (frame != previousFrame) reconnects = 0;
                     if (frame == null || ++reconnects > 2) {
                         fail(tr("Could not read the MJPEG or JPEG stream", "Не удалось прочитать поток MJPEG или JPEG"));
                         return;

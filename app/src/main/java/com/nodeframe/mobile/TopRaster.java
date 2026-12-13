@@ -125,7 +125,6 @@ final class TopRaster {
             case GLSL: case TOP_GLSL_MULTI:
                 float value = bounded(step.value(0), -1e6f, 1e6f);
                 float time = step.value(2) >= .5f ? (ms / 1000f) * bounded(step.value(1), -1e6f, 1e6f) : 0f;
-                sources[0] = fit(primary, width, height);
                 return session.shade(sources, op.text, width, height, value, time);
             case PLUGIN:
                 return session.shadePlugin(sources, op.text, step, width, height, ms / 1000f);

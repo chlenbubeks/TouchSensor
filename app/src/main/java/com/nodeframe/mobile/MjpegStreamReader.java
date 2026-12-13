@@ -69,10 +69,18 @@ final class MjpegStreamReader {
     }
 
     private boolean isBoundary(String line, boolean end) {
+        // MIME delimiters may carry transport padding after the boundary or closing "--".
+        int trimmedLength = line.length();
+        while (trimmedLength > 0) {
+            char character = line.charAt(trimmedLength - 1);
+            if (character != ' ' && character != '\t') break;
+            trimmedLength--;
+        }
+        String delimiter = line.substring(0, trimmedLength);
         String suffix = end ? "--" : "";
-        if (line.equals(boundary + suffix)) return true;
+        if (delimiter.equals(boundary + suffix)) return true;
         // Some camera servers include the leading '--' in the MIME boundary parameter.
-        return boundary.startsWith("----") && line.equals(boundary.substring(2) + suffix);
+        return boundary.startsWith("----") && delimiter.equals(boundary.substring(2) + suffix);
     }
 
     private static int parseLength(String value) throws IOException {

@@ -45,7 +45,7 @@ final class TopSpatialOperators {
             backdrop.getPixels(row, 0, width, 0, y, width, 1);
             int offset = y * width;
             for (int x = 0; x < width; x++) {
-                colors[offset + x] = CompositePixels.apply(colors[offset + x], row[x], amount, operation);
+                colors[offset + x] = CompositePixels.apply(colors[offset + x], row[x], amount, operation, true);
             }
         }
         return TopRaster.bitmap(colors, width, height);

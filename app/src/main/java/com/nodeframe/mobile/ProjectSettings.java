@@ -64,6 +64,12 @@ public final class ProjectSettings {
         this.authoredSeconds = existing.authoredSeconds;
     }
 
+    int[] previewSize(int longestEdge) {
+        double scale = Math.min(1d, longestEdge / (double) Math.max(width, height));
+        return new int[]{Math.max(1, (int) Math.round(width * scale)),
+                Math.max(1, (int) Math.round(height * scale))};
+    }
+
     public long durationFrames() {
         return frames;
     }

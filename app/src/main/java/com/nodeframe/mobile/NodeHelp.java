@@ -24,8 +24,8 @@ final class NodeHelp {
                     "Собирает шесть граней в атлас 3 × 2 в порядке осей со знаками.");
             case TOP_DEPTH -> tr("Renders a GEO scene as linear grayscale camera depth.",
                     "Рендерит сцену GEO в линейную карту глубины камеры.");
-            case TOP_DIFFERENCE -> tr("Displays absolute differences between two images.",
-                    "Показывает абсолютную разницу между двумя изображениями.");
+            case TOP_DIFFERENCE -> tr("Displays absolute color differences while keeping areas uncovered by both inputs transparent.",
+                    "Показывает абсолютную разницу цветов. Области, прозрачные в обоих входах, остаются прозрачными.");
             case TOP_EMBOSS -> tr("Creates directional relief from local luminance differences.",
                     "Создаёт направленный рельеф по изменению яркости.");
             case TOP_FUNCTION -> tr("Evaluates a mathematical function independently on each RGB channel.",
@@ -50,8 +50,8 @@ final class NodeHelp {
                     "Перемножает нормализованные значения цветов двух входов.");
             case TOP_NORMAL_MAP -> tr("Creates RGB surface normals from changes in input luminance.",
                     "Создаёт нормали RGB по изменению яркости входа.");
-            case TOP_OVER -> tr("Composites the second image over the first with alpha.",
-                    "Накладывает второе изображение поверх первого с учётом альфы.");
+            case TOP_OVER -> tr("Composites the first image over the second with alpha.",
+                    "Накладывает первое изображение поверх второго с учётом альфы.");
             case TOP_PROJECTION -> tr("Converts a panoramic image to fisheye, or a cube atlas to a panoramic image.",
                     "Преобразует панораму в рыбий глаз или атлас куба в панораму.");
             case TOP_REMAP -> tr("Samples the first input using coordinates from red and green in the second.",
@@ -68,8 +68,8 @@ final class NodeHelp {
                     "Показывает центрированный двумерный спектр Фурье яркости изображения.");
             case TOP_SSAO -> tr("Estimates ambient occlusion from a grayscale depth input.",
                     "Оценивает затенение по карте глубины в оттенках серого.");
-            case TOP_SUBTRACT -> tr("Subtracts the second image from the first.",
-                    "Вычитает второе изображение из первого.");
+            case TOP_SUBTRACT -> tr("Subtracts the second image’s colors from the first while keeping the first image’s alpha.",
+                    "Вычитает цвета второго изображения из первого с сохранением альфа-канала первого входа.");
             case TOP_TONE_MAP -> tr("Adjusts exposure and applies a tone mapping curve to RGB.",
                     "Меняет экспозицию и применяет кривую тонального отображения к RGB.");
             case TOP_VIDEO_STREAM_IN -> tr("Reads MJPEG frames from an HTTP or HTTPS address.",

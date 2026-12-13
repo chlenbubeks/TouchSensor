@@ -1143,6 +1143,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void applyProjectTimeline(boolean reset) {
         preview.setTimeline(projectSettings.frameRate, projectSettings.durationFrames());
         preview.setProjectCanvas(projectSettings.width, projectSettings.height);
+        nodePreviews.setProjectCanvas(projectSettings);
         timelineSeek.setMax((int) projectSettings.durationFrames() - 1);
         if (reset) preview.seekToFrame(0);
         nodePreviews.updateTimelinePosition();
@@ -1399,7 +1400,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             preferences.edit().putInt("card_fps_limit", rate).apply();
             nodePreviews.setFrameRate(rate);
         });
-        addPreviewChoice(content, tr("Node preview render width", "Ширина рендера карточек"), CARD_WIDTHS, cardWidth,
+        addPreviewChoice(content, tr("Node preview maximum edge", "Максимальная сторона превью карточек"), CARD_WIDTHS, cardWidth,
                 tr("Auto", "Авто"), " px", width -> {
             if (width == cardWidth) return;
             cardWidth = width;
@@ -2534,12 +2535,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
         ProjectSettings settings = projectSettings;
         long firstFrame = preview.currentTimelineFrame();
-        double scale = Math.min(1d, 720d / Math.max(settings.width, settings.height));
-        int width = Math.max(1, (int) Math.round(settings.width * scale));
-        int height = Math.max(1, (int) Math.round(settings.height * scale));
+        int[] size = settings.previewSize(720);
         TopHttpSources.startOutput(this, node.id, Math.round(node.value(0)), (session, elapsed) -> {
             long frame = (firstFrame + elapsed * settings.frameRate / 1_000L) % settings.durationFrames();
-            return session.render(program, width, height, frame * 1_000L / settings.frameRate, frame, settings.frameRate);
+            return session.render(program, size[0], size[1], frame * 1_000L / settings.frameRate, frame, settings.frameRate);
         });
     }
 

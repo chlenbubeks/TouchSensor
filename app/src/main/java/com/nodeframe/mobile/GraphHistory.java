@@ -27,6 +27,12 @@ final class GraphHistory {
         long now = System.nanoTime();
         boolean replace = cursor > 0 && cursor == revisions.size() - 1 && coalesceKey != null
                 && coalesceKey.equals(key) && now - lastEdit <= MERGE_NANOS;
+        if (replace && json.equals(revisions.get(cursor - 1))) {
+            revisions.remove(cursor);
+            cursor--;
+            finishEdit();
+            return true;
+        }
         if (replace) {
             revisions.set(cursor, json);
         } else {
