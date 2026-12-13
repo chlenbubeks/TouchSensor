@@ -35,6 +35,18 @@ final class BindingChannelMenu {
         SIXTH("chan6", "Channel 6", "Канал 6"),
         SECONDS("seconds", "Time in seconds", "Время в секундах"),
         FRAME("frame", "Frame number, starting at zero", "Номер кадра, начиная с нуля"),
+        BEATS("beats", "Elapsed beats including fractions", "Доли с дробной частью"),
+        BEAT_PHASE("phase", "Phase within this period", "Фаза текущего периода"),
+        PULSE("pulse", "Pulse at the start of the period", "Импульс в начале периода"),
+        COUNT("count", "Completed periods", "Полные периоды"),
+        BAR("bar", "Phase within this bar", "Фаза текущего такта"),
+        ACCENT("accent", "Decaying accent", "Затухающий акцент"),
+        STEP_VALUE("value", "Interpolated value", "Значение с переходом"),
+        INDEX("index", "Step number from zero", "Номер шага с нуля"),
+        STEP_PHASE("phase", "Phase within this step", "Фаза текущего шага"),
+        GATE("gate", "Impulse on active steps", "Импульс на активных шагах"),
+        RAW("raw", "Value before interpolation", "Значение до перехода"),
+        CYCLE("cycle", "Phase of the whole pattern", "Фаза всей последовательности"),
         PHASE("phase", "Fraction of the current second", "Доля текущей секунды"),
         MILLISECONDS("milliseconds", "Time in milliseconds", "Время в миллисекундах");
 
@@ -56,6 +68,10 @@ final class BindingChannelMenu {
     private static final Channel[] AUDIO_CHANNELS = {Channel.RMS, Channel.PEAK, Channel.BASS, Channel.MID, Channel.TREBLE};
     private static final Channel[] SCALAR_CHANNELS = {Channel.SECOND, Channel.THIRD, Channel.FOURTH, Channel.FIFTH, Channel.SIXTH};
     private static final Channel[] TIMELINE_CHANNELS = {Channel.SECONDS, Channel.FRAME, Channel.PHASE, Channel.MILLISECONDS};
+    private static final Channel[] BEAT_CHANNELS = {Channel.BEATS, Channel.BEAT_PHASE, Channel.PULSE,
+            Channel.COUNT, Channel.BAR, Channel.ACCENT};
+    private static final Channel[] STEP_CHANNELS = {Channel.STEP_VALUE, Channel.INDEX, Channel.STEP_PHASE,
+            Channel.GATE, Channel.RAW, Channel.CYCLE};
 
     private BindingChannelMenu() {
     }
@@ -93,8 +109,14 @@ final class BindingChannelMenu {
                 continue;
             }
             rows.add(new Row(source, null));
-            if (source.type == GraphDocument.Type.MATH_TIMELINE) {
-                for (Channel channel : TIMELINE_CHANNELS) rows.add(new Row(source, channel));
+            Channel[] named = switch (source.type) {
+                case MATH_TIMELINE -> TIMELINE_CHANNELS;
+                case MATH_BEAT -> BEAT_CHANNELS;
+                case MATH_SEQUENCER -> STEP_CHANNELS;
+                default -> null;
+            };
+            if (named != null) {
+                for (Channel channel : named) rows.add(new Row(source, channel));
                 continue;
             }
             rows.add(new Row(source, Channel.PRIMARY));

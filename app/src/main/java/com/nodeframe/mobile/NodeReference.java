@@ -131,6 +131,9 @@ final class NodeReference {
             case MATH_RANDOM -> "Noise_CHOP";
             case MATH_TIMELINE -> "Timer_CHOP";
             case MATH_ANIMATION -> "Keyframe_CHOP";
+            case MATH_BEAT -> "Beat_CHOP";
+            case MATH_SEQUENCER -> "Pattern_CHOP";
+            case TOP_PARTICLES -> "Palette:particlesGpu";
             case LFO, AUDIO_LFO -> "LFO_CHOP";
             case AUDIO_IN -> "Audio_Device_In_CHOP";
             case AUDIO_FILE -> "Audio_File_In_CHOP";

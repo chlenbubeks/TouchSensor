@@ -15,7 +15,7 @@ test -n "$compiled"
 cp="$json:$sdk/platforms/android-35/android.jar:$compiled"
 mapfile -t graphics < <(find stubs decode -name '*.java' -print)
 javac -cp "$cp" -d "$out/check" "${graphics[@]}" ./*.java
-for test in AnimationCheck ExportRegression ProjectionCheck MovieCheck ExportCacheAudit ProjectsAudit DecodeAudit IndexedFrameProbe CompareAudit
+for test in RhythmCheck AnimationCheck ExportRegression ProjectionCheck MovieCheck ExportCacheAudit ProjectsAudit DecodeAudit IndexedFrameProbe CompareAudit
 do
   java -Xms512m -Xmx512m -cp "$out/check:$cp" "com.nodeframe.mobile.$test" pts.txt
 done

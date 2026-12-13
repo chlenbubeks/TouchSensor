@@ -107,6 +107,7 @@ final class TopProgram {
                     break;
                 case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
                 case TOP_SCREEN_GRAB: case TOP_VIDEO_STREAM_IN: case TOP_WEB_RENDER:
+                case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION: case BLOB_TRACK:
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     return false;
@@ -237,6 +238,7 @@ final class TopProgram {
                 case MATH_RANDOM:
                     dynamic |= op.step.value(1) > 0f || op.bindings.containsKey(1);
                     break;
+                case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION:
                     dynamic = true;
                     break;
@@ -300,6 +302,7 @@ final class TopProgram {
                 && node.type != GraphDocument.Type.GEO_RENDER
                 && !isChannelReorder(node.type)
                 && node.type != GraphDocument.Type.TOP_DEPTH
+                && node.type != GraphDocument.Type.TOP_PARTICLES
                 && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
                 && inputs.stream().allMatch(Objects::isNull)) return null;
         Map<String, Operation> channels = new LinkedHashMap<>();
@@ -589,6 +592,9 @@ final class TopProgram {
                 double cursor = AnimationCurve.position(step, evaluateSignal(op.inputs.get(0), ms),
                         ms, projectFrame, projectRate);
                 result = CurvePlot.thumbnail(step, cursor, evaluateSignal(op, ms)[0], width, height);
+            } else if ((op.step.type == GraphDocument.Type.MATH_BEAT || op.step.type == GraphDocument.Type.MATH_SEQUENCER)
+                    && op.common[0] < .5f) {
+                result = RhythmDisplay.render(resolveStep(op, ms), evaluateSignal(op, ms), width, height);
             } else if (op.step.type.category().isNumeric()) {
                 result = ValueSignals.draw(evaluateSignal(op, ms),
                         op.step.type.hasSpectrumChannels(), width, height);
@@ -630,6 +636,10 @@ final class TopProgram {
                 if (result == null) {
                     result = sourcePlaceholder(width, height, tr("No network frame yet", "Сетевого кадра ещё нет"));
                 }
+            } else if (op.step.type == GraphDocument.Type.TOP_PARTICLES) {
+                double seconds = projectFrame >= 0 && projectRate > 0 ? projectFrame / projectRate : Math.max(0L, ms) / 1000d;
+                result = ParticleField.render(resolveStep(op, ms), evaluateSignal(op.inputs.get(0), ms), seconds,
+                        width, height);
             } else if (op.step.type == GraphDocument.Type.TOP_CHOP_TO) {
                 Operation source = op.inputs.get(0);
                 float[] values = evaluateSignal(source, ms);
@@ -792,6 +802,13 @@ final class TopProgram {
                 if (Float.isFinite(mapped)) values[index] = mapped;
             }
             return op.step.withValues(values);
+        }
+
+        int displayedStep(TopProgram program) {
+            if (program == null || program.root.step.type != GraphDocument.Type.MATH_SEQUENCER
+                    || program.root.common[0] >= .5f) return -1;
+            float[] values = numeric.get(program.root);
+            return values == null ? -1 : (int) values[1];
         }
 
         private float[] evaluateSignal(Operation op, long ms) {

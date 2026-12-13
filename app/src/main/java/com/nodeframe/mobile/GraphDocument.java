@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 
 public final class GraphDocument {
@@ -126,6 +127,18 @@ public final class GraphDocument {
                 case "Доля кривой" -> "Fraction";
                 case "Кадры от нуля" -> "Frames from zero";
                 case "Секунды" -> "Seconds";
+                case "Вперёд" -> "Forward";
+                case "Назад" -> "Reverse";
+                case "Линейно" -> "Linear";
+                case "Плавно" -> "Smooth";
+                case "Спад" -> "Decay";
+                case "Точка" -> "Point";
+                case "Кольцо" -> "Ring";
+                case "Диск" -> "Disc";
+                case "Линия" -> "Line";
+                case "Прямоугольник" -> "Rectangle";
+                case "Поток" -> "Stream";
+                case "Вспышка" -> "Burst";
                 default -> choice;
             };
         }
@@ -149,6 +162,60 @@ public final class GraphDocument {
 
     private static Parameter geoAxis(int axis) {
         return c("Ось", "Axis", axis, "X", "Y", "Z");
+    }
+
+    private static Parameter[] sequenceParameters() {
+        Parameter[] controls = new Parameter[Rhythm.FIRST_STEP + Rhythm.STEPS];
+        controls[0] = p("Число шагов", "Step count", 16, 1, Rhythm.STEPS, 1);
+        controls[1] = p("Шагов на долю", "Steps per beat", 2, .125f, 8, .125f);
+        controls[2] = p("Темп без входа, BPM", "Local tempo, BPM", 120, 20, 300, .1f);
+        controls[3] = c("Направление", "Direction", 0, "Вперёд", "Назад", "Туда и обратно");
+        controls[4] = c("Переход", "Transition", 0, "Удержание", "Линейно", "Плавно", "Спад");
+        controls[5] = p("Длина импульса", "Gate length", .5f, 0, 1, .01f);
+        controls[6] = p("Сдвиг в шагах", "Offset in steps", 0, -16, 16, .01f);
+        controls[7] = p("Свинг", "Swing", 0, -.95f, .95f, .01f);
+        for (int i = 0; i < Rhythm.STEPS; i++) {
+            controls[Rhythm.FIRST_STEP + i] = p("Шаг " + (i + 1), "Step " + (i + 1),
+                    Rhythm.preset(0, i), 0, 1, .01f);
+        }
+        return controls;
+    }
+
+    private static Parameter[] particleParameters() {
+        return new Parameter[]{
+                c("Источник", "Emitter", 1, "Точка", "Кольцо", "Диск", "Линия", "Прямоугольник"),
+                p("Частиц", "Particle count", 550, 0, 4096, 1),
+                p("Время жизни, с", "Lifetime, s", 2, .05f, 10, .01f),
+                c("Появление", "Emission", 0, "Поток", "Вспышка"),
+                p("Скорость времени", "Time scale", 1, -3, 3, .01f),
+                p("Сдвиг фазы", "Phase offset", 0, -1, 1, .01f),
+                p("Центр X", "Center X", .5f, 0, 1, .01f),
+                p("Центр Y", "Center Y", .5f, 0, 1, .01f),
+                p("Радиус источника", "Emitter radius", .1f, 0, 1, .001f),
+                p("Направление, °", "Direction, °", 0, -180, 180, 1),
+                p("Разброс, °", "Spread, °", 360, 0, 360, 1),
+                p("Начальная скорость", "Initial speed", .19f, -1.5f, 1.5f, .001f),
+                p("Разброс скорости", "Speed variation", .55f, 0, 1, .01f),
+                p("Гравитация", "Gravity", 0, -2, 2, .001f),
+                p("Вращение, °/с", "Spin, °/s", 95, -360, 360, 1),
+                p("Сопротивление", "Drag", .45f, 0, 6, .01f),
+                p("Колебания", "Turbulence", .022f, 0, .3f, .001f),
+                p("Радиус при 1080 px", "Radius at 1080 px", 3.5f, .1f, 26, .1f),
+                p("Разброс размера", "Size variation", .65f, 0, 1, .01f),
+                p("След, с", "Trail, s", .07f, 0, .8f, .005f),
+                p("Свечение", "Glow", .65f, 0, 2, .01f),
+                c("Наложение", "Blend", 0, "Add", "Over"),
+                p("Непрозрачность", "Opacity", 1, 0, 1, .01f),
+                p("Зерно", "Seed", 1, -1000, 1000, 1),
+                p("Начало R", "Start R", .28f, 0, 1, .01f),
+                p("Начало G", "Start G", 1, 0, 1, .01f),
+                p("Начало B", "Start B", .87f, 0, 1, .01f),
+                p("Конец R", "End R", .41f, 0, 1, .01f),
+                p("Конец G", "End G", .18f, 0, 1, .01f),
+                p("Конец B", "End B", 1, 0, 1, .01f),
+                p("Базовая энергия", "Drive floor", .28f, 0, 2, .01f),
+                p("Усиление входа", "Drive gain", 1, -5, 5, .01f)
+        };
     }
 
     private static Parameter geoAlignment(String axis, int mode) {
@@ -513,6 +580,14 @@ public final class GraphDocument {
                 p("Минимум", "Minimum", 0, -10, 10, .01f), p("Максимум", "Maximum", 1, -10, 10, .01f)),
         MATH_TIMELINE("Timeline", "Шкала времени", 0,
                 p("Опорный FPS (0 = FPS проекта)", "Reference FPS (0 = project FPS)", 0, 0, 240, 1)),
+        MATH_BEAT("Beat", "Ритм", 0,
+                p("Темп, BPM", "Tempo, BPM", 120, 20, 300, .1f),
+                p("Долей в периоде", "Beats per period", 1, .125f, 16, .125f),
+                p("Сдвиг в долях", "Offset in beats", 0, -8, 8, .01f),
+                p("Длина импульса", "Pulse width", .125f, 0, 1, .005f),
+                p("Степень спада", "Decay exponent", 3, .1f, 12, .1f),
+                p("Долей в такте", "Beats per bar", 4, 1, 16, 1)),
+        MATH_SEQUENCER("Steps", "Шаговый секвенсор", 1, sequenceParameters()),
         MATH_ANIMATION("Animation", "Анимация", 1,
                 c("До первого ключа", "Before first key", 0, "Удержание", "Цикл", "Туда и обратно", "Ноль"),
                 c("После последнего ключа", "After last key", 0, "Удержание", "Цикл", "Туда и обратно", "Ноль"),
@@ -766,7 +841,8 @@ public final class GraphDocument {
         TOP_VIDEO_STREAM_IN("Video Stream In", 0),
         TOP_VIDEO_STREAM_OUT("Video Stream Out", 1,
                 p("Порт (0 = авто)", "Port (0 = Auto)", 0, 0, 65535, 1)),
-        TOP_WEB_RENDER("Web Render", 0, c("JavaScript", "JavaScript", 0, "Выкл.", "Вкл."));
+        TOP_WEB_RENDER("Web Render", 0, c("JavaScript", "JavaScript", 0, "Выкл.", "Вкл.")),
+        TOP_PARTICLES("Particles", "Частицы", 1, particleParameters());
 
         private final String namePrefix;
         private final String title;
@@ -813,6 +889,9 @@ public final class GraphDocument {
         }
 
         public String[] searchNames() {
+            if (this == MATH_BEAT) return new String[]{name(), namePrefix, title, "Beat CHOP", "Tap tempo", "BPM", "темп", "бит"};
+            if (this == MATH_SEQUENCER) return new String[]{name(), namePrefix, title, englishTitle(), "Pattern CHOP", "16 steps", "паттерн"};
+            if (this == TOP_PARTICLES) return new String[]{name(), namePrefix, title, "Particle SOP", "particlesGpu", "sparks", "искры"};
             if (this == MATH_ANIMATION) return new String[]{name(), namePrefix, title, "Keyframe CHOP",
                     "Animation COMP", "Keyframes", "curve", "ключевые кадры", "ключи", "кривая"};
             return new String[]{name(), namePrefix, title, englishTitle()};
@@ -820,6 +899,8 @@ public final class GraphDocument {
 
         private String englishTitle() {
             return switch (this) {
+                case MATH_BEAT, TOP_PARTICLES -> namePrefix;
+                case MATH_SEQUENCER -> "Step Sequencer";
                 case IMAGE, TRANSFORM, OUTPUT, PLUGIN -> namePrefix;
                 case MATH_CLAMP, MATH_QUANTIZE, MATH_LOGIC, MATH_COMPARE,
                         MATH_TRIG, MATH_MIX, MATH_RANDOM, MATH_TIMELINE, MATH_ANIMATION -> namePrefix;
@@ -843,6 +924,7 @@ public final class GraphDocument {
 
         public Category category() {
             switch (this) {
+                case MATH_BEAT: case MATH_SEQUENCER:
                 case MATH_CONSTANT: case MATH_NULL: case MATH_OP: case LFO: case MATH_RANGE:
                 case MATH_CLAMP: case MATH_QUANTIZE: case MATH_LOGIC: case MATH_COMPARE:
                 case MATH_TRIG: case MATH_MIX: case MATH_RANDOM: case MATH_TIMELINE: case MATH_ANIMATION:
@@ -865,7 +947,7 @@ public final class GraphDocument {
         public Category inputCategory(int port) {
             if (port < 0 || port >= inputs) return null;
             if (this == GEO_RENDER || this == TOP_DEPTH) return Category.GEO;
-            if (this == TOP_CHOP_TO) return Category.MATH;
+            if (this == TOP_CHOP_TO || this == TOP_PARTICLES) return Category.MATH;
             return category();
         }
 
@@ -882,7 +964,7 @@ public final class GraphDocument {
 
         public boolean hasExtraScalarChannels() {
             return switch (this) {
-                case MATH_CONSTANT, MATH_NULL, MATH_OP, MATH_RANGE, MATH_CLAMP, MATH_QUANTIZE,
+                case MATH_BEAT, MATH_SEQUENCER, MATH_CONSTANT, MATH_NULL, MATH_OP, MATH_RANGE, MATH_CLAMP, MATH_QUANTIZE,
                         MATH_LOGIC, MATH_COMPARE, MATH_TRIG, MATH_MIX -> true;
                 default -> false;
             };
@@ -904,10 +986,18 @@ public final class GraphDocument {
                 case "chan4": return count >= 4 ? 3 : -1;
                 case "chan5": return count >= 5 ? 4 : -1;
                 case "chan6": return count >= 6 ? 5 : -1;
-                case "count": return this == AUDIO_COUNT ? 0 : -1;
+                case "beats": return this == MATH_BEAT ? 0 : -1;
+                case "pulse": return this == MATH_BEAT ? 2 : -1;
+                case "count": return this == MATH_BEAT ? 3 : this == AUDIO_COUNT ? 0 : -1;
+                case "bar": return this == MATH_BEAT ? 4 : -1;
+                case "accent": return this == MATH_BEAT ? 5 : -1;
+                case "index": return this == MATH_SEQUENCER ? 1 : -1;
+                case "gate": return this == MATH_SEQUENCER ? 3 : -1;
+                case "raw": return this == MATH_SEQUENCER ? 4 : -1;
+                case "cycle": return this == MATH_SEQUENCER ? 5 : -1;
                 case "seconds": return this == MATH_TIMELINE ? 0 : -1;
                 case "frame": return this == MATH_TIMELINE ? 1 : -1;
-                case "phase": return this == MATH_TIMELINE ? 2 : -1;
+                case "phase": return this == MATH_BEAT ? 1 : this == MATH_TIMELINE || this == MATH_SEQUENCER ? 2 : -1;
                 case "milliseconds": return this == MATH_TIMELINE ? 3 : -1;
                 case "rms": case "level": return hasSpectrumChannels() ? 1 : -1;
                 case "peak": return hasSpectrumChannels() ? 2 : -1;
@@ -1032,6 +1122,8 @@ public final class GraphDocument {
         }
 
         public String inputLabel(int port) {
+            if (type == Type.MATH_SEQUENCER && port == 0) return tr("Beats", "Доли");
+            if (type == Type.TOP_PARTICLES && port == 0) return tr("Drive", "Энергия");
             if (type == Type.MATH_ANIMATION && port == 0) return tr("Index", "Позиция");
             if (plugin != null) return plugin.displayInputLabel(port);
             if ((type == Type.GEO_RENDER || type == Type.TOP_DEPTH) && port == 0) return tr("Geometry", "Геометрия");
@@ -1455,6 +1547,61 @@ public final class GraphDocument {
         Objects.requireNonNull(plugin);
         Node node = new Node(UUID.randomUUID().toString(), Type.PLUGIN, x, y, plugin);
         return addNamedNode(node);
+    }
+
+    /** A parallel branch keeps the same upstream sources. Outputs and live sessions stay untouched. */
+    Node duplicate(String id, float x, float y) {
+        Node src = find(id);
+        if (src == null) return null;
+        Node copy = new Node(UUID.randomUUID().toString(), src.type, x, y, src.plugin);
+        copy.uri = src.uri;
+        copy.label = src.label;
+        copy.text = src.text;
+        copy.referenceId = src.referenceId;
+        copy.inputId = src.inputId;
+        System.arraycopy(src.extraInputs, 0, copy.extraInputs, 0, src.extraInputs.length);
+        System.arraycopy(src.values, 0, copy.values, 0, src.values.length);
+        System.arraycopy(src.common, 0, copy.common, 0, src.common.length);
+        copy.expressions.putAll(src.expressions);
+        copy.bindingAdjustments.putAll(src.bindingAdjustments);
+        copy.curve = src.curve;
+        if (src.type == Type.TRANSFORM) {
+            copy.scale = src.scale;
+            copy.rotation = src.rotation;
+            copy.offsetX = src.offsetX;
+            copy.offsetY = src.offsetY;
+            copy.scaleX = src.scaleX;
+            copy.scaleY = src.scaleY;
+            copy.pivotX = src.pivotX;
+            copy.pivotY = src.pivotY;
+            copy.sampling = src.sampling;
+            copy.transformOrder = src.transformOrder;
+            copy.translateUnit = src.translateUnit;
+            copy.pivotUnit = src.pivotUnit;
+            copy.growPixels = src.growPixels;
+            copy.transformExtend = src.transformExtend;
+            copy.backgroundR = src.backgroundR;
+            copy.backgroundG = src.backgroundG;
+            copy.backgroundB = src.backgroundB;
+            copy.backgroundA = src.backgroundA;
+        }
+        String prefix = src.name.replaceFirst("[0-9]+$", "");
+        if (prefix.isEmpty()) prefix = src.type.namePrefix;
+        // Avoid reviving unrelated, dangling references to a previously deleted node.
+        Set<String> reserved = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (Node node : nodes) {
+            for (String expression : node.expressions.values()) {
+                for (ChannelExpression.Reference ref : ChannelExpression.parse(expression).references()) {
+                    reserved.add(ref.node.trim());
+                }
+            }
+        }
+        int suffix = 2;
+        String name = prefix + suffix;
+        while (nodesByName.containsKey(name) || reserved.contains(name)) name = prefix + ++suffix;
+        insert(copy);
+        setName(copy, name);
+        return copy;
     }
 
     private Node addNamedNode(Node node) {

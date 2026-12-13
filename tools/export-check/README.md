@@ -9,3 +9,7 @@ Treat times as comparisons of CPU algorithms on the same host. These checks do n
 ## Animation and keyframes
 
 `AnimationCheck` exercises all six interpolation shapes, end modes, short timelines, fractional input positions, parameter binding, graph history, project validation and compiled snapshot invalidation. It renders all 120 frames of [Orbit](../../examples/keyframe-orbit.touchsensor.json) at 160 × 160 through the standard and Turbo sessions, compares pixels after a project round trip and seeks out of order. A separate color test uses a 120 FPS clock. The checks run on the host JVM and do not test touch gestures, Android drawing, codecs or device speed.
+
+## Beat, sequence and particles
+
+`RhythmCheck` checks tap-tempo timing, 24–120 FPS transport, named channels, sequencing, interpolation, swing, signal routing, duplication, history, four particle presets, five emitter shapes and alpha compositing. It compares all 120 frames of [Pulse Garden](../../examples/pulse-garden.touchsensor.json) at 192 × 192 after a JSON round trip, then tests out-of-order seeking and the loop boundary. The checks use real Java graph and particle code with host bitmap doubles. They do not measure phone performance.

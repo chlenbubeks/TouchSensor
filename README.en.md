@@ -1,4 +1,4 @@
-# TouchSensor 0.8.7
+# TouchSensor 0.8.8
 
 [Русский](README.md) · **English**
 
@@ -16,16 +16,27 @@ Home, the editor, and tool panels share light and dark themes. Node labels use d
 
 ## Features
 
-TouchSensor includes 142 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 145 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
-| TOP · 92 types | Image and video I/O, Render 3D, depth and projection, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
-| MATH · 14 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, and Animation. |
+| TOP · 93 types | Image and video I/O, Render 3D, depth and projection, particles, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
+| MATH · 16 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, Animation, Beat, and Step Sequencer. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
 | GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
 
 MATH and AUDIO nodes can drive image and geometry parameters. For example, `0.8 + 0.18 * Wave.chan1` varies scale with an LFO, and `min(30, Analysis.rms * 45)` links rotation to audio level. Each binding has its own gain and offset.
+
+### Rhythm and particles in 0.8.8
+
+Open **Projects → ▶ Pulse Garden · particles** to create a copy of the [example](examples/pulse-garden.touchsensor.json). Toggle a few pads on **Steps1**. The outer vortex follows your pattern while the gold center keeps its own rhythm.
+
+- **MATH → Beat** generates six signals from the project clock. Enter BPM or tap the tempo. Use `Beat1.accent` for a flash and `Beat1.phase` for a repeating ramp.
+- **MATH → Step Sequencer** plays up to 16 levels. Tap a pad to toggle it, hold it to enter a precise value or binding, then try swing, transitions and playback directions.
+- **TOP → Particles** paints dots and curved trails with alpha. Start from Vortex, Fireworks, Snow or Fountain. Use a MATH or AUDIO input to control brightness and size.
+- **Duplicate node** at the bottom of the inspector copies incoming connections, settings, bindings and keys into an independent branch. The original keeps its downstream connections. One Undo removes the copy.
+
+Build your own graph with **Beat → Step Sequencer → Particles → Output**. These control signals are silent. Route **Audio File In → Audio Out** separately for sound. The example uses no external media.
 
 ### Keyframe animation in 0.8.7
 

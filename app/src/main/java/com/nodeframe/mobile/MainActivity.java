@@ -200,6 +200,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private final String[] inspectorIds = new String[2];
     private final ScrollView[] inspectors = new ScrollView[2];
     private final KeyframeGraph[] curvePreviews = new KeyframeGraph[2];
+    private final StepPads[] stepPads = new StepPads[2];
     private KeyframeSheet keyframeSheet;
     private final LinearLayout[] inspectorInputs = new LinearLayout[2];
     private final TextView[] inspectorMediaNames = new TextView[2];
@@ -350,6 +351,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         workspace.addView(editor, new FrameLayout.LayoutParams(-1, -1));
         nodePreviews = new NodePreviews(this, () -> {
             editor.invalidate();
+            for (StepPads pads : stepPads) if (pads != null) pads.syncPlayback();
             if (keyframeSheet != null && keyframeSheet.output != null) keyframeSheet.output.invalidate();
         });
         nodePreviews.setFrameRate(cardRate);
@@ -873,8 +875,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeAction(examples, tr("Save 3D sample JSON…", "Сохранить 3D-пример JSON…"), false,
                 () -> saveProjectExample("geometry-scene"));
         addRow(content, examples, 6, -2);
-        addRow(content, button(tr("▶  Try keyframe animation", "▶  Пример с ключевыми кадрами"),
-                false, false, this::openAnimationExample), 6, dp(42));
+        LinearLayout motion = row();
+        addHomeAction(motion, tr("▶  Try keyframe animation", "▶  Пример с ключевыми кадрами"), false,
+                () -> openMotionExample("keyframe-orbit"));
+        addHomeAction(motion, tr("▶  Pulse Garden · particles", "▶  Pulse Garden · частицы"), false,
+                () -> openMotionExample("pulse-garden"));
+        addRow(content, motion, 6, -2);
         String current = projectStore.current().id;
         for (ProjectStore.Project project : projectStore.projects()) {
             boolean active = project.id.equals(current);
@@ -1696,7 +1702,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             node.setCurve(AnimationCurve.pulse((int) projectSettings.durationFrames()));
         }
         editor.selectNode(node.id);
-        if ((!node.hasInput() || type == GraphDocument.Type.MATH_ANIMATION)
+        if ((!node.hasInput() || type == GraphDocument.Type.MATH_ANIMATION
+                || type == GraphDocument.Type.MATH_SEQUENCER || type == GraphDocument.Type.TOP_PARTICLES)
                 && type != GraphDocument.Type.SELECT && !document.resolvePreview().available()) {
             document.setPreview(node.id);
         }
@@ -1879,6 +1886,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (inspectors[slot] != null) workspace.removeView(inspectors[slot]);
         inspectors[slot] = null;
         curvePreviews[slot] = null;
+        stepPads[slot] = null;
         inspectorInputs[slot] = null;
         inspectorIds[slot] = null;
         inspectorMediaNames[slot] = null;
@@ -1905,6 +1913,23 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String title = node.plugin() == null ? node.type.displayName() : node.plugin().displayName();
         boolean geometry = node.type.category() == GraphDocument.Category.GEO;
         LinearLayout content = dialogContent(title, () -> closeInspector(panel));
+
+        if (node.type == GraphDocument.Type.MATH_SEQUENCER) {
+            stepPads[panel] = new StepPads(node, content);
+        }
+        if (node.type == GraphDocument.Type.TOP_PARTICLES) {
+            addRow(content, button(tr("Particle presets…", "Шаблоны частиц…"), true, false, () -> {
+                String[] presets = {tr("Vortex", "Вихрь"), tr("Fireworks", "Фейерверк"),
+                        tr("Snow", "Снег"), tr("Fountain", "Фонтан")};
+                showImmersive(alertBuilder().setTitle(tr("Presets keep your bindings", "Привязки сохранятся"))
+                        .setItems(presets, (dialog, choice) -> {
+                            flushLiveChanges();
+                            ParticleField.applyPreset(node, choice);
+                            onGraphChanged();
+                            showInspector(node, panel);
+                        }).setNegativeButton(tr("Cancel", "Отмена"), null).create());
+            }), 7, dp(42));
+        }
 
         if (node.type == GraphDocument.Type.MATH_ANIMATION) {
             KeyframeGraph graph = new KeyframeGraph(this, node, palette(), dp(10) / 10f, null);
@@ -2002,6 +2027,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addRow(content, guide, 8, -2);
         }
         if (geometry || node.type == GraphDocument.Type.GEO_RENDER || isNetworkNode(node.type)
+                || node.type == GraphDocument.Type.MATH_SEQUENCER || node.type == GraphDocument.Type.TOP_PARTICLES
                 || node.type == GraphDocument.Type.TOP_GLSL_MULTI
                 || node.type == GraphDocument.Type.TOP_MOVIE_FILE_OUT || node.type == GraphDocument.Type.TOP_SCREEN_GRAB) {
             addRow(content, button(tr("Node help", "Справка о ноде"), false, false,
@@ -2050,11 +2076,24 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
         } else if (node.type != GraphDocument.Type.SCREEN_OUT && !node.parameters().isEmpty()) {
             List<GraphDocument.Parameter> parameters = node.parameters();
+            LinearLayout section = content;
             for (int index = 0; index < parameters.size(); index++) {
+                if (node.type == GraphDocument.Type.MATH_SEQUENCER && index >= Rhythm.FIRST_STEP) break;
                 int slot = node.type == GraphDocument.Type.BLOB_TRACK && index < BLOB_SETTINGS_ORDER.length
                         ? BLOB_SETTINGS_ORDER[index] : index;
                 if (node.type == GraphDocument.Type.COMPOSITE && slot == 12) continue;
-                addMetaProperty(content, parameters.get(slot), node.value(slot),
+                if (node.type == GraphDocument.Type.TOP_PARTICLES) {
+                    String heading = switch (index) {
+                        case 0 -> tr("Emitter and time", "Источник и время");
+                        case 6 -> tr("Position and motion", "Позиция и движение");
+                        case 17 -> tr("Shape and trail", "Форма и след");
+                        case 24 -> tr("Color over life", "Цвет за время жизни");
+                        case 30 -> tr("Input response", "Реакция на вход");
+                        default -> null;
+                    };
+                    if (heading != null) section = addParameterSection(content, heading, index == 0);
+                }
+                addMetaProperty(section, parameters.get(slot), node.value(slot),
                         value -> updateParameter(node, slot, value),
                         node.supportsBinding(slot) ? node : null, slot);
             }
@@ -2105,6 +2144,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
         addRow(content, common, 0, -2);
 
+        addRow(content, button(tr("Duplicate node", "Дублировать ноду"), false, false, () -> {
+            flushLiveChanges();
+            GraphDocument.Node copy = document.duplicate(node.id, node.x,
+                    freeNodeY(node.x, node.y + GraphEditor.NODE_HEIGHT + 30));
+            if (copy == null) return;
+            editor.selectNode(copy.id);
+            onGraphChanged();
+            revealNewNode(copy);
+            showInspector(copy, panel);
+            toast(tr("Created ", "Создана копия ") + copy.name());
+        }), 7, dp(42));
         addRow(content, button(tr("Reset parameters", "Сбросить параметры"), false, false, () -> {
             if (isNetworkNode(node.type)) stopNetworkNode(node.id);
             node.resetParameters();
@@ -2168,6 +2218,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private static String inputGuide(GraphDocument.Type type) {
         switch (type) {
+            case MATH_BEAT: return tr("Send beats to Step Sequencer. Bind phase, pulse, count, bar or accent with ƒ.",
+                    "Подключи выход к секвенсору. Через ƒ доступны beats, phase, pulse, count, bar и accent.");
+            case MATH_SEQUENCER: return tr("Connect Beat to override local BPM. Bind value, index, phase, gate, raw or cycle.",
+                    "Подключи Beat для внешнего темпа. Для привязок есть value, index, phase, gate, raw и cycle.");
+            case TOP_PARTICLES: return tr("Optional MATH or AUDIO input controls size and brightness. Set time scale to 0 to drive phase via ƒ.",
+                    "Вход MATH или AUDIO влияет на размер и яркость. Для управления фазой через ƒ задай скорость времени 0.");
             case MATH_ANIMATION: return tr("Bind chan1 to a parameter via ƒ. Connect MATH or AUDIO to control the curve position instead of the timeline.",
                     "Привяжи chan1 к параметру через ƒ. Подключи MATH или AUDIO, чтобы управлять позицией по входу вместо таймлайна.");
             case CHANNEL_SHUFFLE: return tr("0 · Primary texture   1 · Secondary texture",
@@ -2213,6 +2269,21 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             updateParameter(node, index, choice);
         });
         addDiscreteBinding(content, label, node, index);
+    }
+
+    private LinearLayout addParameterSection(LinearLayout content, String heading, boolean open) {
+        LinearLayout body = column();
+        TextView header = button(heading + (open ? "  ▾" : "  ›"), false, false, () -> { });
+        body.setVisibility(open ? View.VISIBLE : View.GONE);
+        header.setOnClickListener(v -> {
+            boolean expand = body.getVisibility() != View.VISIBLE;
+            body.setVisibility(expand ? View.VISIBLE : View.GONE);
+            String title = heading + (expand ? "  ▾" : "  ›");
+            header.setText(title);
+        });
+        addRow(content, header, 8, dp(41));
+        addRow(content, body, 0, -2);
+        return body;
     }
 
     private void addMetaProperty(LinearLayout content, GraphDocument.Parameter parameter, float value,
@@ -2339,6 +2410,162 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         });
         addRow(content, controls, 2, -2);
         addRow(content, expanded, 4, -2);
+        if (node != null && ((node.type == GraphDocument.Type.MATH_BEAT && index == 0)
+                || (node.type == GraphDocument.Type.MATH_SEQUENCER && index == 2))) {
+            Rhythm.Taps taps = new Rhythm.Taps();
+            TextView tap = button(tr("Tap tempo", "Настучать темп"), true, false, () -> { });
+            tap.setOnClickListener(v -> {
+                if (node.binding(index) != null || (node.type == GraphDocument.Type.MATH_SEQUENCER
+                        && node.input(0) != null)) {
+                    toast(tr("The tempo is controlled by a binding or input", "Темп задан привязкой или входом"));
+                    return;
+                }
+                float bpm = taps.tap(android.os.SystemClock.elapsedRealtime());
+                if (bpm <= 0) {
+                    tap.setText(tr("Tap again…", "Нажми ещё раз…"));
+                    return;
+                }
+                field.setText(number(bpm));
+                tap.setText(String.format(AppLanguage.locale(), tr("Tap · %.1f BPM", "Темп · %.1f BPM"), bpm));
+            });
+            addRow(content, tap, 5, dp(43));
+        }
+    }
+
+    /** A pad toggles its level. Holding it opens the usual precise number and binding editor. */
+    private final class StepPads {
+        private final GraphDocument.Node node;
+        private final TextView[] pads = new TextView[Rhythm.STEPS];
+        private final float[] previous = new float[Rhythm.STEPS];
+        private final LinearLayout details = column();
+        private int editing = -1;
+        private int playing = -1;
+
+        StepPads(GraphDocument.Node source, LinearLayout content) {
+            node = source;
+            TextView hint = label(tr("Tap to toggle. Hold a step to edit its level or binding.",
+                    "Касание включает шаг. Удерживай для правки значения или привязки."), 12, false);
+            hint.setTextColor(mutedColor());
+            addRow(content, hint, 5, -2);
+            for (int start = 0; start < pads.length; start += 4) {
+                LinearLayout line = row();
+                for (int column = 0; column < 4; column++) {
+                    int i = start + column;
+                    previous[i] = 1;
+                    TextView pad = button("", false, false, () -> toggle(i));
+                    pad.setPadding(0, dp(3), 0, dp(2));
+                    pad.setCompoundDrawablePadding(dp(4));
+                    pad.setSingleLine(true);
+                    pad.setOnLongClickListener(v -> {
+                        edit(i);
+                        return true;
+                    });
+                    pads[i] = pad;
+                    addWeighted(line, pad, dp(43), column == 0 ? 0 : 5);
+                    paint(i);
+                }
+                addRow(content, line, 5, -2);
+            }
+            addRow(content, details, 0, -2);
+            addRow(content, button(tr("Pattern presets…", "Шаблоны шагов…"), false, false,
+                    this::presets), 6, dp(39));
+            syncPlayback();
+        }
+
+        private void paint(int i) {
+            int slot = Rhythm.FIRST_STEP + i;
+            float level = node.value(slot);
+            boolean bound = node.binding(slot) != null;
+            boolean on = bound || level != 0;
+            TextView pad = pads[i];
+            TouchSensorTheme.Palette colors = palette();
+            int fill = i == playing ? colors.primary() : on ? colors.primaryContainer() : colors.surfaceContainer();
+            int ink = i == playing ? colors.onPrimary() : on ? colors.onPrimaryContainer() : mutedColor();
+            pad.setTextColor(ink);
+            boolean inPattern = node.binding(0) != null || i < Math.max(1, Math.round(node.value(0)));
+            pad.setAlpha(inPattern ? 1f : .4f);
+            pad.setText(String.format(AppLanguage.locale(), bound ? "%d ƒ" : "%02d", i + 1));
+            pad.setBackground(ripple(fill, i == editing ? colors.primary() : 0, 12));
+            float intensity = bound ? 1f : Math.min(1, Math.abs(level));
+            GradientDrawable bar = shape(on ? ink : borderColor(), 0, 2);
+            bar.setBounds(0, 0, dp(4 + 19 * intensity), dp(3));
+            pad.setCompoundDrawables(null, null, null, bar);
+            pad.setContentDescription(node.parameters().get(slot).label() + " · "
+                    + (bound ? node.binding(slot) : number(level)));
+        }
+
+        void syncPlayback() {
+            NodePreviews.Frame frame = showThumbnails && !exportCardsSuspended
+                    ? nodePreviews.getPreview(node.id) : null;
+            int step = frame == null ? -1 : frame.activeStep;
+            if (playing == step) return;
+            int old = playing;
+            playing = step;
+            if (old >= 0) paint(old);
+            if (playing >= 0) paint(playing);
+        }
+
+        void refreshLength() {
+            for (int i = 0; i < pads.length; i++) paint(i);
+        }
+
+        private void toggle(int i) {
+            int slot = Rhythm.FIRST_STEP + i;
+            if (node.binding(slot) != null) {
+                edit(i);
+                return;
+            }
+            flushLiveChanges();
+            if (node.value(slot) != 0) {
+                previous[i] = node.value(slot);
+                node.setValue(slot, 0);
+            } else node.setValue(slot, previous[i]);
+            if (editing == i) closeDetail();
+            paint(i);
+            onGraphChanged();
+        }
+
+        private void closeDetail() {
+            int old = editing;
+            editing = -1;
+            hideKeyboard(details);
+            details.removeAllViews();
+            if (old >= 0) paint(old);
+        }
+
+        private void edit(int i) {
+            flushLiveChanges();
+            closeDetail();
+            editing = i;
+            paint(i);
+            int slot = Rhythm.FIRST_STEP + i;
+            addMetaProperty(details, node.parameters().get(slot), node.value(slot), v -> {
+                updateParameter(node, slot, v);
+                if (v != 0) previous[i] = v;
+                paint(i);
+            }, node, slot);
+            addRow(details, button(tr("Collapse", "Свернуть"), false, false, this::closeDetail), 4, dp(35));
+            details.post(() -> details.requestRectangleOnScreen(new Rect(0, 0, details.getWidth(), details.getHeight())));
+        }
+
+        private void presets() {
+            String[] names = {tr("Accents", "Акценты"), tr("Every fourth step", "Каждый четвёртый шаг"),
+                    tr("Rising ramp", "Нарастание"), tr("Clear unbound steps", "Очистить свободные шаги")};
+            showImmersive(alertBuilder().setTitle(tr("Pattern · unbound steps", "Шаблон для шагов без привязок"))
+                    .setItems(names, (dialog, which) -> {
+                        flushLiveChanges();
+                        closeDetail();
+                        for (int i = 0; i < pads.length; i++) {
+                            int slot = Rhythm.FIRST_STEP + i;
+                            if (node.binding(slot) != null) continue;
+                            float value = Rhythm.preset(which, i);
+                            previous[i] = value == 0 ? 1 : value;
+                            node.setValue(slot, value);
+                            paint(i);
+                        }
+                        onGraphChanged();
+                    }).setNegativeButton(tr("Cancel", "Отмена"), null).create());
+        }
     }
 
     private void openKeyframes(GraphDocument.Node node) {
@@ -2718,6 +2945,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (document.setBinding(node.id, index, value)) {
                 lastAccepted[0] = value;
                 expression.setError(null);
+                if (node.type == GraphDocument.Type.MATH_SEQUENCER) {
+                    for (StepPads pads : stepPads) {
+                        if (pads == null || pads.node != node) continue;
+                        if (index == 0) pads.refreshLength();
+                        else if (index >= Rhythm.FIRST_STEP) pads.paint(index - Rhythm.FIRST_STEP);
+                    }
+                }
                 scheduleLiveChange(node.id + ":binding:" + index);
             } else {
                 expression.setError(tr("Check the formula and connections", "Проверьте формулу и связи"));
@@ -2995,6 +3229,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (node.type == GraphDocument.Type.SCREEN_OUT && node.value(index) == value) return;
             if (isNetworkNode(node.type) && node.value(index) != value) stopNetworkNode(node.id);
             node.setValue(index, value);
+            if (node.type == GraphDocument.Type.MATH_SEQUENCER && index == 0) {
+                for (StepPads pads : stepPads) if (pads != null && pads.node == node) pads.refreshLength();
+            }
             if (node.type == GraphDocument.Type.SCREEN_OUT) ScreenSessionService.updateOverlayOpacity(node.id, value);
         }
         scheduleLiveChange(node.id + ":parameter:" + index);
@@ -3342,8 +3579,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         toast(message == null ? tr("Could not start screen capture or output", "Не удалось открыть режим захвата или вывода экрана") : message);
     }
 
-    private void openAnimationExample() {
-        try (InputStream input = getAssets().open("keyframe-orbit.touchsensor.json")) {
+    private void openMotionExample(String file) {
+        try (InputStream input = getAssets().open(file + ".touchsensor.json")) {
             projectStore.importProject(readProjectText(input));
             enterEditor();
             showOutput(true, true);

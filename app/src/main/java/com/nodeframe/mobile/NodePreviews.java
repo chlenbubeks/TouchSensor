@@ -54,8 +54,11 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         private final Bitmap bitmap;
         private final Matrix transform;
         private final RectF destination;
+        final int activeStep;
 
-        private Frame(Bitmap bitmap, GraphDocument.RenderPlan plan, boolean baked, int stageWidth, int stageHeight) {
+        private Frame(Bitmap bitmap, GraphDocument.RenderPlan plan, boolean baked, int stageWidth, int stageHeight,
+                      int activeStep) {
+            this.activeStep = activeStep;
             this.stageWidth = stageWidth;
             this.stageHeight = stageHeight;
             this.bitmap = bitmap;
@@ -489,7 +492,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 if (previous != null && previous.frame.bitmap == bitmap) {
                     return previous.frame;
                 }
-                Frame frame = new Frame(bitmap, plan, plan.program != null || plan.hasEffects(), width, height);
+                Frame frame = new Frame(bitmap, plan, plan.program != null || plan.hasEffects(), width, height,
+                        session == null ? -1 : session.displayedStep(plan.program));
                 rendered.put(plan, new CachedFrame(input, frame));
                 return frame;
             }

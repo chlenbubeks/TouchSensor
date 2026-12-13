@@ -1,0 +1,46 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Pulse Garden",
+  "settings": {
+    "width": 720,
+    "height": 720,
+    "fps": 30,
+    "durationUnit": "FRAMES",
+    "durationFrames": 120
+  },
+  "selectedNodeId": "steps",
+  "graph": {
+    "previewId": "out",
+    "outputId": "out",
+    "nodes": [
+      {"id": "beat", "type": "MATH_BEAT", "name": "Beat1", "x": 20, "y": 177,
+        "values": [120, 1, 0, 0.125, 3, 4]},
+      {"id": "steps", "type": "MATH_SEQUENCER", "name": "Steps1", "x": 247, "y": 177,
+        "values": [16, 2, 120, 0, 2, 0.55, 0, 0.14,
+          1, 0.2, 0.65, 0, 0.9, 0.25, 0.35, 0.7, 0.86, 0.55, 0.25, 0.8, 0.2, 0.28, 0.78, 0.4]},
+      {"id": "aqua", "type": "TOP_PARTICLES", "name": "Aurora", "x": 474, "y": 177,
+        "values": [1, 740, 2, 0, 1, 0, 0.5, 0.5, 0.115, 0, 360, 0.225, 0.42, 0, 121, 0.7,
+          0.012, 3.5, 0.65, 0.11, 1.15, 0, 0.98, 134, 0.49, 1, 0.95, 0.31, 0.17, 1, 0.42, 0.97],
+        "bindings": {"8": "0.092 + Steps1.value * 0.046", "14": "87 + Steps1.value * 27"}},
+      {"id": "gold", "type": "TOP_PARTICLES", "name": "Solar", "x": 474, "y": 20,
+        "values": [1, 245, 1, 0, 1, 0, 0.5, 0.5, 0.047, 0, 360, 0.17, 0.7, 0, -180, 0.4,
+          0.008, 4.8, 0.55, 0.048, 1.08, 0, 1, 19, 1, 0.91, 0.58, 1, 0.12, 0.28, 0.42, 1],
+        "bindings": {"11": "0.147 + Beat1.accent * 0.054", "17": "3.7 + Beat1.accent * 1.45"}},
+      {"id": "night", "type": "RAMP", "name": "Night", "x": 474, "y": 334,
+        "values": [1, 0, 1.04, 0, 0, 0.5, 0.5, 0.085, 0.065, 0.195, 0.008, 0.012, 0.046, 1, 1, 1]},
+      {"id": "base", "type": "TOP_OVER", "name": "Background", "x": 701, "y": 237},
+      {"id": "mix", "type": "TOP_OVER", "name": "Foreground", "x": 928, "y": 103},
+      {"id": "out", "type": "OUTPUT", "name": "Output", "x": 1155, "y": 103}
+    ],
+    "connections": [
+      {"from": "beat", "to": "steps", "input": 0},
+      {"from": "steps", "to": "aqua", "input": 0},
+      {"from": "aqua", "to": "base", "input": 0},
+      {"from": "night", "to": "base", "input": 1},
+      {"from": "gold", "to": "mix", "input": 0},
+      {"from": "base", "to": "mix", "input": 1},
+      {"from": "mix", "to": "out", "input": 0}
+    ]
+  }
+}

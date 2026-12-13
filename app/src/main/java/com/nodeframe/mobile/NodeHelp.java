@@ -268,6 +268,12 @@ final class NodeHelp {
                     "Генерирует случайный сигнал с заданным seed. На том же времени проекта значения повторяются.");
             case MATH_ANIMATION -> tr("Draw keyframes to animate a parameter via chan1. Drag diamonds to change timing and value. An optional MATH or AUDIO input controls the curve position.",
                     "Задаёт анимацию параметра через chan1. Перетаскивай ромбы, чтобы менять время и значение. Вместо таймлайна позицией может управлять вход MATH или AUDIO.");
+            case MATH_BEAT -> tr("Tap a tempo or enter BPM. Use beats as the clock for Step Sequencer, phase for a ramp, pulse for a switch or accent for a fading flash.",
+                    "Настучи темп или введи BPM. Канал beats задаёт время секвенсору, phase даёт плавный отсчёт, pulse переключает режимы, а accent создаёт затухающую вспышку.");
+            case MATH_SEQUENCER -> tr("Play up to 16 editable steps. Tap a pad to toggle it or hold it for a precise value. A Beat input overrides local tempo.",
+                    "Воспроизводит до 16 шагов. Касание включает или выключает шаг, удержание открывает точное значение. Вход Beat заменяет локальный темп.");
+            case TOP_PARTICLES -> tr("Emit dots with curved trails on transparent pixels. Use the optional numeric input to drive their brightness and size. Set time scale to zero to animate phase manually.",
+                    "Рисует частицы с изогнутыми следами на прозрачном фоне. Числовой вход управляет яркостью и размером. При нулевой скорости времени управляй фазой вручную.");
             case MATH_TIMELINE -> tr("Supplies the current render time and frame as channels for parameter bindings.",
                     "Передаёт время и номер текущего кадра в виде каналов для привязок параметров.");
             case AUDIO_IN -> tr("Reads microphone levels and frequency bands after permission is granted.",
