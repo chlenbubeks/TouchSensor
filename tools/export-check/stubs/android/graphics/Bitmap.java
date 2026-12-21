@@ -39,6 +39,8 @@ public class Bitmap {
         return bitmap;
     }
     public Bitmap copy(Config config, boolean mutable) { return createBitmap(pixels, width, height, config); }
+    public boolean isMutable(){return true;}
+    public void setHasAlpha(boolean a){}
     public boolean hasAlpha() {
         return true;
     }

@@ -108,6 +108,25 @@ public final class ExportService extends Service {
         }
         long id = ++sequence;
         Request task = new Request(id, plan, program.freezeScreenGrabs(), document.resolveAudioRoute(), destination, options, project);
+        return launch(context, task);
+    }
+
+    static long startTimeline(Context context, Timeline snapshot, Uri destination, ExportSettings settings) {
+        if (isRunning()) throw new IllegalStateException(tr("An export is already running", "Экспорт уже выполняется"));
+        if (destination == null) throw Timeline.invalid();
+        for (org.json.JSONObject clip : snapshot.ordered()) {
+            if (destination.toString().equals(clip.optString("uri"))) {
+                throw new IllegalArgumentException(tr("Choose a new filename for export", "Выбери новое имя файла для экспорта"));
+            }
+        }
+        Request task = new Request(++sequence, null, null, null, destination, settings, snapshot.settings());
+        task.timeline = snapshot;
+        return launch(context, task);
+    }
+
+    private static long launch(Context context, Request task) {
+        long id = task.id;
+        Uri destination = task.destination;
         pending = task;
         status = task.snapshot(-1, State.RUNNING, null);
         Intent intent = new Intent(context, ExportService.class).setAction(ACTION_START)
@@ -192,7 +211,7 @@ public final class ExportService extends Service {
             exporter = new VideoExporter(this);
             Request task = request;
             exporter.startProject(task.plan, task.program, task.destination, task.options, task.project,
-                    task.audio, task.progress, new VideoExporter.Listener() {
+                    task.audio, task.progress, task.timeline, new VideoExporter.Listener() {
                 @Override public void onCompleted() {
                     if (request == task) finish(State.COMPLETED, tr("Video saved", "Видео сохранено"));
                 }
@@ -397,6 +416,7 @@ public final class ExportService extends Service {
 
     private static final class Request {
         final long id;
+        Timeline timeline;
         final GraphDocument.RenderPlan plan;
         final TopProgram program;
         final GraphDocument.AudioRoute audio;

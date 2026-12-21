@@ -71,30 +71,30 @@ public final class VideoExporter {
     public void start(GraphDocument.RenderPlan plan, Uri destination, ExportSettings settings,
                       Listener listener) {
         start(plan, plan == null || plan.program == null ? null : plan.program.freezeScreenGrabs(), destination, settings, null, null,
-                new ExportProgress(0L, settings != null && settings.turbo), listener);
+                new ExportProgress(0L, settings != null && settings.turbo), null, listener);
     }
 
     void startProject(GraphDocument.RenderPlan plan, TopProgram program, Uri destination,
                       ExportSettings options, ProjectSettings project, GraphDocument.AudioRoute audio,
-                      ExportProgress exportProgress, Listener listener) {
+                      ExportProgress exportProgress, Timeline timeline, Listener listener) {
         ExportSettings settings = new ExportSettings(project.width, project.height, project.frameRate,
                 options.codec, options.bitrateBitsPerSecond, options.includeAudio, options.stillDurationMs,
                 options.optimized, options.suspendNodePreviews, options.turbo);
-        start(plan, program, destination, settings, project, audio, exportProgress, listener);
+        start(plan, program, destination, settings, project, audio, exportProgress, timeline, listener);
     }
 
     private void start(GraphDocument.RenderPlan plan, TopProgram program, Uri destination,
                        ExportSettings settings, ProjectSettings project, GraphDocument.AudioRoute audio,
-                       ExportProgress exportProgress, Listener listener) {
+                       ExportProgress exportProgress, Timeline timeline, Listener listener) {
         if (active != null) {
             listener.onError(tr("Wait for the current export to finish", "Подожди завершения текущего экспорта"));
             return;
         }
-        if (plan == null || (plan.uri == null && program == null) || destination == null) {
+        if ((timeline == null && (plan == null || (plan.uri == null && program == null))) || destination == null) {
             listener.onError(tr("Choose an output node in the preview first", "Сначала укажи ноду с результатом на предпросмотре"));
             return;
         }
-        Uri source = plan.uri == null ? null : Uri.parse(plan.uri);
+        Uri source = plan == null || plan.uri == null ? null : Uri.parse(plan.uri);
         if (destination.equals(source)) {
             listener.onError(tr("Choose a new filename for export", "Выбери новое имя файла для экспорта"));
             return;
@@ -130,8 +130,8 @@ public final class VideoExporter {
         Job job = new Job(temporary, destination, listener, project == null ? 0 : project.durationFrames(),
                 exportProgress);
         active = job;
-        if (program != null) {
-            job.advanced = new AdvancedExport(context, program, settings, project, audio, exportProgress);
+        if (program != null || timeline != null) {
+            job.advanced = new AdvancedExport(context, program, settings, project, audio, exportProgress, timeline);
             job.advanced.prepare(
                     () -> mainHandler.post(() -> {
                         if (active == job) {

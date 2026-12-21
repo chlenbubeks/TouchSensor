@@ -96,9 +96,19 @@ final class AdvancedExport implements AutoCloseable {
     private int height;
     private int sceneWidth;
     private int sceneHeight;
+    private final Timeline cut;
+    private TimelineRenderer editorRenderer;
+    private java.io.File mixedAudio;
 
     AdvancedExport(Context context, TopProgram program, ExportSettings settings,
                    ProjectSettings project, GraphDocument.AudioRoute audioRoute, ExportProgress exportProgress) {
+        this(context, program, settings, project, audioRoute, exportProgress, null);
+    }
+
+    AdvancedExport(Context context, TopProgram program, ExportSettings settings,
+                   ProjectSettings project, GraphDocument.AudioRoute audioRoute, ExportProgress exportProgress,
+                   Timeline timeline) {
+        cut = timeline;
         this.context = context.getApplicationContext();
         this.program = program;
         this.settings = settings;
@@ -107,7 +117,7 @@ final class AdvancedExport implements AutoCloseable {
         this.exportProgress = exportProgress;
         // The regular timeline analysis is deliberately conservative. Reuse a single upload when
         // the graph compiler can also prove that every evaluated dependency is time independent.
-        animated = program.animated && (!settings.turbo || !program.root.frameInvariant);
+        animated = cut != null || program.animated && (!settings.turbo || !program.root.frameInvariant);
         waitMs = settings.turbo ? TURBO_WAIT_MS : WAIT_MS;
     }
 
@@ -115,10 +125,10 @@ final class AdvancedExport implements AutoCloseable {
         worker.execute(() -> {
             try {
                 boolean optimized = settings.useOptimizedProcessing();
-                if (optimized && program.firstVideo != null) {
+                if (cut == null && optimized && program.firstVideo != null) {
                     indexedVideo = new IndexedExportVideo(context, closed::get);
                 }
-                session = new TopProgram.Session(context, true, indexedVideo, optimized);
+                if (cut == null) session = new TopProgram.Session(context, true, indexedVideo, optimized);
                 prepareTimeline();
                 totalFrames = project == null ? Math.max(1, Math.round(frameRate * (durationUs / 1_000_000f)))
                         : project.durationFrames();
@@ -152,7 +162,18 @@ final class AdvancedExport implements AutoCloseable {
             frameRate = project.frameRate;
             sceneWidth = width = project.width;
             sceneHeight = height = project.height;
-            prepareProjectAudio();
+            if (cut != null) {
+                TimelineAudio sound = new TimelineAudio(context);
+                for (org.json.JSONObject c : cut.ordered()) {
+                    if (Timeline.track(c) < 0) sound.load(c, closed::get);
+                }
+                editorRenderer = new TimelineRenderer(context, sound, true, closed::get);
+                if (settings.includeAudio) {
+                    mixedAudio = sound.wave(cut, closed::get);
+                    if (mixedAudio != null) projectAudio = new AudioTrack(Uri.fromFile(mixedAudio).toString(),
+                            (durationUs + 999) / 1000, 1, 1);
+                }
+            } else prepareProjectAudio();
             return;
         }
         int sourceWidth = 1280;
@@ -375,6 +396,7 @@ final class AdvancedExport implements AutoCloseable {
 
     private Bitmap frame(long timestampUs, long frameIndex) throws IOException {
         double projectRate = project == null ? frameRate : (double) project.frameRate;
+        if (cut != null) return editorRenderer.render(cut, (int) frameIndex, width, height);
         Bitmap source = session.render(program, sceneWidth, sceneHeight, timestampUs / 1_000L, frameIndex, projectRate);
         boolean matches = source.getWidth() == width && source.getHeight() == height;
         if (settings.useOptimizedProcessing() && matches && source.getConfig() == Bitmap.Config.ARGB_8888
@@ -404,6 +426,8 @@ final class AdvancedExport implements AutoCloseable {
         if (closed.compareAndSet(false, true)) {
             worker.execute(() -> {
                 try {
+                    if (editorRenderer != null) editorRenderer.close();
+                    if (mixedAudio != null) mixedAudio.delete();
                     if (session != null) session.close();
                 } finally {
                     session = null;
@@ -484,7 +508,7 @@ final class AdvancedExport implements AutoCloseable {
                     if (animated) progress = 99;
                     long elapsed = System.nanoTime() - started;
                     // Report once per completed job. Do not retain source paths or per-frame events.
-                    renderStats = " renderMs=" + renderNs / 1_000_000 + session.exportStats()
+                    renderStats = " renderMs=" + renderNs / 1_000_000 + (session == null ? " timeline" : session.exportStats())
                             + " thumbnailMs=" + previewNs / 1_000_000
                             + " queueAndLoopMs=" + (elapsed - renderNs - previewNs) / 1_000_000
                             + " queueRetries=" + retries

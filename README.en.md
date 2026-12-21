@@ -1,12 +1,10 @@
-# TouchSensor 0.9
+# TouchSensor 1.0
 
 [Русский](README.md) · **English**
 
 TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[Download APK 0.9](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.9/TouchSensor-0.9.apk?raw=1)** · [Source ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.9/TouchSensor-0.9-source.zip?raw=1) · [All 30 versions](RELEASES.md) · [Node guide (Russian)](SKILL.md) · [Prism Cut video](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v0.9/TouchSensor-0.9-Prism-Cut.mp4?raw=1)
-
-Android 7.0+ · [Debug APK 0.9 and checksums](https://github.com/chlenbubeks/TouchSensor/releases/tag/v0.9) · [GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)
+**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
 
 The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
@@ -14,7 +12,21 @@ In the **+** menu, tap **?** next to a node to see what it does. Tap its name to
 
 Open **Settings → Credits** to see who made TouchSensor.
 
-Home, the editor, and tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+
+## Timeline in 1.0
+
+Choose **Projects → Timeline** for a multitrack edit or **Nodes** for a standalone graph. **New montage** still builds a Montage TOP graph. Open **Projects → Examples → Tidal Shift** to explore a [six-second animation](examples/tidal-shift.touchsensor.json) with three generated clips, two node transitions and an adjustment layer. No media files are needed.
+
+1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Find beats** to place or update beat markers for that clip.
+2. Drag clips between tracks, trim the edges or hold for quick edits. Pinch to zoom, drag dividers to resize panels and double-tap the monitor for full screen. Enable snapping under **•••** if needed. Use **◇** to add a colored marker.
+3. Place two clips next to each other on one video track. Select the second, open **Transition → Nodes · A → B**, scrub the blend, add a TOP and adjust its values. **Clip nodes** opens the graph for one clip. An adjustment layer processes the tracks below it.
+4. Tap one of 16 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.
+5. Set motion presets for the start and end of each clip. Use **Keys** to add and move keys, choose interpolation and paste curves fitted to another clip. Orange Bézier handles set the slope. Use **Audio** for bass, midrange or treble modulation with adjustable gain.
+6. **••• → Proxy** caches preview frames on demand at a long edge of 360, 540 or 720 pixels, or turns proxies off. Background MP4 export uses the originals, AVC or HEVC on supported devices, and a 44.1 kHz mono mix. Tap the progress bar for a rendered frame or cancellation.
+7. **History** keeps up to 40 saved states per project including the current one. Use the home project menu to save readable JSON. Media and LUTs stay on the device. Relink files and import LUTs again after moving the project to another phone.
+
+Timeline has a dark interface and a selection of 34 addable TOPs. Speed curves, automatic cuts, auto-keying, track mixer effects, graph transfer between project types, adaptive preview and export queues are outside this release.
 
 ## Montage in 0.9
 
@@ -159,8 +171,6 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 | Subsystem | Main classes |
 | --- | --- |
 | Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
-| Montage | `Montage`, `MontageImport`, `MontageEditor`, `MontageStrip`, `MontagePixels` |
-| Animation, rhythm and particles | `AnimationCurve`, `KeyframeGraph`, `Rhythm`, `ParticleField` |
 | Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
 | TOP operators | `TopColorOperators`, `TopFilterOperators`, `TopSpatialOperators`, `TopProjectionOperators`, `TopSignalTexture` |
 | 3D geometry | `GeoScene`, `GeoRenderer` |

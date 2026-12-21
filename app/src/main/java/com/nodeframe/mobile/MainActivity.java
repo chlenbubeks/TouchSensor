@@ -102,6 +102,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int SCREEN_NOTIFICATIONS_REQUEST = 33;
     private static final int PICK_EXPORT_FOLDER = 34;
     private static final int PICK_MONTAGE = 35;
+    private static final int TIMELINE_EDITOR = 36;
     private Dialog montageImport;
     private ExportFolder exportFolder;
     private Dialog preparingMp4;
@@ -898,7 +899,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void fillHomeProjects(LinearLayout content) {
         LinearLayout actions = row();
-        addHomeAction(actions, StudioIcon.Kind.NEW, tr("New project", "Новый проект"), true, this::showCreateProject);
+        addHomeAction(actions, StudioIcon.Kind.NEW, "Nodes", true, this::showCreateProject);
+        addHomeAction(actions, StudioIcon.Kind.MONTAGE, "Timeline", true, () ->
+                showProjectForm("Timeline", ProjectSettings.DEFAULT, true, true, (name, settings) -> {
+                    String title = name.trim().isEmpty() ? "Timeline " + (new TimelineStore(this).projects().size()+1) : name.trim();
+                    newTimeline(new Timeline(title, settings.width, settings.height, settings.frameRate));
+                }));
         addHomeAction(actions, StudioIcon.Kind.IMPORT, tr("Open project JSON", "Открыть проект JSON"), false,
                 () -> openDocument(IMPORT_PROJECT, "application/json", false));
         addRow(content, actions, 0, -2);
@@ -906,6 +912,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 tr("Pick up to 6 videos or photos · 30 FPS", "Выбери до 6 видео или фото · 30 FPS"),
                 false, this::pickMontage, null, null);
         addRow(content, sectionHeading(tr("Projects", "Проекты")), 16, -2);
+        for (TimelineStore.Entry item : new TimelineStore(this).projects()) {
+            addHomeEntry(content, StudioIcon.Kind.MONTAGE, item.name(),
+                    "Timeline · " + item.fps() + " FPS · " + item.frames() + tr(" frames", " кадр."),
+                    false, () -> openTimeline(item.id()), tr("Project actions", "Действия проекта"),
+                    () -> timelineActions(item));
+        }
         String current = projectStore.current().id;
         for (ProjectStore.Project project : projectStore.projects()) {
             boolean active = project.id.equals(current);
@@ -918,6 +930,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.MONTAGE, "Tidal Shift · Timeline",
+                tr("3 clips · node transitions · adjustment layer", "3 клипа · переходы через ноды · корректирующий слой"),
+                false, () -> openMotionExample("tidal-shift"), null, null);
         addHomeEntry(content, StudioIcon.Kind.MONTAGE, "Prism Cut",
                 tr("Edit an animated sequence with transitions", "Монтаж анимации с переходами"),
                 false, () -> openMotionExample("prism-cut"), null, null);
@@ -1033,6 +1048,44 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         settingsDialog = showDialog(content);
     }
 
+    private void openTimeline(String id) {
+        dismissSettings();
+        startActivityForResult(new Intent(this, TimelineActivity.class).putExtra("timeline", id), TIMELINE_EDITOR);
+    }
+
+    private void newTimeline(Timeline project) {
+        String id = TimelineStore.uid();
+        try {
+            new TimelineStore(this).save(id, project.data.toString());
+            openTimeline(id);
+        } catch (IOException e) { toast(tr("Cannot save project", "Не удалось сохранить проект")); }
+    }
+
+    private void timelineActions(TimelineStore.Entry item) {
+        TimelineStore store = new TimelineStore(this);
+        try {
+            Timeline value = store.load(item.id());
+            LinearLayout content = dialogContent(item.name());
+            addRow(content, button(tr("Open", "Открыть"), true, false, () -> openTimeline(item.id())), 6, dp(42));
+            addRow(content, button(tr("Duplicate", "Дублировать"), false, false, () -> {
+                Timeline.put(value.data, "name", item.name() + tr(" copy", " копия"));
+                newTimeline(value);
+            }), 6, dp(42));
+            addRow(content, button(tr("Save JSON", "Сохранить JSON"), false, false, () -> {
+                try { chooseJsonDestination(SHARE_PROJECT, item.name(), value.data.toString(2)); }
+                catch (org.json.JSONException e) { toast(e.getMessage()); }
+            }), 6, dp(42));
+            addRow(content, button(tr("Delete…", "Удалить…"), false, true, () -> showImmersive(prompt().destructive()
+                    .setTitle(tr("Delete project and its history?", "Удалить проект и его историю?"))
+                    .setNegativeButton(tr("Cancel", "Отмена"), null)
+                    .setPositiveButton(tr("Delete", "Удалить"), (d, which) -> {
+                        store.delete(item.id()); dismissSettings(); renderHome();
+                    }).create())), 6, dp(42));
+            dismissSettings();
+            settingsDialog = showDialog(content);
+        } catch (IOException e) { toast(e.getMessage()); }
+    }
+
     private void showCreateProject() {
         showProjectForm(tr("New project", "Новый проект"), ProjectSettings.DEFAULT, true, (name, settings) -> {
             projectStore.create(name, settings);
@@ -1049,6 +1102,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showProjectForm(String title, ProjectSettings initial, boolean create,
+                                 BiConsumer<String, ProjectSettings> save) {
+        showProjectForm(title, initial, create, false, save);
+    }
+
+    private void showProjectForm(String title, ProjectSettings initial, boolean create, boolean timeline,
                                  BiConsumer<String, ProjectSettings> save) {
         dismissSettings();
         LinearLayout content = dialogContent(title);
@@ -1078,7 +1136,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 converted.setText("");
             }
         };
-        addChoiceProperty(content, tr("Duration units", "Единицы длительности"),
+        if (!timeline) addChoiceProperty(content, tr("Duration units", "Единицы длительности"),
                 new String[]{tr("Frames", "Кадры"), tr("Seconds", "Секунды")},
                 initial.durationUnit == ProjectSettings.DurationUnit.FRAMES ? 0 : 1, choice -> {
             ProjectSettings.DurationUnit requested = choice == 0
@@ -1094,8 +1152,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 update.run();
             }
         });
-        addField(content, length, duration);
-        addRow(content, converted, 4, -2);
+        if (!timeline) {
+            addField(content, length, duration);
+            addRow(content, converted, 4, -2);
+        } else addRow(content, label(tr("Duration follows the last clip.", "Длительность определяется последним клипом."), 13, false), 8, -2);
         for (EditText field : Arrays.asList(width, height, fps, duration)) watchText(field, text -> update.run());
         update.run();
         TextView saveButton = button(create ? tr("Create", "Создать") : tr("Save", "Сохранить"), true, false, () -> {
@@ -3913,6 +3973,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openMotionExample(String file) {
         try (InputStream input = getAssets().open(file + ".touchsensor.json")) {
+            if ("tidal-shift".equals(file)) {
+                newTimeline(new Timeline(readProjectText(input)));
+                return;
+            }
             projectStore.importProject(readProjectText(input));
             enterEditor();
             showOutput(true, true);
@@ -4048,7 +4112,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (code == SHARE_PROJECT || code == SHARE_PLUGIN) {
                 writePendingJson(uri);
             } else if (uri != null && code == IMPORT_PROJECT) {
-                projectStore.importProject(readProjectJson(uri));
+                String raw = readProjectJson(uri);
+                if (Timeline.FORMAT.equals(Timeline.parse(raw).optString("format"))) {
+                    newTimeline(new Timeline(raw));
+                    return;
+                }
+                projectStore.importProject(raw);
                 enterEditor();
                 findUnavailableProjectMedia();
             } else if (uri != null) {
@@ -4094,7 +4163,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         super.onActivityResult(code, result, data);
         hideSystemBars();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
-        if (code == PICK_MONTAGE) {
+        if (code == TIMELINE_EDITOR) {
+            if (home != null) renderHome();
+        } else if (code == PICK_MONTAGE) {
             if (result == RESULT_OK && data != null) importMontage(data);
         } else if (code == PICK_EXPORT_FOLDER) {
             if (uri != null) saveExportFolder(uri, data.getFlags());

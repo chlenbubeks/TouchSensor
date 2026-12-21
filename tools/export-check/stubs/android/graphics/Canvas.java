@@ -4,6 +4,8 @@ public class Canvas {
     private final Bitmap target;
     public Canvas(Bitmap target) { this.target = target; }
     public void drawColor(int color) { target.eraseColor(color); }
+    public void drawColor(int color, PorterDuff.Mode mode) { if (mode!=PorterDuff.Mode.DST_OVER) throw new AssertionError(); }
+    public void drawBitmap(Bitmap src,float x,float y,Paint paint){if(x!=0||y!=0)throw new AssertionError();target.copyOpaque(src);}
     public void drawBitmap(Bitmap src, Matrix matrix, Paint paint) {
         float[] bounds = {0, 0, src.getWidth(), src.getHeight()};
         matrix.mapPoints(bounds);

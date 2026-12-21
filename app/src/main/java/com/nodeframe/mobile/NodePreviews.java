@@ -56,7 +56,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         private final RectF destination;
         final int activeStep;
 
-        private Frame(Bitmap bitmap, GraphDocument.RenderPlan plan, boolean baked, int stageWidth, int stageHeight,
+        Frame(Bitmap bitmap, GraphDocument.RenderPlan plan, boolean baked, int stageWidth, int stageHeight,
                       int activeStep) {
             this.activeStep = activeStep;
             this.stageWidth = stageWidth;

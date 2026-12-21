@@ -627,6 +627,8 @@ final class TopProgram {
                 result = montage(op, resolveStep(op, ms), width, height, ms);
             } else if (op.step.type == GraphDocument.Type.FEEDBACK && op.feedbackTarget != null) {
                 result = feedbackFrame(op, width, height, ms);
+            } else if (clipA != null && op.step.type == GraphDocument.Type.IMAGE) {
+                result = "clip:B".equals(op.uri) ? clipB : clipA;
             } else if (op.step.type == GraphDocument.Type.IMAGE) {
                 boolean alpha = resolveStep(op, ms).safeValue(0) >= .5f;
                 String key = width + ":" + height + ":" + alpha + ":" + op.uri;
@@ -855,10 +857,28 @@ final class TopProgram {
                     Math.round(step.safeValue(3)), width, height);
         }
 
+        // Timeline supplies already cropped frames and local parameter envelopes to a private session.
+        private Bitmap clipA, clipB;
+        private Map<String, float[]> overrides;
+        Bitmap renderClip(TopProgram program, Bitmap a, Bitmap b, Map<String,float[]> values, int local, int fps)
+                throws IOException {
+            frame.clear(); numeric.clear(); geometry.clear();
+            clipA = a; clipB = b; overrides = values;
+            try {
+                return render(program, a.getWidth(), a.getHeight(), local * 1000L / fps, local, fps);
+            } finally {
+                overrides = null; clipA = clipB = null;
+                frame.clear(); numeric.clear(); geometry.clear();
+            }
+        }
         private GraphDocument.Step resolveStep(Operation op, long ms) {
+            if (overrides != null && overrides.containsKey(op.id) && op.bindings.isEmpty()) {
+                return op.step.withValues(overrides.get(op.id));
+            }
             if (op.bindings.isEmpty()) return op.step;
             float[] values = new float[op.step.valueCount()];
             for (int index = 0; index < values.length; index++) values[index] = op.step.value(index);
+            if (overrides != null && overrides.containsKey(op.id)) values = overrides.get(op.id).clone();
             for (Map.Entry<Integer, ChannelExpression> binding : op.bindings.entrySet()) {
                 int index = binding.getKey();
                 float value = binding.getValue().evaluate((name, channel) -> {

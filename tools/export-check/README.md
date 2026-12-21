@@ -6,6 +6,10 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. These checks do not execute Android graphics, EGL, codecs, real media decoding, audio playback or MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Multitrack Timeline
+
+`TimelineCheck` verifies cuts, reverse playback timing, beat markers, graph parameters, the 16 bundled effects, a two-source node transition, an adjustment layer, key interpolation, grades, mask tracking, waveform analysis, sample placement and WAV mixing. The history fixture covers a 40-version cap, recovery after a corrupt latest file, preset storage and restoration. It compares all 180 frames of [Tidal Shift](../../examples/tidal-shift.touchsensor.json) at 96 × 54 using the preview and production export frame entry points with simplified host graphics. The standalone `TimelineExample` utility can regenerate the sample project and RGB frames.
+
 ## Animation and keyframes
 
 `AnimationCheck` exercises all six interpolation shapes, end modes, short timelines, fractional input positions, parameter binding, graph history, project validation and compiled snapshot invalidation. It renders all 120 frames of [Orbit](../../examples/keyframe-orbit.touchsensor.json) at 160 × 160 through the standard and Turbo sessions, compares pixels after a project round trip and seeks out of order. A separate color test uses a 120 FPS clock. The checks run on the host JVM and do not test touch gestures, Android drawing, codecs or device speed.
