@@ -50,13 +50,47 @@ final class TimelineGraph implements AutoCloseable {
         TOP_SCREEN,
         TOP_DIFFERENCE,
         TOP_ADD,
-        TOP_MULTIPLY
+        TOP_MULTIPLY,
+        MIRROR,
+        THRESHOLD,
+        KALEIDOSCOPE,
+        CHANNEL_SHUFFLE,
+        TOP_CHANNEL_MIX,
+        TOP_LIMIT,
+        TOP_FUNCTION,
+        TOP_LUMA_LEVEL,
+        TOP_CONVOLVE,
+        TOP_NORMAL_MAP,
+        TOP_SSAO,
+        SLOPE,
+        LUMA_BLUR,
+        GRID,
+        TOP_ANTI_ALIAS,
+        ALPHA_LEVELS,
+        TOP_REORDER,
+        TOP_MATH,
+        CORNER_PIN,
+        TOP_SUBTRACT,
+        TOP_PROJECTION
     };
 
     static int cost(GraphDocument.Type type) {
         return switch (type) {
-            case BLOOM, DISPLACE, LENS_DISTORT, NOISE -> 4;
-            case BLUR, SHARPEN, EDGE_DETECT, TOP_EMBOSS, CHROMA_KEY, COMPOSITE, TILE -> 2;
+            case BLOOM, DISPLACE, LENS_DISTORT, NOISE, LUMA_BLUR, TOP_SSAO, TOP_PROJECTION -> 4;
+            case BLUR,
+                            SHARPEN,
+                            EDGE_DETECT,
+                            TOP_EMBOSS,
+                            CHROMA_KEY,
+                            COMPOSITE,
+                            TILE,
+                            KALEIDOSCOPE,
+                            TOP_CONVOLVE,
+                            TOP_NORMAL_MAP,
+                            TOP_ANTI_ALIAS,
+                            CORNER_PIN,
+                            SLOPE ->
+                    2;
             default -> 1;
         };
     }
@@ -100,6 +134,9 @@ final class TimelineGraph implements AutoCloseable {
                     break;
                 case LENS_DISTORT:
                     result.setValue(0, -.44f);
+                    break;
+                case PIXELATE:
+                    result.setValue(0, 52);
                     break;
                 case FLIP:
                     result.setValue(0, 1);

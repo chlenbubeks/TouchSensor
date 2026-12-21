@@ -105,22 +105,20 @@ final class TimelineTools {
             float max,
             float def,
             Runnable back) {
-        a.slider(label, min, max, f(owner, key, def), v -> put(owner, key, v));
         boolean hasKeys =
                 owner.optJSONObject("curves") != null && owner.optJSONObject("curves").has(key);
         boolean hasBand =
                 owner.optJSONObject("bands") != null && owner.optJSONObject("bands").has(key);
-        LinearLayout l = a.layout(true);
-        a.weight(
-                l,
-                a.button(
-                        "◇ " + tr("Keys", "Ключи"),
-                        hasKeys,
-                        () -> curve(owner, key, label, min, max, def, back)));
-        a.weight(
-                l,
-                a.button("♫ " + tr("Audio", "Звук"), hasBand, () -> band(owner, key, label, back)));
-        a.row(l, 36);
+        a.slider(
+                label,
+                min,
+                max,
+                f(owner, key, def),
+                v -> put(owner, key, v),
+                () -> curve(owner, key, label, min, max, def, back),
+                hasKeys,
+                () -> band(owner, key, label, back),
+                hasBand);
     }
 
     void band(JSONObject owner, String key, String name, Runnable back) {
@@ -411,7 +409,7 @@ final class TimelineTools {
         a.hint(
                 tr(
                         "Draw a closed outline on the picture. Draw again on a different frame to"
-                            + " animate.",
+                                + " animate.",
                         "Обведи объект на видео. Нарисуй контур в другом кадре для анимации."));
         a.action(
                 tr("Draw mask", "Рисовать маску"),
@@ -488,11 +486,9 @@ final class TimelineTools {
         java.util.concurrent.atomic.AtomicBoolean stop =
                 new java.util.concurrent.atomic.AtomicBoolean();
         String msg = tr("Tracking · ", "Трекинг · ");
-        AlertDialog d =
-                new AlertDialog.Builder(a)
-                        .setMessage(msg + "0")
-                        .setNegativeButton(tr("Cancel", "Отмена"), null)
-                        .show();
+        TimelineUI.Sheet d = new TimelineUI.Sheet(a, msg + "0", true);
+        d.add(a.button(tr("Cancel", "Отмена"), false, d::dismiss), 42);
+        d.show();
         d.setOnDismissListener(v -> stop.set(true));
         a.io.execute(
                 () -> {
@@ -563,7 +559,7 @@ final class TimelineTools {
             a.hint(
                     tr(
                             "Place two video clips edge to edge on one track. Select the incoming"
-                                + " clip.",
+                                    + " clip.",
                             "Поставь два клипа вплотную на одну дорожку и выбери второй."));
             return;
         }
@@ -615,6 +611,36 @@ final class TimelineTools {
                         a.toggle();
                     });
         }
+        a.section(tr("Node presets", "Переходы на нодах"));
+        for (int i = 0; i < TimelineLooks.TRANS_EN.length; i += 2) {
+            LinearLayout line = a.layout(true);
+            for (int j = i; j < i + 2; j++) {
+                int id = j;
+                TextView cell =
+                        a.button(
+                                TimelineLooks.transitionName(j),
+                                trans != null && trans.optInt("transitionId", -1) == j,
+                                () -> {
+                                    JSONObject next =
+                                            TimelineLooks.transition(
+                                                    id,
+                                                    trans == null
+                                                            ? duration
+                                                            : trans.optInt("frames", duration));
+                                    put(target, "transition", next);
+                                    a.seek(start(target));
+                                    a.strip.follow();
+                                    a.changed();
+                                    transitions();
+                                });
+                cell.setTextSize(12);
+                cell.setSingleLine(false);
+                cell.setMaxLines(2);
+                TimelineUI.cell(a, line, cell, 43, 6);
+            }
+            a.row(line, 43);
+        }
+        a.section(tr("Classic", "Классические"));
         for (Montage.Transition t : Montage.Transition.values()) {
             a.action(
                     t.label(),
@@ -654,6 +680,10 @@ final class TimelineTools {
 
     void effects() {
         if (!a.visual()) return;
+        if (a.clip().optJSONArray("fx").length() == 0) {
+            library();
+            return;
+        }
         JSONObject c = a.clip();
         JSONArray list = c.optJSONArray("fx");
         a.panel(tr("Effects", "Эффекты"));
@@ -723,6 +753,8 @@ final class TimelineTools {
     }
 
     String fxName(JSONObject item) {
+        int look = item.optInt("look", -1);
+        if (look >= 0 && look < TimelineLooks.EN.length) return TimelineLooks.name(look);
         String name = item.optString("name");
         try {
             return GraphDocument.Type.valueOf(name).title();
@@ -750,103 +782,11 @@ final class TimelineTools {
         return TimelineGraph.load(score);
     }
 
+    final TimelineGallery.State filters = new TimelineGallery.State();
+
     void library() {
-        a.panel(tr("Effect library", "Библиотека"));
-        JSONArray list = a.clip().optJSONArray("fx");
-        if (list.length() > 0)
-            a.action("‹ " + tr("Effect stack", "Цепочка эффектов"), this::effects);
-        else if (copiedFx != null)
-            a.action(
-                    tr("Paste effect", "Вставить эффект"),
-                    true,
-                    () -> {
-                        list.put(parse(copiedFx.toString()));
-                        a.changed();
-                        effects();
-                    });
-        a.hint(
-                tr(
-                        "Tap to apply. Cost is an estimate.",
-                        "Коснись для применения. Нагрузка указана примерно."));
-        JSONObject mine = a.store.effects();
-        for (Iterator<String> it = mine.keys(); it.hasNext(); ) {
-            String name = it.next();
-            preset(
-                    mine.optJSONObject(name),
-                    name,
-                    tr("Custom", "Свой") + " · " + cost(mine.optJSONObject(name)));
-        }
-        for (GraphDocument.Type type : TimelineGraph.LIBRARY)
-            preset(TimelineGraph.make(type, false), type.title(), TimelineGraph.load(type));
-    }
-
-    void preset(JSONObject item, String title, String cost) {
-        if (item == null) return;
-        JSONArray stack = a.clip().optJSONArray("fx");
-        LinearLayout row = a.layout(true);
-        row.setBackground(a.rounded(SOFT, 13));
-        Mini v = new Mini(a);
-        row.addView(v, a.dp(87), a.dp(54));
-        TextView label = a.text(title + "\n" + cost, 12, WHITE);
-        label.setPadding(a.dp(7), 0, a.dp(3), 0);
-        a.weight(row, label);
-        a.row(row, 56);
-        row.setOnClickListener(
-                view -> {
-                    stack.put(parse(item.toString()));
-                    a.changed();
-                    effectAt(stack.length() - 1);
-                });
-        Bitmap source = a.monitor.picture;
-        a.worker.execute(
-                () -> {
-                    if (a.destroyed || v.cancelled) return;
-                    try (TimelineGraph graph = new TimelineGraph(a, item)) {
-                        Bitmap small =
-                                source == null
-                                        ? Bitmap.createBitmap(112, 66, Bitmap.Config.ARGB_8888)
-                                        : Bitmap.createScaledBitmap(source, 112, 66, true);
-                        Bitmap result = graph.render(small, null, 0, 0, 30, null, null);
-                        a.main.post(
-                                () -> {
-                                    if (!v.cancelled) {
-                                        v.first = small;
-                                        v.last = result;
-                                        v.invalidate();
-                                    }
-                                });
-                    } catch (Exception ignored) {
-                        /* The full editor reports a disconnected graph on apply. */
-                    }
-                });
-    }
-
-    static final class Mini extends View {
-        final Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-        final RectF dst = new RectF();
-        Bitmap first, last;
-        volatile boolean cancelled;
-
-        Mini(Context context) {
-            super(context);
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            if (last == null || first == null) return;
-            dst.set(4, 6, getWidth() - 2, getHeight() - 6);
-            p.setAlpha(255);
-            c.drawBitmap(first, null, dst, p);
-            p.setAlpha((int) (127 + 127 * Math.sin(android.os.SystemClock.uptimeMillis() * .0033)));
-            c.drawBitmap(last, null, dst, p);
-            postInvalidateDelayed(75);
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            cancelled = true;
-            super.onDetachedFromWindow();
-        }
+        if (!a.visual()) return;
+        new TimelineGallery(this, filters).open();
     }
 
     void effectAt(int index) {
@@ -865,8 +805,26 @@ final class TimelineTools {
                             effects();
                         })
                 .setTextColor(RED);
-        a.action("Nodes", true, () -> graph(item, false, reload));
         param(item, "mix", tr("Strength", "Сила"), 0, 1, 1, reload);
+        LinearLayout ops = a.layout(true);
+        TimelineUI.cell(a, ops, a.button("Nodes", true, () -> graph(item, false, reload)), 38, 6);
+        TimelineUI.cell(
+                a,
+                ops,
+                a.button(
+                        item.optBoolean("off")
+                                ? tr("Enable", "Включить")
+                                : tr("Bypass", "Отключить"),
+                        false,
+                        () -> {
+                            put(item, "off", !item.optBoolean("off"));
+                            a.changed();
+                            reload.run();
+                        }),
+                38,
+                6);
+        a.row(ops, 38);
+        a.section(tr("Parameters", "Параметры"));
         GraphDocument d = GraphDocument.fromJson(item.optString("graph"));
         for (GraphDocument.Node n : d.nodes()) {
             if (n.type == GraphDocument.Type.IMAGE || n.type == GraphDocument.Type.OUTPUT) continue;
@@ -875,13 +833,7 @@ final class TimelineTools {
                     n.name() + " · " + tr("Settings", "Настройки"),
                     () -> controls(item, n, reload));
         }
-        a.action(
-                item.optBoolean("off") ? tr("Enable", "Включить") : tr("Bypass", "Отключить"),
-                () -> {
-                    put(item, "off", !item.optBoolean("off"));
-                    a.changed();
-                    reload.run();
-                });
+        a.section(tr("Actions", "Действия"));
         if (index > 0)
             a.action("↑ " + tr("Move up", "Выше"), () -> reorder(list, index, index - 1));
         if (index + 1 < list.length())
@@ -905,6 +857,7 @@ final class TimelineTools {
                     try {
                         JSONObject copy = parse(item.toString());
                         put(copy, "name", name);
+                        copy.remove("look");
                         a.store.saveEffect(name, copy);
                         a.message(tr("Saved in Effects", "Сохранено в эффектах"));
                     } catch (IOException e) {

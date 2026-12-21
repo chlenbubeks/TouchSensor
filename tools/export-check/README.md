@@ -8,7 +8,9 @@ Treat times as comparisons of CPU algorithms on the same host. These checks do n
 
 ## Multitrack Timeline
 
-`TimelineCheck` verifies cuts, reverse playback timing, beat markers, graph parameters, the 16 bundled effects, a two-source node transition, an adjustment layer, key interpolation, grades, mask tracking, waveform analysis, sample placement and WAV mixing. The history fixture covers a 40-version cap, recovery after a corrupt latest file, preset storage and restoration. It compares all 180 frames of [Tidal Shift](../../examples/tidal-shift.touchsensor.json) at 96 × 54 using the preview and production export frame entry points with simplified host graphics. The standalone `TimelineExample` utility can regenerate the sample project and RGB frames.
+`TimelineCheck` verifies cuts, reverse playback timing, beat markers, graph parameters, the 16 original effects, a two-source node transition, an adjustment layer, key interpolation, grades, mask tracking, waveform analysis, sample placement and WAV mixing. The history fixture covers a 40-version cap, recovery after a corrupt latest file, preset storage and restoration. It compares all 180 frames of [Tidal Shift](../../examples/tidal-shift.touchsensor.json) at 96 × 54 using the preview and production export frame entry points with simplified host graphics. It also compares all 486 frames of [Signal Bloom](../../examples/signal-bloom.touchsensor.json) at the same size and checks track visibility, muting and trim recovery. The standalone `TimelineExample` utility can regenerate the projects and RGB frames.
+
+`TimelineLookCheck` renders the 64 gallery presets on a shared fixture, checks for duplicate and unchanged results and exercises eight node transitions at the start, midpoint and end.
 
 ## Animation and keyframes
 

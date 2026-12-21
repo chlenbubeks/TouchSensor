@@ -219,7 +219,7 @@ final class TimelineAudio {
         float[] levels = new float[3];
         for (int i = 0; i < project.clips.length(); i++) {
             JSONObject c = project.clips.optJSONObject(i);
-            if (track(c) >= 0 || !active(c, at)) continue;
+            if (track(c) >= 0 || !active(c, at) || !project.enabled(track(c))) continue;
             Sound a = get(c);
             if (a == null) continue;
             int point = a.sample(source(c, at), project.fps);
@@ -240,7 +240,7 @@ final class TimelineAudio {
         Mixer(Timeline t) {
             project = t;
             clips = t.ordered();
-            clips.removeIf(c -> track(c) >= 0);
+            clips.removeIf(c -> track(c) >= 0 || !t.enabled(track(c)));
             samples = pos(t.duration());
         }
 

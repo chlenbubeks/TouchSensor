@@ -17,7 +17,8 @@ final class TimelineMonitor extends View {
     final RectF bounds = new RectF();
     final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final GestureDetector taps;
-    Bitmap picture;
+    Bitmap picture, audition;
+    final StudioIcon addIcon = new StudioIcon(StudioIcon.Kind.NEW, TimelineActivity.MINT, 24);
     int mode; // 1 draw, 2 track, 3..5 scopes
     final ArrayList<PointF> points = new ArrayList<>();
     float targetX = -1, targetY;
@@ -62,24 +63,31 @@ final class TimelineMonitor extends View {
     protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         if (host.project.clips.length() == 0) {
+            float cy = h * .5f;
+            int icon = host.dp(26), top = Math.max(host.dp(2), Math.round(cy - host.dp(35)));
+            if (h > host.dp(79)) {
+                addIcon.setBounds((w - icon) / 2, top, (w + icon) / 2, top + icon);
+                addIcon.draw(canvas);
+                cy += host.dp(13);
+            }
             brush.setTextAlign(Paint.Align.CENTER);
-            brush.setColor(0xff92efcd);
-            brush.setTextSize(host.dp(17));
-            canvas.drawText(
-                    tr("+ Add video, photos or audio", "+ Добавить видео, фото или звук"),
-                    w / 2f,
-                    h * .5f,
-                    brush);
-            brush.setColor(0xff9fabb9);
-            brush.setTextSize(host.dp(12));
-            canvas.drawText(
-                    tr("Pinch to zoom the timeline", "Масштаб таймлайна меняется двумя пальцами"),
-                    w / 2f,
-                    h * .5f + host.dp(22),
-                    brush);
+            brush.setTypeface(TimelineUI.MEDIUM);
+            brush.setColor(TimelineActivity.WHITE);
+            brush.setTextSize(host.dp(15));
+            canvas.drawText(tr("Add media", "Добавить медиа"), w * .5f, cy, brush);
+            brush.setTypeface(Typeface.DEFAULT);
+            brush.setColor(TimelineActivity.MUTED);
+            brush.setTextSize(host.dp(11));
+            if (cy + host.dp(20) < h)
+                canvas.drawText(
+                        tr("Video, photos or audio", "Видео, фото или звук"),
+                        w * .5f,
+                        cy + host.dp(18),
+                        brush);
             brush.setTextAlign(Paint.Align.LEFT);
             return;
         }
+        Bitmap picture = audition == null ? this.picture : audition;
         if (picture == null) return;
         float s = Math.min(w / (float) picture.getWidth(), h / (float) picture.getHeight());
         float l = (w - picture.getWidth() * s) / 2, top = (h - picture.getHeight() * s) / 2;

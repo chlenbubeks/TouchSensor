@@ -165,7 +165,7 @@ final class AdvancedExport implements AutoCloseable {
             if (cut != null) {
                 TimelineAudio sound = new TimelineAudio(context);
                 for (org.json.JSONObject c : cut.ordered()) {
-                    if (Timeline.track(c) < 0) sound.load(c, closed::get);
+                    if (Timeline.track(c) < 0 && cut.enabled(Timeline.track(c))) sound.load(c, closed::get);
                 }
                 editorRenderer = new TimelineRenderer(context, sound, true, closed::get);
                 if (settings.includeAudio) {

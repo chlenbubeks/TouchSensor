@@ -96,8 +96,33 @@ public final class TimelineExample {
         return t;
     }
 
+    public static Timeline signalBloom() {
+        Timeline t = new Timeline("Signal Bloom", 1280, 720, 30);
+        int[] looks = {13, 26, 18, 33, 24, 30, 31, 37, 15};
+        int[] cuts = {7, 5, 2, 3, 0, 1, 6, 4};
+        int length = 54;
+        for (int i = 0; i < looks.length; i++) {
+            int look = looks[i];
+            JSONObject c = t.add("solid", TimelineLooks.EN[look], "", 0, i * length, length);
+            put(c, "nodes", scene(i % 3, length));
+            put(c, "color", 0xff090920);
+            JSONObject fx = TimelineLooks.make(look, 0, length);
+            if (i != 5) put(child(fx, "curves"), "mix", tween(length, .68, 1, .86));
+            list(c, "fx").put(fx);
+            if (i > 0) {
+                int cut = cuts[i - 1];
+                put(c, "transition", TimelineLooks.transition(cut, 17));
+                t.marker(
+                        i * length,
+                        TimelineLooks.TRANS_EN[cut],
+                        i % 2 == 0 ? 0xffffab7e : 0xff91cdff);
+            }
+        }
+        return t;
+    }
+
     public static void main(String[] args) throws Exception {
-        Timeline t = sample();
+        Timeline t = args.length > 2 && "signal".equals(args[2]) ? signalBloom() : sample();
         Files.writeString(Path.of(args[0]), t.data.toString(2));
         if (args.length < 2) return;
         Context ctx = new Context();

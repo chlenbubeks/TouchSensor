@@ -1,4 +1,4 @@
-# TouchSensor 1.0
+# TouchSensor 1.1
 
 [Русский](README.md) · **English**
 
@@ -14,19 +14,25 @@ Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
 
-## Timeline in 1.0
+## Timeline in 1.1
+
+Start with **Projects → Examples → Signal Bloom**. The [sample](examples/signal-bloom.touchsensor.json) generates all 486 frames of nine clips and eight new transitions without external files. Tap the badge at a cut to edit its transition graph.
+
+In **Effects**, search by name, browse categories or star your favorites. Press and hold a tile to preview it on the current frame. Release to return to the original view. Tap to apply.
+
+Tracks show source thumbnails and waveforms. Tap a track icon to hide video or mute sound for both playback and export. Drag a trimmed edge back to recover frames. Snapping includes beat markers. The editor remembers panel sizes and History describes saved changes.
 
 Choose **Projects → Timeline** for a multitrack edit or **Nodes** for a standalone graph. **New montage** still builds a Montage TOP graph. Open **Projects → Examples → Tidal Shift** to explore a [six-second animation](examples/tidal-shift.touchsensor.json) with three generated clips, two node transitions and an adjustment layer. No media files are needed.
 
 1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Find beats** to place or update beat markers for that clip.
-2. Drag clips between tracks, trim the edges or hold for quick edits. Pinch to zoom, drag dividers to resize panels and double-tap the monitor for full screen. Enable snapping under **•••** if needed. Use **◇** to add a colored marker.
+2. Drag clips between tracks, trim the edges or hold for quick edits. Pinch to zoom, drag dividers to resize panels and double-tap the monitor for full screen. Enable snapping under **Settings** if needed. Use **Marker** to add a colored marker.
 3. Place two clips next to each other on one video track. Select the second, open **Transition → Nodes · A → B**, scrub the blend, add a TOP and adjust its values. **Clip nodes** opens the graph for one clip. An adjustment layer processes the tracks below it.
-4. Tap one of 16 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.
+4. Tap one of 64 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.
 5. Set motion presets for the start and end of each clip. Use **Keys** to add and move keys, choose interpolation and paste curves fitted to another clip. Orange Bézier handles set the slope. Use **Audio** for bass, midrange or treble modulation with adjustable gain.
-6. **••• → Proxy** caches preview frames on demand at a long edge of 360, 540 or 720 pixels, or turns proxies off. Background MP4 export uses the originals, AVC or HEVC on supported devices, and a 44.1 kHz mono mix. Tap the progress bar for a rendered frame or cancellation.
+6. **Settings → Proxy** caches preview frames on demand at a long edge of 360, 540 or 720 pixels, or turns proxies off. Background MP4 export uses the originals, AVC or HEVC on supported devices, and a 44.1 kHz mono mix. Tap the progress in the top bar for a rendered frame or cancellation.
 7. **History** keeps up to 40 saved states per project including the current one. Use the home project menu to save readable JSON. Media and LUTs stay on the device. Relink files and import LUTs again after moving the project to another phone.
 
-Timeline has a dark interface and a selection of 34 addable TOPs. Speed curves, automatic cuts, auto-keying, track mixer effects, graph transfer between project types, adaptive preview and export queues are outside this release.
+Timeline has a dark interface and a selection of 55 addable TOPs. Speed curves, automatic cuts, auto-keying, track mixer effects, graph transfer between project types, adaptive preview and export queues are outside this release.
 
 ## Montage in 0.9
 

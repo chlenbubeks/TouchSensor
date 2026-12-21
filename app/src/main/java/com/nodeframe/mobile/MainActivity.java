@@ -930,6 +930,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.SPARK, "Signal Bloom · Timeline",
+                tr("9 effects · 8 editable transitions", "9 эффектов · 8 переходов на нодах"),
+                false, () -> openMotionExample("signal-bloom"), null, null);
         addHomeEntry(content, StudioIcon.Kind.MONTAGE, "Tidal Shift · Timeline",
                 tr("3 clips · node transitions · adjustment layer", "3 клипа · переходы через ноды · корректирующий слой"),
                 false, () -> openMotionExample("tidal-shift"), null, null);
@@ -3973,7 +3976,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openMotionExample(String file) {
         try (InputStream input = getAssets().open(file + ".touchsensor.json")) {
-            if ("tidal-shift".equals(file)) {
+            if ("tidal-shift".equals(file) || "signal-bloom".equals(file)) {
                 newTimeline(new Timeline(readProjectText(input)));
                 return;
             }

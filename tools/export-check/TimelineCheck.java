@@ -36,6 +36,26 @@ public final class TimelineCheck {
             Timeline round = new Timeline(t.data.toString());
             ok(round.settings().durationFrames() == 95 && round.clips.length() == 2, "round trip");
         }
+        for (boolean reverse : new boolean[] {false, true}) {
+            Timeline edges = new Timeline("Edges", 1280, 720, 24);
+            JSONObject clip = edges.add("video", "Video", "content://detail", 0, 10, 100);
+            put(clip, "reverse", reverse);
+            int expected = source(clip, 61);
+            edges.edge(clip, true, 40);
+            edges.edge(clip, false, 80);
+            ok(source(clip, 61) == expected, "edge trim continuity");
+            edges.edge(clip, true, 0);
+            edges.edge(clip, false, 150);
+            ok(
+                    start(clip) == 10
+                            && end(clip) == 110
+                            && source(clip, 61) == expected
+                            && clip.optInt("timeOffset") == 0,
+                    "recover source range");
+            JSONObject photo = edges.add("image", "Picture", "content://other", 0, 130, 40);
+            edges.edge(photo, true, 83);
+            ok(start(photo) == 110, "edge stops at neighbor");
+        }
         Timeline beats = new Timeline("Cuts", 640, 360, 24);
         JSONObject clip = beats.add("audio", "Beat", "content://beat", -1, 5, 50);
         beats.markers.put(
@@ -123,6 +143,10 @@ public final class TimelineCheck {
             int pixel = render.render(saved, 20, 32, 32).getPixel(4, 4);
             ok(Math.abs((pixel & 255) - 128) <= 1, "mixture");
             ok(render.render(saved, 22, 32, 32).getPixel(4, 4) == 0xff0000ff, "B");
+            saved.toggleTrack(0);
+            ok(!new Timeline(saved.data.toString()).enabled(0), "visibility survives reopening");
+            ok(render.render(saved, 22, 32, 32).getPixel(4, 4) == 0xff000000, "hidden track");
+            saved.toggleTrack(0);
             JSONObject adjust = saved.add("adjust", "Layer", "", 1, 0, 40);
             list(adjust, "fx").put(TimelineGraph.make(GraphDocument.Type.INVERT, false));
             ok(render.render(saved, 22, 32, 32).getPixel(4, 4) == 0xffffff00, "layer");
@@ -180,6 +204,12 @@ public final class TimelineCheck {
                     Arrays.equals(
                             Arrays.copyOfRange(bytes, 44 + 44100, bytes.length), samples.array()),
                     "audio offset");
+            t.toggleTrack(-1);
+            ok(
+                    a.wave(t, () -> false) == null && a.bands(t, 15)[0] == 0,
+                    "muted audio ignored for export and bands");
+            t.toggleTrack(-1);
+            ok(a.bands(t, 15)[0] > .4, "unmuted audio reactivated");
         } finally {
             f.delete();
             if (wav != null) wav.delete();
@@ -250,6 +280,13 @@ public final class TimelineCheck {
                     "Tidal Shift sample frames");
         }
         exportFrames(demo);
+        Timeline signal =
+                new Timeline(
+                        Files.readString(
+                                java.nio.file.Path.of(
+                                        "../../examples/signal-bloom.touchsensor.json")));
+        ok(signal.clips.length() == 9 && signal.duration() == 486, "Signal Bloom structure");
+        exportFrames(signal);
         System.out.println(
                 "PASS Timeline: history, presets, Tidal Shift, cuts, JSON, curves, masks, 16"
                         + " effects, transition graphs, layers, LUT, tracking, beats and WAV sync");
@@ -312,6 +349,12 @@ public final class TimelineCheck {
             }
         }
         System.out.println(
-                "PASS Timeline · 180/180 Tidal Shift frames via preview and AdvancedExport");
+                "PASS Timeline · "
+                        + small.duration()
+                        + "/"
+                        + small.duration()
+                        + " "
+                        + sample.data.optString("name")
+                        + " frames via preview and AdvancedExport");
     }
 }

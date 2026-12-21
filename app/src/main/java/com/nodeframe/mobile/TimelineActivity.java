@@ -1,7 +1,9 @@
 package com.nodeframe.mobile;
 
 import static com.nodeframe.mobile.AppLanguage.tr;
+import static com.nodeframe.mobile.StudioIcon.Kind.*;
 import static com.nodeframe.mobile.Timeline.*;
+import static com.nodeframe.mobile.TimelineUI.*;
 
 import android.app.*;
 import android.content.*;
@@ -13,7 +15,6 @@ import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.*;
 import android.provider.OpenableColumns;
-import android.text.InputType;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
@@ -21,20 +22,36 @@ import android.widget.*;
 import org.json.*;
 
 import java.io.*;
-import java.text.DateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
 
 public final class TimelineActivity extends Activity {
-    static final int BG = 0xff0e1115,
-            PANEL = 0xff171b22,
-            SOFT = 0xff252b34,
-            WHITE = 0xffeff6fa,
-            MINT = 0xff90ebce,
-            MUTED = 0xffadb9c6,
-            INK = 0xff0e2c25,
-            RED = 0xffffa5ad;
+    static final int BG = 0xff11131a,
+            PANEL = 0xff181b23,
+            SOFT = 0xff292d39,
+            WHITE = 0xfff2f4fa,
+            MINT = 0xffaccaff,
+            MUTED = 0xffacb4c7,
+            INK = 0xff0b1b39,
+            RED = 0xffff989b;
+    LinearLayout dock, sidebar, panelHead;
+    View filters;
+    TimelineGallery gallery;
+    final ExecutorService thumbnails = Executors.newSingleThreadExecutor();
+
+    void releaseFilters() {
+        gallery = null;
+        if (filters != null) {
+            sidebar.removeView(filters);
+            filters = null;
+        }
+        if (monitor != null) monitor.audition = null;
+    }
+
+    String panelTitle;
+    ProgressBar meter;
+    TextView meta, snapButton;
     static final int MEDIA = 104, AUDIO = 105, LUT = 106, MP4 = 107, REPLACE = 108;
     Timeline project;
     TimelineStore store;
@@ -75,6 +92,10 @@ public final class TimelineActivity extends Activity {
             return;
         }
         current = project.data.toString();
+        SharedPreferences prefs = getSharedPreferences("timeline-layout", MODE_PRIVATE);
+        snap = prefs.getBoolean("snap", false);
+        panelRatio = prefs.getFloat("panel", .36f);
+        stripRatio = prefs.getFloat("strip", .36f);
         if (saved != null) {
             frame = saved.getInt("frame");
             selected = saved.getString("selected", "");
@@ -134,6 +155,13 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onStop() {
         started = false;
+        getSharedPreferences("timeline-layout", MODE_PRIVATE)
+                .edit()
+                .putBoolean("snap", snap)
+                .putFloat("panel", panelRatio)
+                .putFloat("strip", stripRatio)
+                .apply();
+        if (strip != null) strip.film.idle();
         pause();
         main.removeCallbacks(poll);
         super.onStop();
@@ -142,7 +170,9 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        if (strip != null) strip.film.close();
         main.removeCallbacksAndMessages(null);
+        thumbnails.shutdownNow();
         io.shutdownNow();
         worker.execute(
                 () -> {
@@ -163,7 +193,7 @@ public final class TimelineActivity extends Activity {
             monitor.invalidate();
             return;
         }
-        if (properties != null && properties.getVisibility() == View.VISIBLE) {
+        if (sidebar != null && sidebar.getVisibility() == View.VISIBLE) {
             closePanel();
             return;
         }
@@ -214,17 +244,12 @@ public final class TimelineActivity extends Activity {
         v.setGravity(Gravity.CENTER);
         v.setSingleLine(true);
         v.setEllipsize(TextUtils.TruncateAt.END);
-        v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setTypeface(MEDIUM);
         v.setPadding(dp(11), 0, dp(11), 0);
         v.setMinWidth(dp(36));
         v.setMinHeight(dp(36));
-        v.setBackground(rounded(active ? MINT : SOFT, 14));
-        v.setOnClickListener(
-                q -> {
-                    q.setAlpha(.72f);
-                    q.animate().alpha(1).setDuration(140);
-                    r.run();
-                });
+        v.setBackground(ripple(this, active ? MINT : SOFT, 12));
+        v.setOnClickListener(q -> r.run());
         return v;
     }
 
@@ -240,159 +265,274 @@ public final class TimelineActivity extends Activity {
         return v;
     }
 
+    private TextView control(
+            LinearLayout parent,
+            StudioIcon.Kind icon,
+            String description,
+            int w,
+            int tone,
+            int base,
+            Runnable run) {
+        TextView v = TimelineUI.icon(this, icon, description, tone, base, 19, run);
+        parent.addView(v, dp(w), dp(36));
+        return v;
+    }
+
+    private void playIcon() {
+        if (play == null) return;
+        play.setContentDescription(playing ? tr("Pause", "Пауза") : tr("Play", "Пуск"));
+        drawIcon(this, play, playing ? PAUSE : PLAY, WHITE, SOFT, 16);
+    }
+
+    void step(int delta) {
+        pause();
+        seek(frame + delta);
+        strip.follow();
+    }
+
+    void visualAction(Runnable action) {
+        if (clip() == null || track(clip()) < 0 || !active(clip(), frame)) {
+            JSONObject target = null;
+            for (JSONObject c : project.ordered())
+                if (track(c) >= 0 && active(c, frame) && project.enabled(track(c))) {
+                    target = c;
+                    if (track(c) == lane) break;
+                }
+            if (target != null) {
+                selected = target.optString("id");
+                lane = track(target);
+                strip.show(lane);
+            }
+        }
+        if (visual()) action.run();
+    }
+
+    void snapState() {
+        if (snapButton == null) return;
+        drawIcon(this, snapButton, SNAP, snap ? MINT : MUTED, snap ? TINT : 0, 18);
+        snapButton.setSelected(snap);
+    }
+
     private void build() {
         column = layout(false);
         column.setBackgroundColor(BG);
         topbar = layout(true);
-        topbar.setPadding(dp(6), 0, dp(2), 0);
-        item(
-                        topbar,
-                        "‹",
-                        false,
-                        () -> {
-                            pause();
-                            if (full) fullscreen();
-                            closePanel();
-                            onBackPressed();
-                        })
-                .setTextSize(23);
+        topbar.setPadding(dp(4), 0, dp(9), 0);
+        control(
+                topbar,
+                BACK,
+                tr("Projects", "Проекты"),
+                39,
+                WHITE,
+                0,
+                () -> {
+                    pause();
+                    closePanel();
+                    onBackPressed();
+                });
+        LinearLayout identity = layout(false);
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        identity.setBackground(ripple(this, 0, 10));
+        identity.setPadding(dp(5), 0, dp(3), 0);
         title = text("", 14, WHITE);
-        title.setSingleLine(true);
+        title.setTypeface(MEDIUM);
+        title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setPadding(dp(5), 0, dp(4), 0);
-        title.setOnClickListener(v -> settings());
-        weight(topbar, title);
-        undo = item(topbar, "↶", false, () -> undo(false));
-        redo = item(topbar, "↷", false, () -> undo(true));
-        undo.setTextSize(19);
-        redo.setTextSize(19);
-        item(topbar, tr("History", "История"), false, this::history);
-        item(topbar, "•••", false, this::settings);
-        item(topbar, tr("Export", "Экспорт"), true, this::exportMenu);
-        column.addView(topbar, -1, dp(44));
-        progress = text("", 12, MINT);
-        progress.setGravity(Gravity.CENTER);
-        progress.setBackgroundColor(0xff1e3733);
+        title.setIncludeFontPadding(false);
+        identity.addView(title, -1, dp(19));
+        meta = text("", 10, MUTED);
+        meta.setSingleLine();
+        meta.setIncludeFontPadding(false);
+        identity.addView(meta, -1, dp(14));
+        progress = text("", 10, MINT);
+        progress.setSingleLine();
+        progress.setIncludeFontPadding(false);
         progress.setVisibility(View.GONE);
-        progress.setOnClickListener(v -> showExport());
-        column.addView(progress, -1, dp(27));
+        identity.addView(progress, -1, dp(14));
+        identity.setOnClickListener(
+                v -> {
+                    if (ExportService.isRunning()) showExport();
+                    else settings();
+                });
+        weight(topbar, identity);
+        undo = control(topbar, UNDO, tr("Undo", "Отменить"), 37, WHITE, 0, () -> undo(false));
+        redo = control(topbar, REDO, tr("Redo", "Повторить"), 37, WHITE, 0, () -> undo(true));
+        rule(this, topbar);
+        control(topbar, HISTORY, tr("History", "История"), 38, WHITE, 0, this::history);
+        control(topbar, SETTINGS, tr("Settings", "Настройки"), 38, WHITE, 0, this::settings);
+        topbar.addView(new Space(this), dp(6), 1);
+        TextView export = button(tr("Export", "Экспорт"), true, this::exportMenu);
+        glyph(export, EXPORT, INK, 16);
+        export.setMinHeight(0);
+        export.setTextSize(12);
+        topbar.addView(export, -2, dp(33));
+        column.addView(topbar, -1, dp(45));
+        meter = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        meter.setMax(100);
+        meter.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
+        meter.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(LINE));
+        meter.setVisibility(View.GONE);
+        column.addView(meter, -1, dp(3));
         body = layout(true);
         column.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         stack = layout(false);
         weight(body, stack);
         monitor = new TimelineMonitor(this);
         stack.addView(monitor, new LinearLayout.LayoutParams(-1, 0, 1));
-        divider = new View(this);
-        divider.setBackgroundColor(0xff36404b);
-        stack.addView(divider, -1, dp(8));
+        divider = grip(false);
+        stack.addView(divider, -1, dp(10));
+        dock = layout(true);
+        dock.setPadding(dp(6), 0, dp(3), 0);
+        dock.setBackgroundColor(BG);
+        control(dock, PLUS, tr("Add", "Добавить"), 38, INK, MINT, this::addMedia);
+        dock.addView(new Space(this), dp(5), 1);
+        play = control(dock, PLAY, tr("Play", "Пуск"), 36, WHITE, SOFT, this::toggle);
+        playIcon();
+        clock = text("00:00:00", 11, WHITE);
+        clock.setTypeface(Typeface.MONOSPACE);
+        clock.setGravity(Gravity.CENTER);
+        clock.setSingleLine();
+        clock.setBackground(ripple(this, 0, 9));
+        clock.setOnClickListener(
+                v -> {
+                    pause();
+                    seek(0);
+                    strip.follow();
+                });
+        clock.setOnLongClickListener(
+                v -> {
+                    pause();
+                    input(
+                            tr("Go to frame", "Перейти к кадру"),
+                            Integer.toString(frame),
+                            true,
+                            s -> {
+                                seek(Integer.parseInt(s));
+                                strip.follow();
+                            });
+                    return true;
+                });
+        dock.addView(clock, dp(70), dp(37));
+        rule(this, dock);
         toolbar = new HorizontalScrollView(this);
         toolbar.setHorizontalScrollBarEnabled(false);
+        toolbar.setFadingEdgeLength(dp(10));
+        toolbar.setHorizontalFadingEdgeEnabled(true);
         LinearLayout buttons = layout(true);
-        buttons.setPadding(dp(5), 0, dp(3), 0);
         toolbar.addView(buttons);
-        item(buttons, "＋", true, this::addMedia).setTextSize(20);
-        play = item(buttons, "▶", false, this::toggle);
-        clock =
-                item(
-                        buttons,
-                        "00:00:00",
-                        false,
-                        () -> {
-                            pause();
-                            seek(0);
-                            strip.follow();
-                        });
-        clock.setTypeface(Typeface.MONOSPACE);
-        item(buttons, tr("Split", "Разрез"), false, this::split);
-        item(buttons, "◇", false, () -> markerAt(frame)).setTextSize(19);
-        item(
+        tool(this, buttons, SPLIT, tr("Split", "Разрез"), WHITE, this::split);
+        tool(
+                this,
                 buttons,
+                SPARK,
                 tr("Effects", "Эффекты"),
-                false,
-                () -> {
-                    if (visual()) tools.effects();
-                });
-        item(
+                MINT,
+                () -> visualAction(tools::effects));
+        tool(
+                this,
                 buttons,
+                TRANSITION,
                 tr("Transition", "Переход"),
-                false,
-                () -> {
-                    if (visual()) tools.transitions();
-                });
-        item(
+                WHITE,
+                () -> visualAction(tools::transitions));
+        tool(this, buttons, WHEELS, tr("Color", "Цвет"), WHITE, () -> visualAction(tools::color));
+        tool(
+                this,
                 buttons,
-                tr("Color", "Цвет"),
-                false,
-                () -> {
-                    if (visual()) tools.color();
-                });
-        item(
-                buttons,
+                MOTION,
                 tr("Motion", "Движение"),
-                false,
-                () -> {
-                    if (visual()) tools.motion();
-                });
-        item(
+                WHITE,
+                () -> visualAction(tools::motion));
+        tool(this, buttons, BRAND, "Nodes", WHITE, () -> visualAction(tools::clipGraph));
+        tool(this, buttons, MASK, tr("Mask", "Маска"), WHITE, () -> visualAction(tools::mask));
+        tool(this, buttons, MARKER, tr("Marker", "Метка"), WHITE, () -> markerAt(frame))
+                .setOnLongClickListener(
+                        v -> {
+                            markers();
+                            return true;
+                        });
+        tool(this, buttons, LAYERS, tr("Tracks", "Дорожки"), WHITE, this::tracks);
+        tool(
+                this,
                 buttons,
-                "Nodes",
-                false,
+                SLIDERS,
+                tr("Clip", "Клип"),
+                WHITE,
                 () -> {
-                    if (visual()) tools.clipGraph();
+                    if (clip() != null) inspect();
+                    else visualAction(this::inspect);
                 });
-        item(
-                buttons,
-                tr("Mask", "Маска"),
-                false,
-                () -> {
-                    if (visual()) tools.mask();
-                });
-        item(buttons, tr("Markers", "Маркеры"), false, this::markers);
-        item(buttons, tr("Tracks", "Дорожки"), false, this::tracks);
-        stack.addView(toolbar, -1, dp(43));
+        tool(this, buttons, REWIND, tr("Back 1", "−1 кадр"), MUTED, () -> step(-1));
+        tool(this, buttons, ADVANCE, tr("Next 1", "+1 кадр"), MUTED, () -> step(1));
+        tool(this, buttons, HISTORY, tr("Markers", "Метки"), MUTED, this::markers);
+        weight(dock, toolbar);
+        snapButton =
+                control(
+                        dock,
+                        SNAP,
+                        tr("Snap", "Привязка"),
+                        35,
+                        MUTED,
+                        0,
+                        () -> {
+                            snap = !snap;
+                            snapState();
+                            if (TimelineUI.motion(this))
+                                snapButton.performHapticFeedback(
+                                        HapticFeedbackConstants.VIRTUAL_KEY);
+                        });
+        snapState();
+        control(dock, FIT, tr("Full screen", "На весь экран"), 35, MUTED, 0, this::fullscreen);
+        stack.addView(dock, -1, dp(46));
         strip = new TimelineStrip(this);
-        stack.addView(strip, -1, dp(119));
-        vertical = new View(this);
-        vertical.setBackgroundColor(0xff303842);
-        body.addView(vertical, dp(8), -1);
+        stack.addView(strip, -1, dp(117));
+        vertical = grip(true);
+        body.addView(vertical, dp(11), -1);
+        sidebar = layout(false);
+        sidebar.setBackgroundColor(PANEL);
+        body.addView(sidebar, dp(280), -1);
+        panelHead = layout(true);
+        panelHead.setPadding(dp(9), 0, dp(7), 0);
+        sidebar.addView(panelHead, -1, dp(42));
         properties = new ScrollView(this);
-        properties.setBackgroundColor(PANEL);
-        body.addView(properties, dp(248), -1);
+        properties.setVerticalScrollBarEnabled(false);
+        sidebar.addView(properties, new LinearLayout.LayoutParams(-1, 0, 1));
         closePanel();
         divider.setContentDescription(tr("Timeline height", "Высота таймлайна"));
         vertical.setContentDescription(tr("Inspector width", "Ширина инспектора"));
-        divider.setOnTouchListener(
-                (v, e) -> {
-                    if (e.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
-                    int[] origin = new int[2];
-                    stack.getLocationOnScreen(origin);
-                    stripRatio =
-                            Math.max(
-                                    .18f,
-                                    Math.min(
-                                            .67f,
-                                            1
-                                                    - (e.getRawY() - origin[1] + dp(46))
-                                                            / Math.max(1, stack.getHeight())));
-                    resize();
-                    return true;
-                });
-        vertical.setOnTouchListener(
-                (v, e) -> {
-                    if (e.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
-                    int[] origin = new int[2];
-                    body.getLocationOnScreen(origin);
-                    panelRatio =
-                            Math.max(
-                                    .24f,
-                                    Math.min(
-                                            .65f,
-                                            1
-                                                    - (e.getRawX() - origin[0])
-                                                            / Math.max(1, body.getWidth())));
-                    resize();
-                    return true;
-                });
+        View.OnTouchListener drag =
+                new View.OnTouchListener() {
+                    float origin, value;
+
+                    public boolean onTouch(View v, MotionEvent e) {
+                        boolean side = v == vertical;
+                        float coordinate = side ? e.getRawX() : e.getRawY();
+                        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                            origin = coordinate;
+                            value = side ? sidebar.getWidth() : strip.getHeight();
+                            v.setPressed(true);
+                        } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                            float px = value + origin - coordinate;
+                            if (side)
+                                panelRatio =
+                                        Math.max(
+                                                .23f,
+                                                Math.min(.58f, px / Math.max(1, body.getWidth())));
+                            else
+                                stripRatio =
+                                        Math.max(
+                                                .15f,
+                                                Math.min(.62f, px / Math.max(1, body.getHeight())));
+                            resize();
+                        } else {
+                            if (e.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
+                            v.setPressed(false);
+                        }
+                        return true;
+                    }
+                };
+        divider.setOnTouchListener(drag);
+        vertical.setOnTouchListener(drag);
         body.addOnLayoutChangeListener(
                 (v, l, t, r, b, ol, ot, or, ob) -> {
                     if (r - l != or - ol || b - t != ob - ot) resize();
@@ -414,65 +554,118 @@ public final class TimelineActivity extends Activity {
                 });
     }
 
+    View grip(boolean side) {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(ripple(this, side ? PANEL : BG, 4));
+        View thumb = new View(this);
+        thumb.setBackground(rounded(0xff4d5364, 3));
+        f.addView(
+                thumb,
+                new FrameLayout.LayoutParams(dp(side ? 3 : 38), dp(side ? 38 : 3), Gravity.CENTER));
+        return f;
+    }
+
     void resize() {
-        if (body.getWidth() == 0) return;
-        int h = Math.max(dp(54), Math.round(body.getHeight() * stripRatio));
+        if (body.getWidth() == 0 || body.getHeight() == 0) return;
+        int height = body.getHeight(), width = body.getWidth();
+        // Protect the monitor even after dragging the divider or changing the available height.
+        int h =
+                Math.max(
+                        dp(47),
+                        Math.min(
+                                Math.round(height * stripRatio),
+                                height - dp(56) - Math.max(dp(84), Math.round(height * .37f))));
         int w =
-                Math.min(
-                        body.getWidth() * 2 / 3,
-                        Math.max(dp(212), Math.round(body.getWidth() * panelRatio)));
+                Math.max(
+                        dp(199),
+                        Math.min(
+                                width - dp(290),
+                                Math.max(dp(246), Math.round(width * panelRatio))));
         if (strip.getLayoutParams().height != h) {
             strip.getLayoutParams().height = h;
             strip.requestLayout();
         }
-        if (properties.getLayoutParams().width != w) {
-            properties.getLayoutParams().width = w;
-            properties.requestLayout();
+        if (sidebar.getLayoutParams().width != w) {
+            sidebar.getLayoutParams().width = w;
+            sidebar.requestLayout();
         }
+        int space = width - (sidebar.getVisibility() == View.VISIBLE ? w + dp(11) : 0);
+        int mode = space < dp(354) ? View.GONE : View.VISIBLE;
+        if (clock.getVisibility() != mode) clock.setVisibility(mode);
     }
 
     void fullscreen() {
         if (!full) closePanel();
         full = !full;
-        for (View v : new View[] {topbar, divider, toolbar, strip})
+        for (View v : new View[] {topbar, divider, dock, strip})
             v.setVisibility(full ? View.GONE : View.VISIBLE);
         requestedWidth = full ? 1080 : 640;
+        if (full) meter.setVisibility(View.GONE);
+        if (!full) strip.post(strip::follow);
         request();
     }
 
     void panel(String caption) {
+        releaseFilters();
+        if (full) fullscreen();
         exportPreview = null;
         monitor.mode = 0;
         monitor.invalidate();
+        boolean opening = sidebar.getVisibility() != View.VISIBLE;
+        int position = !opening && caption.equals(panelTitle) ? properties.getScrollY() : 0;
+        panelTitle = caption;
         vertical.setVisibility(View.VISIBLE);
-        properties.setVisibility(View.VISIBLE);
+        sidebar.setVisibility(View.VISIBLE);
+        resize();
         inspector = layout(false);
-        inspector.setPadding(dp(9), dp(8), dp(9), dp(14));
+        inspector.setPadding(dp(6), 0, dp(11), dp(17));
         properties.removeAllViews();
         properties.addView(inspector);
         properties.scrollTo(0, 0);
-        LinearLayout header = layout(true);
+        if (position > 0) {
+            LinearLayout active = inspector;
+            properties.post(
+                    () -> {
+                        if (active == inspector) properties.scrollTo(0, position);
+                    });
+        }
+        panelHead.removeAllViews();
         TextView label = text(caption, 15, WHITE);
-        label.setMaxLines(2);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        weight(header, label);
-        header.addView(button("×", false, this::closePanel), dp(36), dp(36));
-        inspector.addView(header, -1, dp(42));
+        label.setTypeface(MEDIUM);
+        label.setSingleLine();
+        label.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        weight(panelHead, label);
+        control(panelHead, CLOSE, tr("Close", "Закрыть"), 36, MUTED, 0, this::closePanel);
+        if (opening) {
+            arrive(sidebar, dp(26), 0);
+            strip.post(strip::follow);
+        } else if (position == 0) arrive(inspector, 0, dp(7));
     }
 
     void closePanel() {
+        releaseFilters();
         exportPreview = null;
+        panelTitle = null;
         monitor.mode = 0;
         monitor.invalidate();
         vertical.setVisibility(View.GONE);
-        properties.setVisibility(View.GONE);
+        sidebar.setVisibility(View.GONE);
         properties.removeAllViews();
+        resize();
+    }
+
+    void section(String name) {
+        TextView v = text(name.toUpperCase(AppLanguage.locale()), 10, MUTED);
+        v.setLetterSpacing(.095f);
+        v.setTypeface(MEDIUM);
+        v.setPadding(dp(7), dp(7), 0, 0);
+        row(v, 25);
     }
 
     void row(View v, int height) {
         LinearLayout.LayoutParams p =
                 new LinearLayout.LayoutParams(-1, height < 0 ? -2 : dp(height));
-        p.setMargins(0, dp(6), 0, 0);
+        p.setMargins(0, dp(5), 0, 0);
         inspector.addView(v, p);
     }
 
@@ -481,59 +674,125 @@ public final class TimelineActivity extends Activity {
     }
 
     TextView action(String name, boolean active, Runnable r) {
-        TextView v = button(name, active, r);
-        v.setSingleLine(false);
-        v.setMaxLines(2);
-        v.setMinHeight(dp(40));
+        TextView v = TimelineUI.action(this, name, active, r);
+        if (name.startsWith("‹ ")) {
+            TextView arrow = TimelineUI.icon(this, BACK, name.substring(2), MINT, 0, 19, r);
+            panelHead.addView(arrow, 0, new LinearLayout.LayoutParams(dp(33), dp(36)));
+            return v;
+        }
         row(v, -1);
         return v;
     }
 
     void hint(String s) {
-        row(text(s, 12, MUTED), -1);
+        TextView v = text(s, 11, MUTED);
+        v.setPadding(dp(6), dp(3), dp(4), dp(3));
+        v.setLineSpacing(dp(1), 1.03f);
+        row(v, -1);
     }
 
     void slider(String name, float lo, float hi, float initial, Consumer<Float> change) {
-        TextView label = text(name + "  " + num(initial), 12, WHITE);
-        row(label, -1);
-        label.setTag(initial);
+        slider(name, lo, hi, initial, change, null, false, null, false);
+    }
+
+    void slider(
+            String name,
+            float lo,
+            float hi,
+            float initial,
+            Consumer<Float> change,
+            Runnable keys,
+            boolean keyed,
+            Runnable audio,
+            boolean bound) {
+        LinearLayout box = layout(false);
+        box.setBackground(rounded(SURFACE, 13));
+        box.setPadding(dp(9), dp(2), dp(5), dp(1));
+        LinearLayout header = layout(true);
+        TextView label = text(name, 12, WHITE);
+        label.setMaxLines(2);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setTypeface(MEDIUM);
+        weight(header, label);
+        TextView value = text(num(initial), 12, MINT);
+        value.setTypeface(Typeface.MONOSPACE);
+        value.setGravity(Gravity.CENTER);
+        value.setSingleLine(true);
+        value.setMinWidth(dp(48));
+        value.setMaxWidth(dp(85));
+        value.setPadding(dp(5), 0, dp(5), 0);
+        value.setTag(initial);
+        value.setBackground(ripple(this, 0xff131821, 8));
+        header.addView(value, -2, dp(28));
+        if (keys != null) {
+            control(
+                    header,
+                    KEY,
+                    tr("Keyframes", "Ключи"),
+                    33,
+                    keyed ? MINT : MUTED,
+                    keyed ? TINT : 0,
+                    keys);
+            control(
+                    header,
+                    StudioIcon.Kind.AUDIO,
+                    tr("Audio", "Звук"),
+                    33,
+                    bound ? TEAL : MUTED,
+                    bound ? 0xff16403e : 0,
+                    audio);
+        }
+        box.addView(header, -1, dp(36));
         SeekBar b = new SeekBar(this);
+        b.setContentDescription(name);
         b.setMax(1000);
-        b.setProgress(Math.round((initial - lo) * 1000 / (hi - lo)));
+        b.setPadding(dp(7), 0, dp(11), 0);
+        b.setSplitTrack(false);
+        GradientDrawable thumb = rounded(MINT, 10);
+        thumb.setSize(dp(13), dp(13));
+        thumb.setStroke(dp(2), 0xffdce8ff);
+        b.setThumb(thumb);
+        b.setThumbOffset(dp(6));
+        b.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
+        b.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff485065));
+        float span = hi == lo ? 1 : hi - lo;
+        b.setProgress(Math.round((initial - lo) * 1000 / span));
         b.setOnSeekBarChangeListener(
                 new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar s, int p, boolean user) {
+                    public void onProgressChanged(SeekBar bar, int p, boolean user) {
                         if (!user) return;
-                        float v = lo + (hi - lo) * p / 1000f;
-                        label.setTag(v);
-                        label.setText(String.format(Locale.ROOT, "%s  %s", name, num(v)));
+                        float v = lo + span * p / 1000f;
+                        value.setTag(v);
+                        value.setText(num(v));
                         change.accept(v);
                         edited();
                     }
 
-                    public void onStartTrackingTouch(SeekBar b) {}
+                    public void onStartTrackingTouch(SeekBar bar) {}
 
-                    public void onStopTrackingTouch(SeekBar b) {
+                    public void onStopTrackingTouch(SeekBar bar) {
                         changed();
                     }
                 });
-        label.setOnClickListener(
+        View.OnClickListener edit =
                 v ->
                         input(
                                 name,
-                                num((Float) label.getTag()),
+                                num((Float) value.getTag()),
                                 true,
-                                val -> {
-                                    float n = Float.parseFloat(val.replace(',', '.'));
+                                s -> {
+                                    float n = Float.parseFloat(s.replace(',', '.'));
                                     if (!Float.isFinite(n)) throw invalid();
                                     change.accept(n);
-                                    label.setTag(n);
-                                    label.setText(
-                                            String.format(Locale.ROOT, "%s  %s", name, num(n)));
-                                    b.setProgress(Math.round((n - lo) * 1000 / (hi - lo)));
+                                    value.setTag(n);
+                                    value.setText(num(n));
+                                    b.setProgress(Math.round((n - lo) * 1000 / span));
                                     changed();
-                                }));
-        row(b, 31);
+                                });
+        label.setOnClickListener(edit);
+        value.setOnClickListener(edit);
+        box.addView(b, -1, dp(28));
+        row(box, -1);
     }
 
     static String num(float f) {
@@ -541,46 +800,17 @@ public final class TimelineActivity extends Activity {
     }
 
     void choices(String name, String[] options, IntConsumer choose) {
-        if (destroyed || isFinishing()) return;
-        new AlertDialog.Builder(this)
-                .setTitle(name)
-                .setItems(
-                        options,
-                        (d, i) -> {
-                            try {
-                                choose.accept(i);
-                            } catch (RuntimeException e) {
-                                fail(e);
-                            }
-                        })
-                .setNegativeButton(tr("Cancel", "Отмена"), null)
-                .show();
+        if (!destroyed && !isFinishing())
+            new TimelineUI.Sheet(this, name, false).choices(options, choose, null);
+    }
+
+    void tiles(String title, StudioIcon.Kind[] icons, String[] options, IntConsumer select) {
+        if (!destroyed && !isFinishing())
+            new TimelineUI.Sheet(this, title, false).choices(options, select, icons);
     }
 
     void input(String name, String original, boolean number, Consumer<String> apply) {
-        EditText t = new EditText(this);
-        t.setSingleLine();
-        t.setText(original);
-        t.selectAll();
-        if (number)
-            t.setInputType(
-                    InputType.TYPE_CLASS_NUMBER
-                            | InputType.TYPE_NUMBER_FLAG_DECIMAL
-                            | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        new AlertDialog.Builder(this)
-                .setTitle(name)
-                .setView(t)
-                .setNegativeButton(tr("Cancel", "Отмена"), null)
-                .setPositiveButton(
-                        "OK",
-                        (d, i) -> {
-                            try {
-                                apply.accept(t.getText().toString().trim());
-                            } catch (RuntimeException e) {
-                                fail(e);
-                            }
-                        })
-                .show();
+        TimelineUI.input(this, name, original, number, apply);
     }
 
     void message(String s) {
@@ -627,8 +857,16 @@ public final class TimelineActivity extends Activity {
     }
 
     void refresh() {
-        title.setText(
-                String.format(Locale.ROOT, "Timeline  ·  %s", project.data.optString("name")));
+        title.setText(project.data.optString("name"));
+        meta.setText(
+                String.format(
+                        Locale.ROOT,
+                        "%d × %d  ·  %d FPS  ·  %s",
+                        project.data.optInt("width"),
+                        project.data.optInt("height"),
+                        project.fps,
+                        project.time(project.duration())));
+        snapState();
         undo.setEnabled(!past.isEmpty());
         redo.setEnabled(!future.isEmpty());
         undo.setAlpha(past.isEmpty() ? .4f : 1);
@@ -687,28 +925,7 @@ public final class TimelineActivity extends Activity {
 
     void history() {
         pause();
-        List<File> files = store.history(projectId);
-        String[] names = new String[files.size()];
-        DateFormat df = new java.text.SimpleDateFormat("dd MMM · HH:mm:ss", AppLanguage.locale());
-        for (int i = 0; i < names.length; i++)
-            names[i] =
-                    (i == 0 ? tr("Current", "Сейчас") : "−" + i)
-                            + "   "
-                            + df.format(new Date(files.get(i).lastModified()));
-        choices(
-                tr("Restore a version", "Восстановить версию"),
-                names,
-                i -> {
-                    try {
-                        project = new Timeline(TimelineStore.read(files.get(i)));
-                        deselect();
-                        lane = 0;
-                        changed();
-                        loadAudio();
-                    } catch (IOException | IllegalArgumentException e) {
-                        fail(e);
-                    }
-                });
+        TimelineHistory.show(this);
     }
 
     void seek(int at) {
@@ -722,7 +939,9 @@ public final class TimelineActivity extends Activity {
         playing = false;
         playback++;
         main.removeCallbacks(tick);
-        if (play != null) play.setText("▶");
+        playIcon();
+        if (strip != null) strip.invalidate();
+        if (gallery != null) gallery.observe(monitor.picture, frame);
     }
 
     void toggle() {
@@ -736,7 +955,7 @@ public final class TimelineActivity extends Activity {
         }
         if (frame >= project.duration() - 1) frame = 0;
         playing = true;
-        play.setText("Ⅱ");
+        playIcon();
         epoch = SystemClock.uptimeMillis() - 1000L * frame / project.fps;
         int rev = ++playback, at = frame;
         Timeline snap = new Timeline(project.data.toString());
@@ -805,6 +1024,8 @@ public final class TimelineActivity extends Activity {
                                         message(error);
                                     lastError = error;
                                     monitor.picture = rendered;
+                                    if (gallery != null && !playing && at == frame)
+                                        gallery.observe(rendered, at);
                                     monitor.invalidate();
                                 }
                                 if (repeat) request();
@@ -814,8 +1035,9 @@ public final class TimelineActivity extends Activity {
 
     void addMedia() {
         pause();
-        choices(
+        tiles(
                 tr("Add to timeline", "Добавить на таймлайн"),
+                new StudioIcon.Kind[] {CLIP, StudioIcon.Kind.AUDIO, LAYERS, SWATCH, MONTAGE, MUSIC},
                 new String[] {
                     tr("Video or photo", "Видео или фото"),
                             tr("Audio from music or video", "Звук из музыки или видео"),
@@ -875,7 +1097,10 @@ public final class TimelineActivity extends Activity {
                 i -> {
                     if (i < 2) addLane(i == 1);
                     else if (i == 2) strip.fit();
-                    else snap = !snap;
+                    else {
+                        snap = !snap;
+                        snapState();
+                    }
                 });
     }
 
@@ -1050,7 +1275,7 @@ public final class TimelineActivity extends Activity {
                                                 tr(
                                                         "Expected a 3D .cube LUT (2–65)",
                                                         "Нужен файл .cube с трёхмерной LUT"
-                                                            + " (2–65)")));
+                                                                + " (2–65)")));
                     }
                 });
     }
@@ -1071,8 +1296,9 @@ public final class TimelineActivity extends Activity {
     }
 
     void contextMenu() {
-        choices(
+        tiles(
                 clip().optString("name"),
+                new StudioIcon.Kind[] {SPLIT, COPY, REWIND, ADVANCE, UNDO, TOP, SLIDERS, TRASH},
                 new String[] {
                     tr("Split here", "Разрезать здесь"),
                     tr("Duplicate", "Дублировать"),
@@ -1142,8 +1368,53 @@ public final class TimelineActivity extends Activity {
         JSONObject c = clip();
         if (c == null) return;
         panel(c.optString("name"));
-        action(tr("Remove", "Удалить"), () -> editClip(7)).setTextColor(RED);
-        action(tr("Edit clip", "Правка клипа") + "  ·  " + project.time(len(c)), this::contextMenu);
+        control(panelHead, TRASH, tr("Remove", "Удалить"), 36, RED, 0, () -> editClip(7));
+        TextView close = (TextView) panelHead.getChildAt(1);
+        panelHead.removeView(close);
+        panelHead.addView(close);
+        TextView quick =
+                action(
+                        tr("Edit clip", "Правка клипа") + "  ·  " + project.time(len(c)),
+                        this::contextMenu);
+        glyph(quick, SLIDERS, MINT, 17);
+        if (track(c) >= 0) {
+            LinearLayout visual = layout(true), color = layout(true), advanced = layout(true);
+            cell(
+                    this,
+                    visual,
+                    tile(this, SPARK, tr("Effects", "Эффекты"), MINT, tools::effects),
+                    62,
+                    6);
+            cell(
+                    this,
+                    visual,
+                    tile(this, TRANSITION, tr("Transition", "Переход"), LILAC, tools::transitions),
+                    62,
+                    6);
+            cell(this, color, tile(this, WHEELS, tr("Color", "Цвет"), TEAL, tools::color), 62, 6);
+            cell(
+                    this,
+                    color,
+                    tile(this, MOTION, tr("Motion", "Движение"), ORANGE, tools::motion),
+                    62,
+                    6);
+            cell(
+                    this,
+                    advanced,
+                    tile(this, BRAND, tr("Clip nodes", "Ноды клипа"), MINT, tools::clipGraph),
+                    62,
+                    6);
+            cell(
+                    this,
+                    advanced,
+                    tile(this, MASK, tr("Mask & track", "Маска и трек"), LILAC, tools::mask),
+                    62,
+                    6);
+            row(visual, 62);
+            row(color, 62);
+            row(advanced, 62);
+        }
+        section(tr("Timing", "Время"));
         action(
                 tr("Start", "Начало") + "  ·  " + start(c),
                 () ->
@@ -1185,6 +1456,7 @@ public final class TimelineActivity extends Activity {
                                     changed();
                                     inspect();
                                 }));
+        section(tr("Source", "Источник"));
         if (track(c) < 0) {
             action(tr("Find beats", "Найти биты"), true, this::findBeats);
             slider(
@@ -1203,12 +1475,6 @@ public final class TimelineActivity extends Activity {
                                             put(c, "color", x);
                                             changed();
                                         }));
-            action(tr("Effects", "Эффекты"), true, tools::effects);
-            action(tr("Clip nodes", "Ноды клипа"), tools::clipGraph);
-            action(tr("Transition", "Переход"), tools::transitions);
-            action(tr("Color", "Цвет"), tools::color);
-            action(tr("Motion & curves", "Движение и кривые"), tools::motion);
-            action(tr("Mask & tracking", "Маска и трекинг"), tools::mask);
             if (!c.optString("uri").isEmpty()) {
                 action(
                         c.optBoolean("fit") ? tr("Fit", "Вписать") : tr("Fill", "Заполнить"),
@@ -1287,29 +1553,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void chooseColor(IntConsumer use) {
-        int[] colors = {
-            0xff8ee9c9,
-            0xffffb56b,
-            0xffa7baff,
-            0xfffa869e,
-            0xffcd9eff,
-            0xfff9df70,
-            0xffffffff,
-            0xff000000
-        };
-        choices(
-                tr("Color", "Цвет"),
-                new String[] {
-                    tr("Mint", "Мята"),
-                    tr("Orange", "Оранжевый"),
-                    tr("Blue", "Синий"),
-                    tr("Red", "Красный"),
-                    tr("Violet", "Фиолетовый"),
-                    tr("Yellow", "Жёлтый"),
-                    tr("White", "Белый"),
-                    tr("Black", "Чёрный")
-                },
-                i -> use.accept(colors[i]));
+        TimelineUI.palette(this, use);
     }
 
     void markerAt(int at) {
@@ -1443,6 +1687,7 @@ public final class TimelineActivity extends Activity {
                 snap,
                 () -> {
                     snap = !snap;
+                    snapState();
                     settings();
                 });
         action(tr("Tracks", "Дорожки"), this::tracks);
@@ -1452,7 +1697,7 @@ public final class TimelineActivity extends Activity {
                 tr(
                         "Drag dividers to resize panels. Double tap the picture for full screen.",
                         "Тяни разделители для изменения панелей. Дважды коснись картинки для"
-                            + " полного экрана."));
+                                + " полного экрана."));
     }
 
     void exportMenu() {
@@ -1614,13 +1859,16 @@ public final class TimelineActivity extends Activity {
                     if (!started || destroyed) return;
                     ExportService.Snapshot s = ExportService.snapshot();
                     if (s.state == ExportService.State.RUNNING) {
+                        meta.setVisibility(View.GONE);
                         progress.setVisibility(View.VISIBLE);
+                        meter.setVisibility(full ? View.GONE : View.VISIBLE);
+                        meter.setProgress(Math.max(0, s.progress));
                         if (exportPreview != null && s.preview != null)
                             exportPreview.setImageBitmap(s.preview);
                         progress.setText(
                                 String.format(
                                         Locale.ROOT,
-                                        "MP4   %d%%    ·    %d / %d%s     › %s",
+                                        "%d%%   ·   %d / %d%s   › %s",
                                         Math.max(0, s.progress),
                                         s.frame,
                                         s.totalFrames,
@@ -1631,6 +1879,8 @@ public final class TimelineActivity extends Activity {
                                                         + tr(" s", " с")),
                                         tr("Details", "Детали")));
                     } else {
+                        meta.setVisibility(View.VISIBLE);
+                        meter.setVisibility(View.GONE);
                         progress.setVisibility(View.GONE);
                         if (exportPreview != null) closePanel();
                         if (job != 0 && s.jobId == job && s.message != null) {

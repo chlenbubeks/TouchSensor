@@ -14,11 +14,12 @@ import java.util.*;
 final class TimelineStrip extends View {
     final TimelineActivity host;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final float gutter, row, ruler, dp;
+    final float gutter, ruler, dp;
+    float row;
     float zoom, scroll, top, downX, downY, originY, originX;
     int action, from, to, oldIn, oldOffset, oldTrack;
     JSONObject hit;
-    boolean moved, consumed;
+    boolean moved, consumed, dragging;
     final ScaleGestureDetector scale;
     final Runnable hold = () -> held();
 
@@ -26,9 +27,19 @@ final class TimelineStrip extends View {
         super(host);
         this.host = host;
         dp = getResources().getDisplayMetrics().density;
-        gutter = 44 * dp;
+        gutter = 51 * dp;
+        film = new TimelineFilm(host, this);
+        eye = new StudioIcon(StudioIcon.Kind.EYE, 0xffb8c4dc, host.dp(15));
+        sound = new StudioIcon(StudioIcon.Kind.AUDIO, TimelineUI.TEAL, host.dp(15));
+        joinIcon = new StudioIcon(StudioIcon.Kind.TRANSITION, 0xff261d47, host.dp(15));
+        fitIcon = new StudioIcon(StudioIcon.Kind.FIT, 0xffbac5da, host.dp(16));
+        p.setTypeface(TimelineUI.MEDIUM);
+        setContentDescription(
+                tr(
+                        "Timeline. Tap a track icon to hide it or mute audio.",
+                        "Таймлайн. Значок дорожки отключает видео или звук."));
         row = 39 * dp;
-        ruler = 25 * dp;
+        ruler = 23 * dp;
         zoom = 60 * dp / host.project.fps;
         scale =
                 new ScaleGestureDetector(
@@ -122,110 +133,238 @@ final class TimelineStrip extends View {
         cv.drawText(str, x, y, p);
     }
 
+    private final Paint imagePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final RectF cell = new RectF();
+    private final Path path = new Path();
+    private final StudioIcon eye, sound, fitIcon, joinIcon;
+    final TimelineFilm film;
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
+        super.onSizeChanged(w, h, oldWidth, oldHeight);
+        row = Math.min(51 * dp, Math.max(33 * dp, (h - ruler) / 3f));
+        show(host.lane);
+        follow();
+    }
+
+    void drawIcon(Canvas cv, StudioIcon icon, float cx, float cy, float size, int alpha) {
+        float r = dp * size * .5f;
+        icon.setBounds(
+                Math.round(cx - r), Math.round(cy - r), Math.round(cx + r), Math.round(cy + r));
+        icon.setAlpha(alpha);
+        icon.draw(cv);
+    }
+
+    private void filmstrip(
+            Canvas cv, JSONObject c, float left, float right, float py, float bottom) {
+        if (c.optString("kind").equals("adjust")) {
+            p.setColor(0x348d79da);
+            p.setStrokeWidth(dp * 2);
+            for (float k = Math.max(left, gutter) - row;
+                    k < Math.min(right, getWidth());
+                    k += 10 * dp) cv.drawLine(k, py, k + row, bottom, p);
+            return;
+        }
+        float height = bottom - py, width = height * 16 / 9f;
+        if (width < dp * 5) return;
+        float first = left + Math.max(0, (int) ((gutter - left) / width)) * width;
+        boolean movie = c.optString("kind").equals("video");
+        Bitmap same = movie ? null : film.get(c, start(c));
+        for (float x = first; x < Math.min(right, getWidth()); x += width) {
+            Bitmap thumb =
+                    movie
+                            ? film.get(
+                                    c,
+                                    Math.min(end(c) - 1, Math.max(start(c), at(x + width * .5f))))
+                            : same;
+            if (thumb != null) {
+                cell.set(x, py, x + width + .5f, bottom);
+                cv.drawBitmap(thumb, null, cell, imagePaint);
+            }
+        }
+    }
+
+    private void waveform(
+            Canvas cv, JSONObject c, float left, float right, float py, float bottom) {
+        TimelineAudio.Sound snd = host.sound.get(c);
+        if (snd == null) return;
+        float mid = py + (bottom - py) * .63f;
+        p.setColor(TimelineUI.TEAL);
+        p.setStrokeWidth(dp);
+        int fps = host.project.fps;
+        int span = Math.min(64, Math.max(1, (int) (135 * dp / (fps * zoom))));
+        for (float col = Math.max(gutter, left);
+                col < Math.min(getWidth(), right);
+                col += dp * 1.5f) {
+            int frame = source(c, at(col));
+            long sample = (long) frame * TimelineAudio.RATE / fps;
+            float level = 0;
+            for (int s = 0; s < span; s++)
+                level = Math.max(level, snd.level(0, (int) sample + s * TimelineAudio.STEP));
+            float h = dp * .5f + (bottom - mid - 2 * dp) * Math.min(1, level * f(c, "gain", 1));
+            cv.drawLine(col, mid - h, col, mid + h, p);
+        }
+    }
+
+    private void clip(Canvas cv, JSONObject c, boolean selected) {
+        float left = x(start(c)),
+                right = x(end(c)),
+                py = y(track(c)) + 2 * dp,
+                bottom = py + row - 4 * dp;
+        if (right < gutter || left > getWidth() || bottom < ruler || py > getHeight()) return;
+        boolean audio = track(c) < 0, adjust = "adjust".equals(c.optString("kind"));
+        int tint = audio ? 0xff184138 : adjust ? 0xff453761 : 0xff35476d;
+        float l = Math.max(-80 * dp, left),
+                r = Math.min(getWidth() + 80 * dp, Math.max(left + dp, right));
+        float radius = dp * 6;
+        cell.set(l, py, r - 1, bottom);
+        path.rewind();
+        path.addRoundRect(cell, radius, radius, Path.Direction.CW);
+        cv.save();
+        cv.clipPath(path);
+        cv.drawColor(c.optString("kind").equals("solid") ? c.optInt("color", tint) : tint);
+        if (audio) waveform(cv, c, left, right, py, bottom);
+        else {
+            filmstrip(cv, c, left, right, py, bottom);
+            p.setColor(selected ? 0x204c82ec : 0x180c1424);
+            cv.drawRect(l, py, r, bottom, p);
+            p.setColor(0xb60b1020);
+            cv.drawRect(l, py, r, py + 14 * dp, p);
+        }
+        boolean fx = c.optJSONArray("fx").length() > 0 || c.has("nodes") || c.has("colorGrade");
+        String title =
+                (c.optBoolean("reverse") ? "← " : c.has("freeze") ? "Ⅱ " : "")
+                        + c.optString("name");
+        float xx = Math.max(l, gutter) + (selected ? 9 : 5) * dp;
+        if (fx && r - xx > 56 * dp) {
+            text(cv, "FX", xx, py + 11 * dp, 0xffd0c2ff, 9);
+            xx += 17 * dp;
+        }
+        p.setTextSize(9.5f * dp);
+        int count = p.breakText(title, true, Math.max(0, r - xx - 9 * dp), null);
+        if (count > 0)
+            text(
+                    cv,
+                    count < title.length()
+                            ? title.substring(0, Math.max(0, count - 1)) + "…"
+                            : title,
+                    xx,
+                    py + 10.7f * dp,
+                    0xfff4f6ff,
+                    9.5f);
+        if (!host.project.enabled(track(c))) cv.drawColor(0xa411141d);
+        cv.restore();
+        p.setColor(selected ? 0xfff7faff : 0x447b92b4);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth((selected ? 1.7f : .7f) * dp);
+        cv.drawRoundRect(l + dp, py + dp, r - dp, bottom - dp, radius, radius, p);
+        p.setStyle(Paint.Style.FILL);
+        if (selected && right - left > 36 * dp) {
+            float cy = (py + bottom) * .5f;
+            for (int i = 0; i < 2; i++) {
+                float x = (i == 0 ? l + 4 * dp : r - 4 * dp);
+                p.setColor(0xfff7faff);
+                cv.drawRoundRect(
+                        x - 3.5f * dp,
+                        py + 2 * dp,
+                        x + 3.5f * dp,
+                        bottom - 2 * dp,
+                        dp * 2,
+                        dp * 2,
+                        p);
+                p.setColor(0xff1b2a49);
+                cv.drawRoundRect(x - dp, cy - 5 * dp, x + dp, cy + 5 * dp, dp, dp, p);
+            }
+        }
+    }
+
     @Override
     protected void onDraw(Canvas cv) {
         Timeline t = host.project;
-        cv.drawColor(0xff11151a);
+        cv.drawColor(0xff0e1016);
         clampView();
         int first = lane(ruler + 1), last = lane(getHeight());
         for (int i = first; i >= last; i--) {
             float py = y(i);
-            p.setColor(i == host.lane ? 0xff222e38 : 0xff191e25);
+            p.setColor(i == host.lane ? 0xff1c2130 : 0xff161922);
             cv.drawRect(0, py, getWidth(), py + row - 1 * dp, p);
+            boolean enabled = t.enabled(i);
+            p.setColor(0xff1c1f29);
+            cv.drawRect(0, py, gutter - dp, py + row - dp, p);
             text(
                     cv,
                     i < 0 ? "A" + (-i) : "V" + (i + 1),
-                    9 * dp,
-                    py + 24 * dp,
-                    i == host.lane ? 0xff90f3d1 : 0xff9ca9b9,
-                    12);
+                    6 * dp,
+                    py + row / 2 + 3.6f * dp,
+                    enabled ? (i < 0 ? TimelineUI.TEAL : 0xffb8cdff) : 0xff707686,
+                    10);
+            drawIcon(
+                    cv,
+                    i < 0 ? sound : eye,
+                    gutter - 13 * dp,
+                    py + row / 2,
+                    15,
+                    enabled ? 230 : 80);
+            if (!enabled) {
+                p.setColor(0xffa2a9b9);
+                p.setStrokeWidth(dp);
+                cv.drawLine(
+                        gutter - 20 * dp,
+                        py + row / 2 - 7 * dp,
+                        gutter - 6 * dp,
+                        py + row / 2 + 7 * dp,
+                        p);
+            }
+        }
+        long unit = 1;
+        if (t.fps * zoom > 56 * dp) {
+            while (unit * zoom < 64 * dp && unit < t.fps) unit *= 2;
+            unit = Math.min(unit, t.fps);
+        } else {
+            unit = t.fps;
+            while (unit * zoom < 60 * dp && unit < MAX) unit *= 2;
         }
         cv.save();
         cv.clipRect(gutter, ruler, getWidth(), getHeight());
-        p.setColor(0xff39434c);
-        cv.drawLine(gutter, 0, gutter, getHeight(), p);
-        JSONObject selectedClip = host.clip();
+        p.setStrokeWidth(1);
+        p.setColor(0x1d99a7c8);
+        for (long f = at(gutter) / unit * unit; f <= at(getWidth()); f += unit)
+            cv.drawLine(x((int) f), ruler, x((int) f), getHeight(), p);
+        JSONObject selected = host.clip();
         for (int j = 0; j < t.clips.length(); j++) {
             JSONObject c = t.clips.optJSONObject(j);
-            float left = x(start(c)),
-                    right = x(end(c)),
-                    py = y(track(c)) + 2 * dp,
-                    bottom = py + row - 5 * dp;
-            if (right < gutter || left > getWidth() || bottom < ruler || py > getHeight()) continue;
-            boolean selected = selectedClip == c, a = track(c) < 0;
-            int color =
-                    a ? 0xff235247 : c.optString("kind").equals("adjust") ? 0xff584566 : 0xff2c456c;
-            float l = Math.max(-100 * dp, left),
-                    r = Math.min(getWidth() + 100 * dp, Math.max(left + dp, right));
-            p.setColor(color);
-            cv.drawRoundRect(l, py, r - 1, bottom, 6 * dp, 6 * dp, p);
-            cv.save();
-            cv.clipRect(l, py, r, bottom);
-            if (a) {
-                TimelineAudio.Sound snd = host.sound.get(c);
-                if (snd != null) {
-                    p.setColor(0xff89e7c3);
-                    p.setStrokeWidth(dp);
-                    for (float col = Math.max(gutter, left);
-                            col < Math.min(getWidth(), right);
-                            col += dp * 1.6f) {
-                        int frame = source(c, at(col));
-                        long sample = (long) frame * TimelineAudio.RATE / t.fps;
-                        int span = Math.min(64, Math.max(1, (int) (100 * dp / (t.fps * zoom))));
-                        float level = 0;
-                        for (int s = 0; s < span; s++)
-                            level =
-                                    Math.max(
-                                            level,
-                                            snd.level(0, (int) sample + s * TimelineAudio.STEP));
-                        float h = dp * (1 + 9 * level);
-                        cv.drawLine(col, py + 22 * dp - h, col, py + 22 * dp + h, p);
-                    }
-                }
-            }
-            String prefix =
-                    c.has("transition")
-                            ? "◇  "
-                            : c.optBoolean("reverse") ? "←  " : c.has("freeze") ? "Ⅱ  " : "";
-            text(
-                    cv,
-                    prefix + c.optString("name"),
-                    Math.max(l, gutter) + 7 * dp,
-                    py + (a ? 12 : 21) * dp,
-                    0xffedf6ff,
-                    11);
-            if (!a && c.optJSONArray("fx").length() > 0) {
-                p.setColor(0xff9fbdff);
-                cv.drawRect(l + 4 * dp, bottom - 4 * dp, r - 4 * dp, bottom - 2 * dp, p);
-            }
-            cv.restore();
-            if (selected) {
-                p.setColor(0xffa1ffda);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.6f * dp);
-                cv.drawRoundRect(l + dp, py + dp, r - dp, bottom - dp, 6 * dp, 6 * dp, p);
-                p.setStyle(Paint.Style.FILL);
-                if (right - left > 36 * dp) {
-                    cv.drawRect(l + 4 * dp, py + 10 * dp, l + 5.6f * dp, bottom - 10 * dp, p);
-                    cv.drawRect(r - 5 * dp, py + 10 * dp, r - 3.4f * dp, bottom - 10 * dp, p);
-                }
-            }
+            if (c != selected) clip(cv, c, false);
+        }
+        if (selected != null) clip(cv, selected, true);
+        for (int j = 0; j < t.clips.length(); j++) {
+            JSONObject c = t.clips.optJSONObject(j);
+            if (!c.has("transition") || track(c) < 0) continue;
+            float x = x(start(c)), mid = y(track(c)) + row * .5f;
+            if (x < gutter
+                    || x > getWidth()
+                    || mid < ruler
+                    || mid > getHeight()
+                    || t.before(c) == null) continue;
+            p.setColor(0xffded3ff);
+            cv.drawRoundRect(x - 9 * dp, mid - 9 * dp, x + 9 * dp, mid + 9 * dp, 5 * dp, 5 * dp, p);
+            drawIcon(cv, joinIcon, x, mid, 15, 255);
         }
         cv.restore();
-        p.setColor(0xff13181e);
+        p.setColor(0xff181b23);
         cv.drawRect(0, 0, getWidth(), ruler, p);
-        text(cv, tr("Fit", "Всё"), 9 * dp, 17 * dp, 0xff96ebcd, 12);
+        drawIcon(cv, fitIcon, gutter / 2, ruler / 2, 15, 220);
         cv.save();
         cv.clipRect(gutter, 0, getWidth(), getHeight());
-        long unit = 1;
-        while (unit * zoom < 62 * dp && unit < MAX) unit *= 2;
-        if (unit > t.fps) unit = ((unit + t.fps - 1) / t.fps) * t.fps;
         for (long f = at(gutter) / unit * unit; f <= at(getWidth()); f += unit) {
-            float at = x((int) f);
-            text(cv, t.time((int) f), at + 4 * dp, 16 * dp, 0xff9ca9b6, 10);
-            p.setColor(0xff333b46);
+            float pos = x((int) f);
+            text(cv, t.time((int) f), pos + 5 * dp, 13 * dp, 0xffabb3c6, 9);
+            p.setColor(0xff656e80);
             p.setStrokeWidth(1);
-            cv.drawLine(at, 5 * dp, at, getHeight(), p);
+            cv.drawLine(pos, 6 * dp, pos, ruler, p);
+            for (int j = 1; j < 5; j++) {
+                float tick = pos + j * unit * zoom / 5;
+                cv.drawLine(tick, ruler - 3 * dp, tick, ruler, p);
+            }
         }
         for (int i = 0; i < t.markers.length(); i++) {
             JSONObject m = t.markers.optJSONObject(i);
@@ -233,17 +372,37 @@ final class TimelineStrip extends View {
             if (xx < gutter - 60 * dp || xx > getWidth()) continue;
             int color = m.optInt("color");
             p.setColor(color);
-            cv.drawCircle(xx, ruler - 4 * dp, 4 * dp, p);
+            cv.drawCircle(xx, ruler - 4 * dp, m.optBoolean("beat") ? 2.6f * dp : 4 * dp, p);
             p.setColor((color & 0xffffff) | 0x66000000);
             cv.drawLine(xx, ruler, xx, getHeight(), p);
             if (!m.optBoolean("beat"))
-                text(cv, m.optString("name"), xx + 5 * dp, ruler - 1 * dp, color, 10);
+                text(cv, m.optString("name"), xx + 5 * dp, ruler - dp, color, 9);
         }
         float line = x(host.frame);
-        p.setColor(0xffa3ffdc);
-        p.setStrokeWidth(1.5f * dp);
-        cv.drawLine(line, 2 * dp, line, getHeight(), p);
-        cv.drawRoundRect(line - 5 * dp, dp, line + 5 * dp, 8 * dp, 3 * dp, 3 * dp, p);
+        p.setColor(0x77000000);
+        p.setStrokeWidth(dp * 3);
+        cv.drawLine(line, 0, line, getHeight(), p);
+        p.setColor(0xffff9873);
+        p.setStrokeWidth(dp * 1.4f);
+        cv.drawLine(line, 0, line, getHeight(), p);
+        path.rewind();
+        path.moveTo(line - 5 * dp, 0);
+        path.lineTo(line + 5 * dp, 0);
+        path.lineTo(line + 5 * dp, 7 * dp);
+        path.lineTo(line, 12 * dp);
+        path.lineTo(line - 5 * dp, 7 * dp);
+        path.close();
+        cv.drawPath(path, p);
+        if (dragging && hit != null) {
+            int frame = action == 3 ? end(hit) : start(hit);
+            String hint = t.time(frame) + "   ·   " + len(hit) + " " + tr("fr", "кадр.");
+            p.setTextSize(10 * dp);
+            float w = p.measureText(hint) + 16 * dp;
+            float l = Math.max(gutter, Math.min(getWidth() - w, x(frame) - w / 2));
+            p.setColor(0xffd7e5ff);
+            cv.drawRoundRect(l, dp, l + w, ruler - dp, 6 * dp, 6 * dp, p);
+            text(cv, hint, l + 8 * dp, 15 * dp, 0xff172343, 10);
+        }
         cv.restore();
     }
 
@@ -278,6 +437,7 @@ final class TimelineStrip extends View {
         int what = e.getActionMasked();
         if (e.getPointerCount() > 1 || what == MotionEvent.ACTION_POINTER_DOWN) {
             if (!consumed) cancelDrag();
+            dragging = false;
             removeCallbacks(hold);
             consumed = true;
             invalidate();
@@ -285,7 +445,7 @@ final class TimelineStrip extends View {
         }
         if (what == MotionEvent.ACTION_DOWN) {
             host.pause();
-            consumed = moved = false;
+            consumed = moved = dragging = false;
             downX = px;
             downY = py;
             originX = scroll;
@@ -326,6 +486,7 @@ final class TimelineStrip extends View {
                 top = originY - dy;
                 clampView();
             } else {
+                dragging = true;
                 int delta = Math.round(dx / zoom);
                 cancelDrag();
                 if (action == 4) {
@@ -335,12 +496,14 @@ final class TimelineStrip extends View {
                     if (host.snap) pos = snap(pos, target);
                     put(hit, "track", target);
                     put(hit, "start", pos);
-                } else if (action == 2)
-                    trim(hit, Math.min(to - 1, Math.max(from, from + delta)), to);
-                else trim(hit, from, Math.max(from + 1, Math.min(to, to + delta)));
+                } else {
+                    int edge = (action == 2 ? from : to) + delta;
+                    host.project.edge(hit, action == 2, host.snap ? snap(edge, oldTrack) : edge);
+                }
             }
         } else if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) {
             removeCallbacks(hold);
+            dragging = false;
             if (consumed) return true;
             if (what == MotionEvent.ACTION_CANCEL) {
                 cancelDrag();
@@ -354,7 +517,12 @@ final class TimelineStrip extends View {
                 host.changed();
             } else if (!moved) {
                 if (px < gutter && action == 1) fit();
-                else if (action == 1) {
+                else if (px < gutter) {
+                    if (px > gutter - 27 * dp) {
+                        host.project.toggleTrack(host.lane);
+                        host.changed();
+                    } else host.deselect();
+                } else if (action == 1) {
                     for (int i = 0; i < host.project.markers.length(); i++) {
                         JSONObject m = host.project.markers.optJSONObject(i);
                         if (Math.abs(x(m.optInt("at")) - px) < 8 * dp) {
@@ -365,6 +533,25 @@ final class TimelineStrip extends View {
                     }
                     host.seek(at(px));
                 } else if (hit != null) {
+                    JSONObject joint = null;
+                    if (track(hit) >= 0 && Math.abs(py - y(track(hit)) - row / 2) < 13 * dp) {
+                        for (int k = 0; k < host.project.clips.length(); k++) {
+                            JSONObject c = host.project.clips.optJSONObject(k);
+                            if (track(c) == track(hit)
+                                    && c.has("transition")
+                                    && Math.abs(px - x(start(c))) < 12 * dp
+                                    && host.project.before(c) != null) {
+                                joint = c;
+                                break;
+                            }
+                        }
+                    }
+                    if (joint != null) {
+                        host.selected = joint.optString("id");
+                        host.seek(start(joint));
+                        host.tools.transitions();
+                        return true;
+                    }
                     host.seek(Math.min(end(hit) - 1, at(px)));
                     host.select(hit);
                 } else {
@@ -381,15 +568,26 @@ final class TimelineStrip extends View {
     private int snap(int pos, int target) {
         int best = pos;
         float d = 9 * dp / zoom;
+        int extent = action == 4 ? len(hit) : 0;
+        for (int i = 0; i < host.project.markers.length(); i++) {
+            int marker = host.project.markers.optJSONObject(i).optInt("at");
+            for (int side = 0; side < 2; side++) {
+                int value = marker - extent * side;
+                if (value >= 0 && Math.abs(value - pos) < d) {
+                    d = Math.abs(value - pos);
+                    best = value;
+                }
+            }
+        }
         for (JSONObject c : host.project.ordered())
             if (c != hit && track(c) == target) {
-                for (int a : new int[] {end(c), start(c) - len(hit)})
+                for (int a : new int[] {end(c), start(c) - extent})
                     if (a >= 0 && Math.abs(a - pos) < d) {
                         d = Math.abs(a - pos);
                         best = a;
                     }
             }
-        return best;
+        return Math.min(MAX - extent, best);
     }
 
     @Override

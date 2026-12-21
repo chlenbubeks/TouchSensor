@@ -183,7 +183,7 @@ final class TimelineRenderer implements AutoCloseable {
         for (int i = 0; i < sorted.size(); i++) {
             if (stopping.getAsBoolean()) throw new InterruptedIOException();
             JSONObject c = sorted.get(i);
-            if (track(c) < 0 || !active(c, at)) continue;
+            if (track(c) < 0 || !active(c, at) || !t.enabled(track(c))) continue;
             JSONObject next = i + 1 < sorted.size() ? sorted.get(i + 1) : null,
                     prev = i > 0 ? sorted.get(i - 1) : null;
             JSONObject a = null, b = null;

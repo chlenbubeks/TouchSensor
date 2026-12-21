@@ -219,6 +219,17 @@ final class Timeline {
                 : c.optInt("in") + (c.optBoolean("reverse") ? len(c) - 1 - offset : offset);
     }
 
+    boolean enabled(int track) {
+        JSONObject disabled = data.optJSONObject("disabledTracks");
+        return disabled == null || !disabled.optBoolean(Integer.toString(track));
+    }
+
+    void toggleTrack(int track) {
+        JSONObject disabled = child(data, "disabledTracks");
+        if (enabled(track)) put(disabled, Integer.toString(track), true);
+        else disabled.remove(Integer.toString(track));
+    }
+
     int video() {
         return data.optInt("videoTracks");
     }
@@ -306,6 +317,32 @@ final class Timeline {
         put(c, "frames", to - from);
     }
 
+    /** Change one edge without slipping the frames already visible on the other side. */
+    void edge(JSONObject clip, boolean left, int target) {
+        int a = start(clip), b = end(clip), from = 0, to = MAX;
+        boolean finite =
+                (track(clip) < 0 || clip.optString("kind").equals("video")) && !clip.has("freeze");
+        int in = clip.optInt("in"),
+                tail = Math.max(0, clip.optInt("sourceFrames", len(clip)) - in - len(clip));
+        boolean reverse = clip.optBoolean("reverse");
+        if (finite) {
+            from = Math.max(0, a - (reverse ? tail : in));
+            to = Math.min(MAX, b + (reverse ? in : tail));
+        }
+        for (int i = 0; i < clips.length(); i++) {
+            JSONObject other = clips.optJSONObject(i);
+            if (track(other) != track(clip) || clip == other) continue;
+            if (end(other) <= a) from = Math.max(from, end(other));
+            if (start(other) >= b) to = Math.min(to, start(other));
+        }
+        int first = left ? Math.max(from, Math.min(b - 1, target)) : a;
+        int last = left ? b : Math.min(to, Math.max(a + 1, target));
+        put(clip, "in", Math.max(0, in + (reverse ? b - last : first - a)));
+        if (first != a) put(clip, "timeOffset", clip.optInt("timeOffset") + first - a);
+        put(clip, "start", first);
+        put(clip, "frames", last - first);
+    }
+
     JSONObject split(JSONObject c, int at) {
         if (at <= start(c) || at >= end(c)) throw invalid();
         JSONObject tail = duplicate(c, start(c));
@@ -331,8 +368,10 @@ final class Timeline {
     }
 
     JSONObject before(JSONObject target) {
-        for (JSONObject c : ordered())
+        for (int j = 0; j < clips.length(); j++) {
+            JSONObject c = clips.optJSONObject(j);
             if (track(c) == track(target) && end(c) == start(target)) return c;
+        }
         return null;
     }
 

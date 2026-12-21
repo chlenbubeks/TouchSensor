@@ -1,0 +1,3611 @@
+{
+  "audioTracks": 1,
+  "clips": [
+    {
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Prism",
+          "look": 13,
+          "graph": {
+            "outputId": "6b8b52e0-451d-4d9c-b7d6-8ff0b03d3fbf",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "7496dd42-e709-460f-9a0d-af87cd3fb97a",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "7496dd42-e709-460f-9a0d-af87cd3fb97a",
+                "values": [
+                  1,
+                  1,
+                  0.014999999664723873,
+                  0,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "Tile1",
+                "x": 242,
+                "y": 174,
+                "id": "69401ef6-916c-44fa-aaed-28db1a063a72",
+                "type": "TILE"
+              },
+              {
+                "inputId": "7496dd42-e709-460f-9a0d-af87cd3fb97a",
+                "values": [
+                  1,
+                  1,
+                  -0.014999999664723873,
+                  0,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "Tile2",
+                "x": 242,
+                "y": -174,
+                "id": "e24c6715-b396-4ecb-8c67-e457cce22f96",
+                "type": "TILE"
+              },
+              {
+                "inputId": "7496dd42-e709-460f-9a0d-af87cd3fb97a",
+                "values": [
+                  4,
+                  1,
+                  2,
+                  3,
+                  1
+                ],
+                "name": "ChannelShuffle1",
+                "x": 242,
+                "y": 0,
+                "extraInputs": [
+                  "69401ef6-916c-44fa-aaed-28db1a063a72"
+                ],
+                "id": "d58aab1f-4c32-4998-a8a5-f68c05f017fb",
+                "type": "CHANNEL_SHUFFLE"
+              },
+              {
+                "inputId": "d58aab1f-4c32-4998-a8a5-f68c05f017fb",
+                "values": [
+                  0,
+                  1,
+                  6,
+                  3,
+                  1
+                ],
+                "name": "ChannelShuffle2",
+                "x": 484,
+                "y": 0,
+                "extraInputs": [
+                  "e24c6715-b396-4ecb-8c67-e457cce22f96"
+                ],
+                "id": "9dd06105-bb86-42ee-8296-89adfba01d3e",
+                "type": "CHANNEL_SHUFFLE"
+              },
+              {
+                "inputId": "9dd06105-bb86-42ee-8296-89adfba01d3e",
+                "values": [
+                  0.5299999713897705,
+                  0.15000000596046448,
+                  8,
+                  0.6299999952316284,
+                  0,
+                  0,
+                  1,
+                  1,
+                  0.20000000298023224,
+                  1,
+                  0,
+                  0,
+                  1
+                ],
+                "name": "Bloom1",
+                "x": 726,
+                "y": 0,
+                "id": "2ac02356-7ac1-430c-b37c-15730d915076",
+                "type": "BLOOM"
+              },
+              {
+                "inputId": "2ac02356-7ac1-430c-b37c-15730d915076",
+                "name": "Output1",
+                "x": 968,
+                "y": 0,
+                "id": "6b8b52e0-451d-4d9c-b7d6-8ff0b03d3fbf",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "6b8b52e0-451d-4d9c-b7d6-8ff0b03d3fbf",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "337219ad-bb84-44da-9899-e20c195550da.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 27
+            },
+            {
+              "value": -0.3,
+              "frame": 53
+            }
+          ],
+          "337219ad-bb84-44da-9899-e20c195550da.2": [
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ],
+          "af0d9396-5e47-407c-9698-8a93dbac0fb6.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "1410e5c7-c023-41da-a1be-8c5c312ffdfb",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "582a0979-d641-42cf-93b6-94a023ddd355",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                0,
+                -52,
+                5.400000095367432,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.0313725508749485,
+                0.05098039284348488,
+                0.21176470816135406,
+                0.24705882370471954,
+                0.9490196108818054,
+                0.8078431487083435,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "337219ad-bb84-44da-9899-e20c195550da",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "77a694b0-50e0-4b1e-8fd3-34ed269e6ee1",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "337219ad-bb84-44da-9899-e20c195550da",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "77a694b0-50e0-4b1e-8fd3-34ed269e6ee1"
+              ],
+              "id": "af0d9396-5e47-407c-9698-8a93dbac0fb6",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "5b61c69d-a3c3-4fd0-a680-abdb079538c1",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "1410e5c7-c023-41da-a1be-8c5c312ffdfb",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "af0d9396-5e47-407c-9698-8a93dbac0fb6",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "582a0979-d641-42cf-93b6-94a023ddd355",
+                null,
+                null
+              ],
+              "id": "5b61c69d-a3c3-4fd0-a680-abdb079538c1",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "1410e5c7-c023-41da-a1be-8c5c312ffdfb",
+          "version": 9
+        }
+      },
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "name": "Prism",
+      "start": 0,
+      "id": "fc730df1-d9b3-4119-8607-1815ee54874e",
+      "track": 0,
+      "uri": ""
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 54,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 7,
+        "name": "Lens pulse",
+        "graph": {
+          "outputId": "821e9038-2c18-4255-8c5a-12312cdee8fd",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "b16ab0e1-9398-4d9b-b5f4-e2edfd68a39b",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "a0b89350-ca7c-41fd-a2c0-c27b36bac3ed",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "155ac5f1-11af-4e79-aa2d-710737ac2134",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "a0b89350-ca7c-41fd-a2c0-c27b36bac3ed",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "b16ab0e1-9398-4d9b-b5f4-e2edfd68a39b",
+                null,
+                null
+              ],
+              "id": "aaf7f681-39ee-4341-bc79-c3964c8e75ed",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "aaf7f681-39ee-4341-bc79-c3964c8e75ed",
+              "bindings": {
+                "0": "0.86*(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                0,
+                0,
+                0.5,
+                0.5,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "LensDistort1",
+              "x": 484,
+              "y": 0,
+              "id": "1ffe5a13-155f-4b0c-a750-5eafb3f29cfd",
+              "type": "LENS_DISTORT"
+            },
+            {
+              "inputId": "1ffe5a13-155f-4b0c-a750-5eafb3f29cfd",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "821e9038-2c18-4255-8c5a-12312cdee8fd",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "821e9038-2c18-4255-8c5a-12312cdee8fd",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Kaleidoscope",
+          "look": 26,
+          "graph": {
+            "outputId": "3494495b-fda1-4a53-b9b9-a2dfa8b8a109",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "8ce23aa0-1ffb-441d-b45f-efcd49df8538",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "8ce23aa0-1ffb-441d-b45f-efcd49df8538",
+                "values": [
+                  8,
+                  13,
+                  1.2300000190734863,
+                  0.5,
+                  0.5,
+                  3,
+                  1
+                ],
+                "name": "Kaleidoscope1",
+                "x": 242,
+                "y": 0,
+                "id": "97f320f8-bb7a-48f0-9539-e67b891cd5d4",
+                "type": "KALEIDOSCOPE"
+              },
+              {
+                "inputId": "97f320f8-bb7a-48f0-9539-e67b891cd5d4",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "3494495b-fda1-4a53-b9b9-a2dfa8b8a109",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "3494495b-fda1-4a53-b9b9-a2dfa8b8a109",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "d1c70360-c62b-4838-a85f-f0519c4fa352.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.08,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "08c5d154-2c67-4d43-a3fc-bb75e17f3a1d.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ],
+          "08c5d154-2c67-4d43-a3fc-bb75e17f3a1d.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": -1.3,
+              "frame": 27
+            },
+            {
+              "value": -0.3,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "23a251e4-9371-4c72-85d2-e6a6a6a70755",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "6fe4d3de-1b25-473a-866a-db1090401df0",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                3,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.16862745583057404,
+                0.04313725605607033,
+                0.250980406999588,
+                1,
+                0.5960784554481506,
+                0.29411765933036804,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "08c5d154-2c67-4d43-a3fc-bb75e17f3a1d",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "a3126f20-5a9d-4aec-a4ab-3d2c716942a3",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "08c5d154-2c67-4d43-a3fc-bb75e17f3a1d",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "a3126f20-5a9d-4aec-a4ab-3d2c716942a3"
+              ],
+              "id": "d1c70360-c62b-4838-a85f-f0519c4fa352",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "459fdfa3-9d88-45bd-b64d-8c1e18484e85",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "23a251e4-9371-4c72-85d2-e6a6a6a70755",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "d1c70360-c62b-4838-a85f-f0519c4fa352",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "6fe4d3de-1b25-473a-866a-db1090401df0",
+                null,
+                null
+              ],
+              "id": "459fdfa3-9d88-45bd-b64d-8c1e18484e85",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "23a251e4-9371-4c72-85d2-e6a6a6a70755",
+          "version": 9
+        }
+      },
+      "name": "Kaleidoscope",
+      "id": "6a27e866-84d6-4304-8ecb-a48ef6e094da",
+      "track": 0
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 108,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 5,
+        "name": "Solarize",
+        "graph": {
+          "outputId": "4f699a7f-7d82-431a-a277-144eac7267b3",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "60e57788-e903-412b-bcf5-6201068b37c1",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "621f7fee-f797-4006-8992-7dd91979b31b",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "7fbb246f-9226-44f0-b38e-0405e3002b7d",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "621f7fee-f797-4006-8992-7dd91979b31b",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "60e57788-e903-412b-bcf5-6201068b37c1",
+                null,
+                null
+              ],
+              "id": "c313e752-d7c6-4b24-8db1-7ce895ede611",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "c313e752-d7c6-4b24-8db1-7ce895ede611",
+              "bindings": {
+                "0": "(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                1,
+                1,
+                1,
+                1,
+                0
+              ],
+              "name": "Invert1",
+              "x": 484,
+              "y": 0,
+              "id": "f26b57ce-8cbe-4ae2-a1f6-164ea078cb30",
+              "type": "INVERT"
+            },
+            {
+              "inputId": "f26b57ce-8cbe-4ae2-a1f6-164ea078cb30",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "4f699a7f-7d82-431a-a277-144eac7267b3",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "4f699a7f-7d82-431a-a277-144eac7267b3",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Electric edges",
+          "look": 18,
+          "graph": {
+            "outputId": "126438c0-a00c-462b-8a7c-0589f5cf751f",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "63fc88be-b756-4697-bbc8-5afd8a7b16f0",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "63fc88be-b756-4697-bbc8-5afd8a7b16f0",
+                "values": [
+                  2,
+                  0,
+                  2,
+                  0,
+                  0.15000000596046448,
+                  0.8899999856948853,
+                  1
+                ],
+                "name": "EdgeDetect1",
+                "x": 242,
+                "y": 0,
+                "id": "2b91d17b-ffe6-4920-b577-6e5a52891607",
+                "type": "EDGE_DETECT"
+              },
+              {
+                "inputId": "2b91d17b-ffe6-4920-b577-6e5a52891607",
+                "values": [
+                  0.20999999344348907,
+                  0.15000000596046448,
+                  7,
+                  1.7999999523162842,
+                  0,
+                  0,
+                  1,
+                  1,
+                  0.20000000298023224,
+                  1,
+                  0,
+                  0,
+                  1
+                ],
+                "name": "Bloom1",
+                "x": 484,
+                "y": 0,
+                "id": "85b2605f-d0d4-48bf-861f-abc8e882d5e7",
+                "type": "BLOOM"
+              },
+              {
+                "inputId": "85b2605f-d0d4-48bf-861f-abc8e882d5e7",
+                "name": "Output1",
+                "x": 726,
+                "y": 0,
+                "id": "126438c0-a00c-462b-8a7c-0589f5cf751f",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "126438c0-a00c-462b-8a7c-0589f5cf751f",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "e5d5e870-8afd-46a0-8ec5-9a3d643fdf0d.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "e7d13b2d-4332-474c-bf6c-81614b0126bc.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 27
+            },
+            {
+              "value": 1.6,
+              "frame": 53
+            }
+          ],
+          "e7d13b2d-4332-474c-bf6c-81614b0126bc.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "b3942a25-65f8-439a-abae-4a43a039876d",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "b506e320-41fa-477f-89c5-ed61edc6a9ba",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                1,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.01568627543747425,
+                0.08627451211214066,
+                0.1921568661928177,
+                0.5764706134796143,
+                0.6627451181411743,
+                1,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "e7d13b2d-4332-474c-bf6c-81614b0126bc",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "99b9133b-032b-49d1-9f04-47255c15cc2e",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "e7d13b2d-4332-474c-bf6c-81614b0126bc",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "99b9133b-032b-49d1-9f04-47255c15cc2e"
+              ],
+              "id": "e5d5e870-8afd-46a0-8ec5-9a3d643fdf0d",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "73bd9e4a-778e-49fc-9c58-7d460d90748c",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "b3942a25-65f8-439a-abae-4a43a039876d",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "e5d5e870-8afd-46a0-8ec5-9a3d643fdf0d",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "b506e320-41fa-477f-89c5-ed61edc6a9ba",
+                null,
+                null
+              ],
+              "id": "73bd9e4a-778e-49fc-9c58-7d460d90748c",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "b3942a25-65f8-439a-abae-4a43a039876d",
+          "version": 9
+        }
+      },
+      "name": "Electric edges",
+      "id": "b3fe054e-b039-4cff-9e4d-2951fe3a25f9",
+      "track": 0
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 162,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 2,
+        "name": "Pixel burst",
+        "graph": {
+          "outputId": "d2a9aa2f-409e-4bb4-9a44-96690251565e",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "fe23a5c8-ff7a-4db6-838d-29aa94fc0c01",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "9503d55e-8657-48ab-8002-40ee289d595a",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "81f924aa-ad42-434c-99ec-3e2504ba96fb",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "9503d55e-8657-48ab-8002-40ee289d595a",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "fe23a5c8-ff7a-4db6-838d-29aa94fc0c01",
+                null,
+                null
+              ],
+              "id": "547e2a60-80bc-4b7d-910e-ae4536d0f633",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "547e2a60-80bc-4b7d-910e-ae4536d0f633",
+              "bindings": {
+                "0": "1+48*(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                10,
+                -1,
+                1
+              ],
+              "name": "Pixelate1",
+              "x": 484,
+              "y": 0,
+              "id": "020a75b6-bde9-4218-9ed4-d821650aa0b8",
+              "type": "PIXELATE"
+            },
+            {
+              "inputId": "020a75b6-bde9-4218-9ed4-d821650aa0b8",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "d2a9aa2f-409e-4bb4-9a44-96690251565e",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "d2a9aa2f-409e-4bb4-9a44-96690251565e",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "VHS drift",
+          "look": 33,
+          "graph": {
+            "outputId": "8cb44f56-1c52-40ab-bd7e-1ee754ad5f91",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "d4cbdbdc-215b-4035-97d3-d2089178547d",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "d4cbdbdc-215b-4035-97d3-d2089178547d",
+                "values": [
+                  1,
+                  1,
+                  0.006000000052154064,
+                  0,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "Tile1",
+                "x": 242,
+                "y": 174,
+                "id": "16021e1e-fab1-4cda-a917-7a978c2c76cf",
+                "type": "TILE"
+              },
+              {
+                "inputId": "d4cbdbdc-215b-4035-97d3-d2089178547d",
+                "values": [
+                  1,
+                  1,
+                  -0.006000000052154064,
+                  0,
+                  2,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "Tile2",
+                "x": 242,
+                "y": -174,
+                "id": "04bd9317-093b-4348-8729-616ef382aae8",
+                "type": "TILE"
+              },
+              {
+                "inputId": "d4cbdbdc-215b-4035-97d3-d2089178547d",
+                "values": [
+                  4,
+                  1,
+                  2,
+                  3,
+                  1
+                ],
+                "name": "ChannelShuffle1",
+                "x": 242,
+                "y": 0,
+                "extraInputs": [
+                  "16021e1e-fab1-4cda-a917-7a978c2c76cf"
+                ],
+                "id": "b524b803-6d82-409d-b8f5-14810b5c59a7",
+                "type": "CHANNEL_SHUFFLE"
+              },
+              {
+                "inputId": "b524b803-6d82-409d-b8f5-14810b5c59a7",
+                "values": [
+                  0,
+                  1,
+                  6,
+                  3,
+                  1
+                ],
+                "name": "ChannelShuffle2",
+                "x": 484,
+                "y": 0,
+                "extraInputs": [
+                  "04bd9317-093b-4348-8729-616ef382aae8"
+                ],
+                "id": "e05a6e08-7284-4fe4-a8e2-85a38977c449",
+                "type": "CHANNEL_SHUFFLE"
+              },
+              {
+                "values": [
+                  23,
+                  17,
+                  2.299999952316284,
+                  2,
+                  1,
+                  1,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0.5,
+                  1,
+                  0
+                ],
+                "name": "Noise1",
+                "x": 484,
+                "y": 174,
+                "id": "632e487b-e514-4f8b-9ad0-5666a2941616",
+                "type": "NOISE"
+              },
+              {
+                "inputId": "e05a6e08-7284-4fe4-a8e2-85a38977c449",
+                "values": [
+                  0.03999999910593033,
+                  0,
+                  0,
+                  0,
+                  0.5,
+                  0.5,
+                  0,
+                  0,
+                  0,
+                  1,
+                  2,
+                  0
+                ],
+                "name": "Displace1",
+                "x": 726,
+                "y": 0,
+                "extraInputs": [
+                  "632e487b-e514-4f8b-9ad0-5666a2941616"
+                ],
+                "id": "276d2440-0c6e-4126-b945-85808fbc9eee",
+                "type": "DISPLACE"
+              },
+              {
+                "values": [
+                  1,
+                  41,
+                  0.5,
+                  0,
+                  0.27000001072883606,
+                  0,
+                  0,
+                  0,
+                  1,
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "name": "Grid1",
+                "x": 726,
+                "y": 174,
+                "id": "e3179fa6-e78b-4b46-8fa1-c303037cd117",
+                "type": "GRID"
+              },
+              {
+                "inputId": "e3179fa6-e78b-4b46-8fa1-c303037cd117",
+                "values": [
+                  2,
+                  0.47999998927116394,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "Composite1",
+                "x": 968,
+                "y": 0,
+                "extraInputs": [
+                  "276d2440-0c6e-4126-b945-85808fbc9eee",
+                  null,
+                  null
+                ],
+                "id": "fd7319ae-9ae7-43b7-9aad-b72e15634ac0",
+                "type": "COMPOSITE"
+              },
+              {
+                "inputId": "fd7319ae-9ae7-43b7-9aad-b72e15634ac0",
+                "values": [
+                  0,
+                  0.8100000023841858,
+                  1,
+                  120,
+                  360,
+                  0
+                ],
+                "name": "HSVAdjust1",
+                "x": 1210,
+                "y": 0,
+                "id": "378c62cd-b2d8-4d31-8404-3f77c3f43b86",
+                "type": "HSV_ADJUST"
+              },
+              {
+                "inputId": "378c62cd-b2d8-4d31-8404-3f77c3f43b86",
+                "name": "Output1",
+                "x": 1452,
+                "y": 0,
+                "id": "8cb44f56-1c52-40ab-bd7e-1ee754ad5f91",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "8cb44f56-1c52-40ab-bd7e-1ee754ad5f91",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "96ce2668-6dcd-4b2a-b38e-4c22099ff78b.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "a67da444-70cc-4227-a235-03e16310221a.2": [
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ],
+          "a67da444-70cc-4227-a235-03e16310221a.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 27
+            },
+            {
+              "value": -0.3,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "c0a36b0a-8cca-4119-ad86-3aa69e75edd1",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "f41a52e5-a3a4-4a09-86cc-ee80e418b95f",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                0,
+                -52,
+                5.400000095367432,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.0313725508749485,
+                0.05098039284348488,
+                0.21176470816135406,
+                0.24705882370471954,
+                0.9490196108818054,
+                0.8078431487083435,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "a67da444-70cc-4227-a235-03e16310221a",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "193938f8-8de0-4d51-82c5-0a75e3fdea4f",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "a67da444-70cc-4227-a235-03e16310221a",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "193938f8-8de0-4d51-82c5-0a75e3fdea4f"
+              ],
+              "id": "96ce2668-6dcd-4b2a-b38e-4c22099ff78b",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "d59841df-9583-43b8-bd33-5cc9188f68b3",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "c0a36b0a-8cca-4119-ad86-3aa69e75edd1",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "96ce2668-6dcd-4b2a-b38e-4c22099ff78b",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "f41a52e5-a3a4-4a09-86cc-ee80e418b95f",
+                null,
+                null
+              ],
+              "id": "d59841df-9583-43b8-bd33-5cc9188f68b3",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "c0a36b0a-8cca-4119-ad86-3aa69e75edd1",
+          "version": 9
+        }
+      },
+      "name": "VHS drift",
+      "id": "10869dec-b549-49b7-969b-4565f92fcd41",
+      "track": 0
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 216,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 3,
+        "name": "Whip pan",
+        "graph": {
+          "outputId": "ed389f9c-6fc2-4371-9c5c-da941fab28d3",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "5dc99ec7-a5be-41b1-a93f-1d2099d62ac3",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "e6e833ce-daf3-41a7-87aa-1ee7998f70a1",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "6f8caafb-7b46-45cf-8839-9014db495b3c",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "e6e833ce-daf3-41a7-87aa-1ee7998f70a1",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "5dc99ec7-a5be-41b1-a93f-1d2099d62ac3",
+                null,
+                null
+              ],
+              "id": "c2a724e5-ff12-41c4-897a-bd53d765bb51",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "c2a724e5-ff12-41c4-897a-bd53d765bb51",
+              "bindings": {
+                "0": "31*(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                6,
+                0,
+                1,
+                1
+              ],
+              "name": "Blur1",
+              "x": 484,
+              "y": 0,
+              "id": "c839ddba-08fa-4998-a929-3d44ef82dd95",
+              "type": "BLUR"
+            },
+            {
+              "inputId": "c839ddba-08fa-4998-a929-3d44ef82dd95",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "ed389f9c-6fc2-4371-9c5c-da941fab28d3",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "ed389f9c-6fc2-4371-9c5c-da941fab28d3",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Mirror",
+          "look": 24,
+          "graph": {
+            "outputId": "e5f3de15-264e-435f-b2ae-a6800af4386e",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "3ca0d085-dba5-40e0-9c64-4b855fed9fa6",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "3ca0d085-dba5-40e0-9c64-4b855fed9fa6",
+                "values": [
+                  2,
+                  1,
+                  0,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "Tile1",
+                "x": 242,
+                "y": 0,
+                "id": "5433d5cb-b9ac-4ef7-9ac4-59f56c34d162",
+                "type": "TILE"
+              },
+              {
+                "inputId": "5433d5cb-b9ac-4ef7-9ac4-59f56c34d162",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "e5f3de15-264e-435f-b2ae-a6800af4386e",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "e5f3de15-264e-435f-b2ae-a6800af4386e",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "6194119c-9005-4ed3-b8ad-a8c9fccc0a84.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.08,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "6bd4aac1-d02d-48e7-8909-885e6c7afece.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": -1.3,
+              "frame": 27
+            },
+            {
+              "value": -0.3,
+              "frame": 53
+            }
+          ],
+          "6bd4aac1-d02d-48e7-8909-885e6c7afece.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "33ba8e50-66f0-4370-86ba-fb44779854dc",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "f46c0a82-daf5-4cd3-bf8a-c4adf50bec76",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                3,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.16862745583057404,
+                0.04313725605607033,
+                0.250980406999588,
+                1,
+                0.5960784554481506,
+                0.29411765933036804,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "6bd4aac1-d02d-48e7-8909-885e6c7afece",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "5ae6fe7f-c34f-4a03-a00b-b1be7c124457",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "6bd4aac1-d02d-48e7-8909-885e6c7afece",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "5ae6fe7f-c34f-4a03-a00b-b1be7c124457"
+              ],
+              "id": "6194119c-9005-4ed3-b8ad-a8c9fccc0a84",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "dcfd5055-c15b-4175-a940-1d778fb687a1",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "33ba8e50-66f0-4370-86ba-fb44779854dc",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "6194119c-9005-4ed3-b8ad-a8c9fccc0a84",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "f46c0a82-daf5-4cd3-bf8a-c4adf50bec76",
+                null,
+                null
+              ],
+              "id": "dcfd5055-c15b-4175-a940-1d778fb687a1",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "33ba8e50-66f0-4370-86ba-fb44779854dc",
+          "version": 9
+        }
+      },
+      "name": "Mirror",
+      "id": "10f32fb0-bf45-41f9-abf7-6f5946c20bbe",
+      "track": 0
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 270,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 0,
+        "name": "Flash",
+        "graph": {
+          "outputId": "f8e10ca8-4116-4886-bc20-b13f0aed0329",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "52132190-d0b1-4662-ac7b-8b72a8d7a646",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "5c6fe184-cd04-4822-a7f3-ec2fc1ddd489",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "fec717e2-11e6-4cd9-a91b-2200e9b732ef",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "5c6fe184-cd04-4822-a7f3-ec2fc1ddd489",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "52132190-d0b1-4662-ac7b-8b72a8d7a646",
+                null,
+                null
+              ],
+              "id": "02fc8cf9-d1f1-4317-95e3-1364f60358a4",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "02fc8cf9-d1f1-4317-95e3-1364f60358a4",
+              "bindings": {
+                "0": ".86*(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                0,
+                1,
+                1,
+                1,
+                0,
+                1,
+                0,
+                1,
+                0
+              ],
+              "name": "Level1",
+              "x": 484,
+              "y": 0,
+              "id": "e9f68863-8bf6-4784-93b2-e0a364f0fb3d",
+              "type": "LEVEL"
+            },
+            {
+              "inputId": "e9f68863-8bf6-4784-93b2-e0a364f0fb3d",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "f8e10ca8-4116-4886-bc20-b13f0aed0329",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "f8e10ca8-4116-4886-bc20-b13f0aed0329",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "41b25d79-85e7-42e1-8426-8c9f5a0136c5.2": [
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.55,
+                "frame": 27
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 53
+              }
+            ],
+            "41b25d79-85e7-42e1-8426-8c9f5a0136c5.1": [
+              {
+                "shape": "Smooth",
+                "value": 0,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 177,
+                "frame": 27
+              },
+              {
+                "shape": "Smooth",
+                "value": 360,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Orbit",
+          "look": 30,
+          "graph": {
+            "outputId": "0971f5b6-2a29-4764-9576-673d55f5ddec",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "d2ea6247-3692-4d33-af4c-ddeccd39e4d2",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "d2ea6247-3692-4d33-af4c-ddeccd39e4d2",
+                "values": [
+                  9,
+                  0,
+                  1,
+                  0.5,
+                  0.5,
+                  3,
+                  1
+                ],
+                "name": "Kaleidoscope1",
+                "x": 242,
+                "y": 0,
+                "id": "41b25d79-85e7-42e1-8426-8c9f5a0136c5",
+                "type": "KALEIDOSCOPE"
+              },
+              {
+                "inputId": "41b25d79-85e7-42e1-8426-8c9f5a0136c5",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "0971f5b6-2a29-4764-9576-673d55f5ddec",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "0971f5b6-2a29-4764-9576-673d55f5ddec",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "62618313-8407-4e44-89f1-031594e60124.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "18fdf84b-da77-445b-89ca-0ea3e4ad76fe.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ],
+          "18fdf84b-da77-445b-89ca-0ea3e4ad76fe.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 27
+            },
+            {
+              "value": 1.6,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "6ee6fd23-39b3-4d09-a290-7e61149dbf81",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "1750afec-9245-4e2a-92a2-4fde485d05ae",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                1,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.01568627543747425,
+                0.08627451211214066,
+                0.1921568661928177,
+                0.5764706134796143,
+                0.6627451181411743,
+                1,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "18fdf84b-da77-445b-89ca-0ea3e4ad76fe",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "68bc668a-40bf-4b5e-9c53-d822c6773c8d",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "18fdf84b-da77-445b-89ca-0ea3e4ad76fe",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "68bc668a-40bf-4b5e-9c53-d822c6773c8d"
+              ],
+              "id": "62618313-8407-4e44-89f1-031594e60124",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "45d02c1d-be45-4a32-b2e5-62b8a5d74ecf",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "6ee6fd23-39b3-4d09-a290-7e61149dbf81",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "62618313-8407-4e44-89f1-031594e60124",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "1750afec-9245-4e2a-92a2-4fde485d05ae",
+                null,
+                null
+              ],
+              "id": "45d02c1d-be45-4a32-b2e5-62b8a5d74ecf",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "6ee6fd23-39b3-4d09-a290-7e61149dbf81",
+          "version": 9
+        }
+      },
+      "name": "Orbit",
+      "id": "94778ec3-b227-4edf-98ca-fd383211fd37",
+      "track": 0
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 324,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 1,
+        "name": "Defocus",
+        "graph": {
+          "outputId": "89d58a1f-c8c7-4b36-afa3-4d61f234dfd4",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "0ef5a6cf-ad72-459a-a385-9820aeb92dec",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "bbd72e7d-4780-4728-a194-a0858f7f664d",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "2319b056-1682-4fa6-99aa-9432d07bfd9d",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "bbd72e7d-4780-4728-a194-a0858f7f664d",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "0ef5a6cf-ad72-459a-a385-9820aeb92dec",
+                null,
+                null
+              ],
+              "id": "5d80ec7e-2ca0-44b2-b657-6d6a4a25162c",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "5d80ec7e-2ca0-44b2-b657-6d6a4a25162c",
+              "bindings": {
+                "0": "18*(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                6,
+                -1,
+                1,
+                0
+              ],
+              "name": "Blur1",
+              "x": 484,
+              "y": 0,
+              "id": "15dc39fb-e23e-41de-a082-4cb87f09c6df",
+              "type": "BLUR"
+            },
+            {
+              "inputId": "15dc39fb-e23e-41de-a082-4cb87f09c6df",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "89d58a1f-c8c7-4b36-afa3-4d61f234dfd4",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "89d58a1f-c8c7-4b36-afa3-4d61f234dfd4",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Heat haze",
+          "look": 31,
+          "graph": {
+            "outputId": "05904d04-a67b-4b63-9a17-5fddfe4df1f7",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "03717a02-1d0d-4d77-935a-878d8243d004",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "values": [
+                  9,
+                  17,
+                  1.7300000190734863,
+                  2,
+                  1,
+                  1,
+                  1,
+                  0,
+                  0,
+                  1,
+                  0.5,
+                  1,
+                  0
+                ],
+                "name": "Noise1",
+                "x": 0,
+                "y": 174,
+                "id": "4e8aa6f9-51d3-445f-83ff-ed3bc9ac86e1",
+                "type": "NOISE"
+              },
+              {
+                "inputId": "03717a02-1d0d-4d77-935a-878d8243d004",
+                "values": [
+                  0.02500000037252903,
+                  0.0729999989271164,
+                  0,
+                  0,
+                  0.5,
+                  0.5,
+                  0,
+                  0,
+                  0,
+                  1,
+                  2,
+                  0
+                ],
+                "name": "Displace1",
+                "x": 242,
+                "y": 0,
+                "extraInputs": [
+                  "4e8aa6f9-51d3-445f-83ff-ed3bc9ac86e1"
+                ],
+                "id": "280bf6c2-723a-442f-af6f-a8aebd6eeb0a",
+                "type": "DISPLACE"
+              },
+              {
+                "inputId": "280bf6c2-723a-442f-af6f-a8aebd6eeb0a",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "05904d04-a67b-4b63-9a17-5fddfe4df1f7",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "05904d04-a67b-4b63-9a17-5fddfe4df1f7",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "62110fcf-65f9-4d49-acef-e3b09a67d1dc.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "87ae4ded-60e6-46c3-95c7-6012ed81adad.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 27
+            },
+            {
+              "value": -0.3,
+              "frame": 53
+            }
+          ],
+          "87ae4ded-60e6-46c3-95c7-6012ed81adad.2": [
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "0828f616-b6ec-4e7a-845b-4172bafd2944",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "554af8c3-f0b2-4cb1-bb61-dc876f6b07b5",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                0,
+                -52,
+                5.400000095367432,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.0313725508749485,
+                0.05098039284348488,
+                0.21176470816135406,
+                0.24705882370471954,
+                0.9490196108818054,
+                0.8078431487083435,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "87ae4ded-60e6-46c3-95c7-6012ed81adad",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "55d63a50-4a93-4249-b562-6b7d77656188",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "87ae4ded-60e6-46c3-95c7-6012ed81adad",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "55d63a50-4a93-4249-b562-6b7d77656188"
+              ],
+              "id": "62110fcf-65f9-4d49-acef-e3b09a67d1dc",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "cd80e12e-2978-4715-b440-254672427daf",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "0828f616-b6ec-4e7a-845b-4172bafd2944",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "62110fcf-65f9-4d49-acef-e3b09a67d1dc",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "554af8c3-f0b2-4cb1-bb61-dc876f6b07b5",
+                null,
+                null
+              ],
+              "id": "cd80e12e-2978-4715-b440-254672427daf",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "0828f616-b6ec-4e7a-845b-4172bafd2944",
+          "version": 9
+        }
+      },
+      "name": "Heat haze",
+      "id": "fdf6054d-ceb4-4a7d-b599-bd0739c0c832",
+      "track": 0
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 378,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 6,
+        "name": "Color sweep",
+        "graph": {
+          "outputId": "90b178c5-acb2-4099-aa5b-f9bbac5af681",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "3978a00a-6f05-4c33-90c3-9756962f6cf3",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "c230f923-a114-4392-9054-2f9770efe5f1",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "e61245e2-b64c-41f4-a7db-e4f8758583e9",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "c230f923-a114-4392-9054-2f9770efe5f1",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "3978a00a-6f05-4c33-90c3-9756962f6cf3",
+                null,
+                null
+              ],
+              "id": "87b85de8-7d02-4b31-a4e3-cfb5b1c6cbaf",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "87b85de8-7d02-4b31-a4e3-cfb5b1c6cbaf",
+              "bindings": {
+                "0": "165*(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                0,
+                1,
+                1,
+                120,
+                360,
+                0
+              ],
+              "name": "HSVAdjust1",
+              "x": 484,
+              "y": 0,
+              "id": "1425db30-f545-4a4e-9cea-f0955ce27fc9",
+              "type": "HSV_ADJUST"
+            },
+            {
+              "inputId": "1425db30-f545-4a4e-9cea-f0955ce27fc9",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "90b178c5-acb2-4099-aa5b-f9bbac5af681",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "90b178c5-acb2-4099-aa5b-f9bbac5af681",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Data blocks",
+          "look": 37,
+          "graph": {
+            "outputId": "75cfc97b-b66f-44f7-8930-94bc8cb4e628",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "8d2c3073-546c-4236-98b4-95fb6fa94cf2",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "8d2c3073-546c-4236-98b4-95fb6fa94cf2",
+                "values": [
+                  4,
+                  14,
+                  1
+                ],
+                "name": "Pixelate1",
+                "x": 242,
+                "y": 0,
+                "id": "c18536f3-9d59-41be-97e8-a8cf46da8500",
+                "type": "PIXELATE"
+              },
+              {
+                "values": [
+                  17,
+                  17,
+                  1.6200000047683716,
+                  2,
+                  1,
+                  1,
+                  1,
+                  0,
+                  0,
+                  2,
+                  0.5,
+                  1,
+                  0
+                ],
+                "name": "Noise1",
+                "x": 242,
+                "y": 174,
+                "id": "f49039bf-05a1-46bb-8c90-17b7e4dfd11b",
+                "type": "NOISE"
+              },
+              {
+                "inputId": "c18536f3-9d59-41be-97e8-a8cf46da8500",
+                "values": [
+                  0.27000001072883606,
+                  0.019999999552965164,
+                  0,
+                  0,
+                  0.5,
+                  0.5,
+                  0,
+                  0,
+                  0,
+                  1,
+                  2,
+                  0
+                ],
+                "name": "Displace1",
+                "x": 484,
+                "y": 0,
+                "extraInputs": [
+                  "f49039bf-05a1-46bb-8c90-17b7e4dfd11b"
+                ],
+                "id": "7c2fd283-4fe6-4c28-b9c4-617df612bb07",
+                "type": "DISPLACE"
+              },
+              {
+                "inputId": "7c2fd283-4fe6-4c28-b9c4-617df612bb07",
+                "values": [
+                  6,
+                  0,
+                  1
+                ],
+                "name": "Posterize1",
+                "x": 726,
+                "y": 0,
+                "id": "860be00c-a36b-4073-b3ed-f773a3e419bb",
+                "type": "POSTERIZE"
+              },
+              {
+                "inputId": "860be00c-a36b-4073-b3ed-f773a3e419bb",
+                "name": "Output1",
+                "x": 968,
+                "y": 0,
+                "id": "75cfc97b-b66f-44f7-8930-94bc8cb4e628",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "75cfc97b-b66f-44f7-8930-94bc8cb4e628",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "811d7671-cd9c-4ec3-8923-dfb6cfc784d9.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.08,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "b3308c9c-723c-4e14-ad3d-64ffbc1ad1c7.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": -1.3,
+              "frame": 27
+            },
+            {
+              "value": -0.3,
+              "frame": 53
+            }
+          ],
+          "b3308c9c-723c-4e14-ad3d-64ffbc1ad1c7.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "6ff88ab9-fc1e-44a7-a03b-f325f1657163",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "416f6909-ed0c-4e89-92c1-48bd372f94f5",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                3,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.16862745583057404,
+                0.04313725605607033,
+                0.250980406999588,
+                1,
+                0.5960784554481506,
+                0.29411765933036804,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "b3308c9c-723c-4e14-ad3d-64ffbc1ad1c7",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "e86e802d-b896-4576-8e20-e20d884e9302",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "b3308c9c-723c-4e14-ad3d-64ffbc1ad1c7",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "e86e802d-b896-4576-8e20-e20d884e9302"
+              ],
+              "id": "811d7671-cd9c-4ec3-8923-dfb6cfc784d9",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "850ac02e-7fcf-4bad-b539-80a8be163b10",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "6ff88ab9-fc1e-44a7-a03b-f325f1657163",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "811d7671-cd9c-4ec3-8923-dfb6cfc784d9",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "416f6909-ed0c-4e89-92c1-48bd372f94f5",
+                null,
+                null
+              ],
+              "id": "850ac02e-7fcf-4bad-b539-80a8be163b10",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "6ff88ab9-fc1e-44a7-a03b-f325f1657163",
+          "version": 9
+        }
+      },
+      "name": "Data blocks",
+      "id": "3ec273b2-105c-4e31-adff-7bba387ad58d",
+      "track": 0
+    },
+    {
+      "frames": 54,
+      "color": -16185056,
+      "in": 0,
+      "kind": "solid",
+      "start": 432,
+      "uri": "",
+      "transition": {
+        "frames": 17,
+        "transitionId": 4,
+        "name": "Exposure dip",
+        "graph": {
+          "outputId": "70da1a51-ed49-40c4-b70e-e70c4c74a64b",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "35a1d031-25ad-440c-b4b3-f27efac2a972",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "name": "ClipB",
+              "x": 0,
+              "y": 174,
+              "id": "76b8744b-ffbd-47c7-818e-6ceafa9c55ab",
+              "type": "IMAGE",
+              "uri": "clip:B"
+            },
+            {
+              "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Progress",
+              "x": 242,
+              "y": 181,
+              "id": "34ec516b-5adc-40c6-9955-46c0e6b5104f",
+              "type": "MATH_CONSTANT"
+            },
+            {
+              "inputId": "76b8744b-ffbd-47c7-818e-6ceafa9c55ab",
+              "bindings": {
+                "1": "op('Progress')['chan1']"
+              },
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 242,
+              "y": 0,
+              "extraInputs": [
+                "35a1d031-25ad-440c-b4b3-f27efac2a972",
+                null,
+                null
+              ],
+              "id": "f0a1df17-9350-4592-bae6-2611b5509fe1",
+              "type": "COMPOSITE"
+            },
+            {
+              "inputId": "f0a1df17-9350-4592-bae6-2611b5509fe1",
+              "bindings": {
+                "0": "-0.94*(4*op('Progress')['chan1']*(1-op('Progress')['chan1']))"
+              },
+              "values": [
+                0,
+                1,
+                1,
+                1,
+                0,
+                1,
+                0,
+                1,
+                0
+              ],
+              "name": "Level1",
+              "x": 484,
+              "y": 0,
+              "id": "be022aba-f265-43c8-9580-ffbc0c4205b1",
+              "type": "LEVEL"
+            },
+            {
+              "inputId": "be022aba-f265-43c8-9580-ffbc0c4205b1",
+              "name": "Output1",
+              "x": 726,
+              "y": 0,
+              "id": "70da1a51-ed49-40c4-b70e-e70c4c74a64b",
+              "type": "OUTPUT"
+            }
+          ],
+          "previewId": "70da1a51-ed49-40c4-b70e-e70c4c74a64b",
+          "version": 9
+        }
+      },
+      "fx": [
+        {
+          "curves": {
+            "mix": [
+              {
+                "shape": "Smooth",
+                "value": 0.68,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1,
+                "frame": 27
+              },
+              {
+                "value": 0.86,
+                "frame": 53
+              }
+            ]
+          },
+          "name": "Sunrise",
+          "look": 15,
+          "graph": {
+            "outputId": "577e012e-7eb3-408d-a5b9-6addf3709445",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "0f796f5f-0ff0-43bc-b484-19a9d902310a",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "values": [
+                  0,
+                  90,
+                  1,
+                  0,
+                  0,
+                  0.5,
+                  0.5,
+                  0.9700000286102295,
+                  0.3799999952316284,
+                  0.12999999523162842,
+                  0.3700000047683716,
+                  0.14000000059604645,
+                  0.6700000166893005,
+                  1,
+                  1,
+                  0
+                ],
+                "name": "Ramp1",
+                "x": 0,
+                "y": 174,
+                "id": "b44f25cb-0986-4f86-b452-424a7a41b872",
+                "type": "RAMP"
+              },
+              {
+                "inputId": "b44f25cb-0986-4f86-b452-424a7a41b872",
+                "values": [
+                  8,
+                  0.7699999809265137,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "Composite1",
+                "x": 242,
+                "y": 0,
+                "extraInputs": [
+                  "0f796f5f-0ff0-43bc-b484-19a9d902310a",
+                  null,
+                  null
+                ],
+                "id": "03dcf92c-9fff-4f13-a57f-2cc3b0839d7f",
+                "type": "COMPOSITE"
+              },
+              {
+                "inputId": "03dcf92c-9fff-4f13-a57f-2cc3b0839d7f",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "577e012e-7eb3-408d-a5b9-6addf3709445",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "577e012e-7eb3-408d-a5b9-6addf3709445",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 54,
+      "nodes": {
+        "curves": {
+          "1ab04b90-f64e-4974-a845-8523099fc7fc.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 27
+            },
+            {
+              "value": 5.5,
+              "frame": 53
+            }
+          ],
+          "b080603a-1940-4297-8faa-148776d3b455.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 27
+            },
+            {
+              "value": 0.18,
+              "frame": 53
+            }
+          ],
+          "1ab04b90-f64e-4974-a845-8523099fc7fc.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 27
+            },
+            {
+              "value": 1.6,
+              "frame": 53
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "54ea23b4-9772-49e2-a71c-e96f76a0e510",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "e6f47cfe-e80f-49ee-9577-e9f734c0f656",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                1,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.01568627543747425,
+                0.08627451211214066,
+                0.1921568661928177,
+                0.5764706134796143,
+                0.6627451181411743,
+                1,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "1ab04b90-f64e-4974-a845-8523099fc7fc",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "e0a9cca0-6a76-4cc5-9761-7eb79490e147",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "1ab04b90-f64e-4974-a845-8523099fc7fc",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "e0a9cca0-6a76-4cc5-9761-7eb79490e147"
+              ],
+              "id": "b080603a-1940-4297-8faa-148776d3b455",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "628aab4d-449a-422a-8868-29f4e0f71518",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "54ea23b4-9772-49e2-a71c-e96f76a0e510",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "b080603a-1940-4297-8faa-148776d3b455",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "e6f47cfe-e80f-49ee-9577-e9f734c0f656",
+                null,
+                null
+              ],
+              "id": "628aab4d-449a-422a-8868-29f4e0f71518",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "54ea23b4-9772-49e2-a71c-e96f76a0e510",
+          "version": 9
+        }
+      },
+      "name": "Sunrise",
+      "id": "a3685086-7ded-47a7-902b-7446cb1e7c76",
+      "track": 0
+    }
+  ],
+  "format": "TouchSensor.Timeline",
+  "name": "Signal Bloom",
+  "width": 1280,
+  "fps": 30,
+  "videoTracks": 2,
+  "markers": [
+    {
+      "at": 54,
+      "color": -7221761,
+      "name": "Lens pulse"
+    },
+    {
+      "at": 108,
+      "color": -21634,
+      "name": "Solarize"
+    },
+    {
+      "at": 162,
+      "color": -7221761,
+      "name": "Pixel burst"
+    },
+    {
+      "at": 216,
+      "color": -21634,
+      "name": "Whip pan"
+    },
+    {
+      "at": 270,
+      "color": -7221761,
+      "name": "Flash"
+    },
+    {
+      "at": 324,
+      "color": -21634,
+      "name": "Defocus"
+    },
+    {
+      "at": 378,
+      "color": -7221761,
+      "name": "Color sweep"
+    },
+    {
+      "at": 432,
+      "color": -21634,
+      "name": "Exposure dip"
+    }
+  ],
+  "version": 1,
+  "height": 720
+}
