@@ -90,6 +90,9 @@ final class TopProgram {
                     // A fixed media index is independent of the export clock.
                     if (Math.round(step.safeValue(0)) != 2 || !bindings.isEmpty()) return false;
                     break;
+                case TOP_CAMERA_MOVE:
+                    if (step.value(4) != 0 || bindings.containsKey(4)) return false;
+                    break;
                 case NOISE:
                     if (step.value(2) != 0f || bindings.containsKey(2)) return false;
                     break;
@@ -202,6 +205,9 @@ final class TopProgram {
                     int mode = Math.round(op.step.safeValue(0));
                     dynamic |= !op.bindings.isEmpty() || mode == 0 || mode == 1
                             && op.step.safeValue(1) >= .5f && op.step.safeValue(2) != 0 && op.step.safeValue(5) < .5f;
+                    break;
+                case TOP_CAMERA_MOVE:
+                    dynamic |= op.step.value(4) != 0 || op.bindings.containsKey(4);
                     break;
                 case NOISE:
                     dynamic |= op.step.value(2) != 0 || op.bindings.containsKey(2);

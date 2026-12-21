@@ -16,32 +16,232 @@ import java.util.*;
  */
 final class TimelineLooks {
     static final String[] EN = {
-        "Amber hour", "Ice blue", "Bleach bypass", "Teal & orange", "Faded film", "Silver print",
-                "Infrared", "Sepia",
-        "Rose mist", "Vignette", "Light leak", "Dream glow", "Light streaks", "Prism",
-                "Soft highlights", "Sunrise",
-        "Two-tone ink", "Pencil", "Electric edges", "Blueprint", "Comic print", "Night vision",
-                "Thermal", "Hologram",
-        "Mirror", "Four mirrors", "Kaleidoscope", "Cut glass", "Tiled lens", "Bulge", "Orbit",
-                "Heat haze",
-        "RGB split", "VHS drift", "CRT", "Film grain", "Broken glass", "Data blocks", "Scan lines",
-                "Signal loss",
-        "Motion smear", "Miniature", "Threshold", "Edge light", "Embossed foil", "Luma detail",
-                "Halation", "Soft skin"
+        "Amber hour",
+        "Ice blue",
+        "Bleach bypass",
+        "Teal & orange",
+        "Faded film",
+        "Silver print",
+        "Infrared",
+        "Sepia",
+        "Rose mist",
+        "Vignette",
+        "Light leak",
+        "Dream glow",
+        "Light streaks",
+        "Prism",
+        "Soft highlights",
+        "Sunrise",
+        "Two-tone ink",
+        "Pencil",
+        "Electric edges",
+        "Blueprint",
+        "Comic print",
+        "Night vision",
+        "Thermal",
+        "Hologram",
+        "Mirror",
+        "Four mirrors",
+        "Kaleidoscope",
+        "Cut glass",
+        "Tiled lens",
+        "Bulge",
+        "Orbit",
+        "Heat haze",
+        "RGB split",
+        "VHS drift",
+        "CRT",
+        "Film grain",
+        "Broken glass",
+        "Data blocks",
+        "Scan lines",
+        "Signal loss",
+        "Motion smear",
+        "Miniature",
+        "Threshold",
+        "Edge light",
+        "Embossed foil",
+        "Luma detail",
+        "Halation",
+        "Soft skin",
+        "Face blur",
+        "Mosaic patch",
+        "Redaction bar",
+        "Spotlight",
+        "Magnifier",
+        "Soft background",
+        "Focus box",
+        "Color window",
+        "Auto levels",
+        "Auto white balance",
+        "Lift shadows",
+        "Compress highlights",
+        "Cool tungsten",
+        "Vibrance",
+        "Low light",
+        "Remove green cast",
+        "Edge-aware denoise",
+        "Chroma denoise",
+        "Midtone clarity",
+        "Color isolation",
+        "Hue replacement",
+        "Directional blur",
+        "Zoom blur",
+        "Spin blur",
+        "Tilt shift",
+        "Blurred fill",
+        "Round corners",
+        "Photo frame",
+        "Picture in picture",
+        "Cinema bars",
+        "Caption shade",
+        "Handheld",
+        "Impact shake",
+        "Slow push",
+        "Photo pan",
+        "Bass zoom"
     };
     static final String[] RU = {
-        "Янтарный час", "Лёд", "Без отбеливания", "Бирюза и медь", "Выцветшая плёнка", "Серебро",
-                "Инфракрасный", "Сепия",
-        "Розовый туман", "Виньетка", "Засветка", "Сияние", "Шлейфы света", "Призма", "Мягкий свет",
-                "Рассвет",
-        "Две краски", "Карандаш", "Неоновый контур", "Чертёж", "Комикс", "Ночное зрение",
-                "Тепловизор", "Голограмма",
-        "Зеркало", "Четыре зеркала", "Калейдоскоп", "Грани", "Мультилинза", "Лупа", "Орбита",
-                "Марево",
-        "Сдвиг RGB", "Кассета VHS", "Кинескоп", "Зерно", "Битое стекло", "Блоки данных", "Строки",
-                "Потеря сигнала",
-        "Смаз", "Миниатюра", "Порог", "Свет по краям", "Фольга", "Детали", "Ореол", "Мягкая кожа"
+        "Янтарный час",
+        "Лёд",
+        "Без отбеливания",
+        "Бирюза и медь",
+        "Выцветшая плёнка",
+        "Серебро",
+        "Инфракрасный",
+        "Сепия",
+        "Розовый туман",
+        "Виньетка",
+        "Засветка",
+        "Сияние",
+        "Шлейфы света",
+        "Призма",
+        "Мягкий свет",
+        "Рассвет",
+        "Две краски",
+        "Карандаш",
+        "Неоновый контур",
+        "Чертёж",
+        "Комикс",
+        "Ночное зрение",
+        "Тепловизор",
+        "Голограмма",
+        "Зеркало",
+        "Четыре зеркала",
+        "Калейдоскоп",
+        "Грани",
+        "Мультилинза",
+        "Выпуклая линза",
+        "Орбита",
+        "Марево",
+        "Сдвиг RGB",
+        "Кассета VHS",
+        "Кинескоп",
+        "Зерно",
+        "Битое стекло",
+        "Блоки данных",
+        "Строки",
+        "Потеря сигнала",
+        "Смаз",
+        "Миниатюра",
+        "Порог",
+        "Свет по краям",
+        "Фольга",
+        "Детали",
+        "Ореол",
+        "Мягкая кожа",
+        "Скрыть лицо",
+        "Мозаика на участке",
+        "Скрыть текст",
+        "Подсветить объект",
+        "Лупа",
+        "Размыть фон",
+        "Рамка на объекте",
+        "Цвет в области",
+        "Автоконтраст",
+        "Автобаланс белого",
+        "Осветлить тени",
+        "Смягчить света",
+        "Убрать желтизну",
+        "Сочность",
+        "Тёмный кадр",
+        "Убрать зелень",
+        "Уменьшить шум",
+        "Цветовой шум",
+        "Локальный контраст",
+        "Оставить один цвет",
+        "Заменить цвет",
+        "Смаз по углу",
+        "Зум-размытие",
+        "Вращение",
+        "Полоса фокуса",
+        "Размытые поля",
+        "Скруглить углы",
+        "Белая рамка",
+        "Картинка в картинке",
+        "Кинополосы",
+        "Тень для титров",
+        "С рук",
+        "Удар камеры",
+        "Плавный наезд",
+        "Панорама фото",
+        "Зум под бас"
     };
+    // Never renumber a saved look. "look" is persisted in projects and favorite IDs.
+    static final int EDIT_BASE = 48;
+    private static final String[] KEYWORDS = {
+        "лицо номер цензура блюр локально номерной знак blur area hide privacy license plate",
+        "лицо номер цензура пиксели pixelate blur block",
+        "цензура замазать закрыть чёрная полоса black censor text privacy cover",
+        "прожектор затемнить фон фокус highlight dim background",
+        "приблизить зум круг увеличение деталь zoom magnify",
+        "портрет фокус глубина bokeh background blur portrait",
+        "выделить обводка контур указатель label border callout",
+        "выделить цвет чб фон spotlight isolate black white",
+        "авто уровни контраст exposure auto contrast",
+        "авто цвет температура оттенок баланс белого grey world correct",
+        "детали темно тёмный lighten dark",
+        "пересвет яркость светлые участки exposure whites",
+        "желтый жёлтый лампа баланс белого холодный white balance correct yellow",
+        "блеклый цвет насыщенность boost saturation",
+        "экспозиция темно тёмный ночь осветлить exposure brighten night",
+        "люминесцентный свет оттенок баланс белого tint fluorescent",
+        "шумоподавление сгладить зерно фото видео кожа noise reduction grain",
+        "шумоподавление цветные точки noise reduction color speckles",
+        "убрать дымку чёткость структура резкость sharpness detail haze",
+        "красный черно-белый выделение диапазон hue red monochrome",
+        "оттенок перекрасить выборочный синий change color selective blue",
+        "движение скорость размытие motion blur speed",
+        "радиальный смаз скорость наезд размытие radial blur speed",
+        "смаз радиальный поворот размытие radial motion swirl blur",
+        "размытие макет миниатюра фокус глубина blur miniature tilt-shift",
+        "вертикальное видео заполнить фон вписать обои портрет без полос blur fill background"
+            + " portrait",
+        "скругление прозрачный фон рамка cutout rounded edges transparent",
+        "фото тень поля карточка border white print shadow",
+        "пип вставка окно в углу реакция pip inset overlay reaction",
+        "чёрные полосы каше формат кино cinematic black letterbox 2.39",
+        "затемнение градиент субтитры фон текст gradient subtitles lower third",
+        "живая камера дрожание качание тряска handheld shake",
+        "встряска дрожание толчок shake hit bump",
+        "приближение зум движение камера медленно zoom ken burns",
+        "анимация движение камера слайд горизонтально pan ken burns",
+        "музыка звук бас аудио ритм бит пульс audio beat reactive punch"
+    };
+
+    static int group(int id) {
+        if (id < EDIT_BASE) return 5 + id / 8;
+        if (id < 56) return 0;
+        if (id < 69) return 1;
+        if (id < 73) return 2;
+        if (id < 79) return 3;
+        return 4;
+    }
+
+    static String terms(int id) {
+        return EN[id] + " " + RU[id] + (id < EDIT_BASE ? "" : " " + KEYWORDS[id - EDIT_BASE]);
+    }
+
     static final String[] TRANS_EN = {
         "Flash",
         "Defocus",
@@ -205,6 +405,75 @@ final class TimelineLooks {
         return b.finish(EN[id]);
     }
 
+    /** Copy the time base with the preset rather than baking a trimmed clip's offset into keys. */
+    static JSONObject capture(JSONObject spec, JSONObject clip) {
+        JSONObject out = parse(spec.toString());
+        if (clip != null && out.has("curves"))
+            put(out, "presetTiming", obj("start", clip.optInt("timeOffset"), "frames", len(clip)));
+        return out;
+    }
+
+    static JSONObject paste(JSONObject preset, int offset, int length) {
+        JSONObject result = parse(preset.toString());
+        JSONObject span = result.optJSONObject("presetTiming");
+        result.remove("presetTiming");
+        JSONObject curves = result.optJSONObject("curves");
+        if (span == null || curves == null) return result; // 1.1 presets use absolute key times.
+        int from = span.optInt("start"), n = Math.max(1, span.optInt("frames", 1));
+        if (offset == from && n == length) return result;
+        JSONObject scaled = obj();
+        for (Iterator<String> it = curves.keys(); it.hasNext(); ) {
+            String name = it.next();
+            org.json.JSONArray points = curves.optJSONArray(name);
+            if (points == null || points.length() == 0) continue;
+            TreeMap<Integer, JSONObject> keys = new TreeMap<>();
+            for (int j = 0; j < points.length(); j++) {
+                JSONObject point = points.optJSONObject(j);
+                if (point == null) continue;
+                int at = point.optInt("frame");
+                if (at < from || at >= from + n) continue;
+                int f =
+                        offset
+                                + (int)
+                                        Math.round(
+                                                (at - (double) from)
+                                                        * (length - 1)
+                                                        / Math.max(1, n - 1));
+                if (f == offset && at != from || f == offset + length - 1 && at != from + n - 1)
+                    continue;
+                keys.put(f, point);
+            }
+            // Preserve exact endpoints even when the source has been trimmed through a curve.
+            for (int frame : new int[] {offset, offset + length - 1}) {
+                if (!keys.containsKey(frame) || length == 1)
+                    keys.put(
+                            frame,
+                            obj(
+                                    "shape",
+                                    "Smooth",
+                                    "value",
+                                    curve(points, frame == offset ? from : from + n - 1, 0)));
+            }
+            org.json.JSONArray retimed = list(scaled, name);
+            for (Map.Entry<Integer, JSONObject> e : keys.entrySet())
+                retimed.put(put(e.getValue(), "frame", e.getKey()));
+        }
+        put(result, "curves", scaled);
+        return result;
+    }
+
+    private void card(
+            int background,
+            float zoom,
+            float x,
+            float y,
+            float rounding,
+            float border,
+            float shadow) {
+        add(TOP_CARD, 0, background, 1, zoom, 2, x, 3, y, 4, rounding, 5, border, 6, shadow);
+        put(spec, "fitMedia", true);
+    }
+
     private void recipe(int i) {
         switch (i) {
             case 0 -> matrix(1.14f, .99f, .79f, .045f, .012f, .02f).add(TOP_LUMA_LEVEL, 1, 1.13f);
@@ -324,6 +593,55 @@ final class TimelineLooks {
                 original.y = 174;
             }
             case 47 -> overlay(BLUR, 0, .52f, 0, 4, 2, 1).add(LEVEL, 1, 1.05f, 2, 1.12f);
+            case 48 -> add(TOP_REGION, 3, .29f, 4, .45f, 5, 1, 6, .1f, 7, .9f);
+            case 49 -> add(TOP_REGION, 0, 1, 3, .42f, 4, .29f, 5, .12f, 6, 0, 7, .52f);
+            case 50 -> add(TOP_REGION, 0, 2, 3, .58f, 4, .17f, 5, 0, 6, 0, 7, 1, 8, 0, 9, 0, 10, 0);
+            case 51 -> add(TOP_REGION, 0, 3, 3, .59f, 4, .76f, 5, 1, 6, .38f, 7, .69f);
+            case 52 ->
+                    add(TOP_REGION, 0, 4, 3, .34f, 4, .58f, 5, 1, 6, 0, 7, .34f, 8, 1, 9, 1, 10, 1);
+            case 53 -> add(TOP_REGION, 0, 5, 3, .65f, 4, 1.08f, 5, 1, 6, .45f, 7, .58f);
+            case 54 -> add(TOP_REGION, 0, 6, 3, .47f, 4, .51f, 5, .18f, 6, 0, 7, .43f);
+            case 55 -> add(TOP_REGION, 0, 7, 3, .56f, 4, .88f, 5, 1, 6, .32f, 7, 1);
+            case 56 -> add(TOP_BALANCE, 1, 0, 6, .87f, 8, 2);
+            case 57 -> add(TOP_BALANCE, 1, 0, 7, .86f);
+            case 58 -> add(TOP_BALANCE, 1, .72f);
+            case 59 -> add(TOP_BALANCE, 1, 0, 2, -.81f);
+            case 60 -> add(TOP_BALANCE, 1, 0, 4, -.54f, 5, .07f);
+            case 61 -> add(TOP_BALANCE, 1, 0, 3, .9f);
+            case 62 -> add(TOP_BALANCE, 0, .57f, 1, .43f, 2, -.8f, 3, .12f);
+            case 63 -> add(TOP_BALANCE, 1, 0, 5, .5f);
+            case 64 -> add(TOP_CLEANUP, 0, .92f, 1, .83f, 2, .25f);
+            case 65 -> add(TOP_CLEANUP, 0, 0, 1, 1, 2, .4f);
+            case 66 -> add(TOP_CLEANUP, 0, 0, 1, 0, 3, .89f, 4, .53f);
+            case 67 -> add(TOP_HUE_RANGE, 0, 8, 1, 25, 2, 13);
+            case 68 -> add(TOP_HUE_RANGE, 0, 225, 1, 35, 2, 24, 3, -74, 5, 1);
+            case 69 -> add(TOP_MOTION_BLUR, 0, 0, 1, .62f, 2, 20, 7, 13);
+            case 70 -> add(TOP_MOTION_BLUR, 0, 1, 1, .8f, 7, 13);
+            case 71 -> add(TOP_MOTION_BLUR, 0, 2, 1, .68f, 7, 13);
+            case 72 -> add(TOP_MOTION_BLUR, 0, 3, 1, .49f, 2, -9, 5, .16f, 6, .27f);
+            case 73 -> card(0, .92f, .5f, .5f, .03f, 0, .28f);
+            case 74 -> card(1, .95f, .5f, .5f, .32f, 0, 0);
+            case 75 -> card(1, .81f, .5f, .45f, .04f, .04f, .48f);
+            case 76 -> card(1, .36f, .95f, .91f, .16f, .008f, .58f);
+            case 77 -> add(TOP_MATTE_BARS, 0, 0, 1, 2.39f);
+            case 78 -> add(TOP_MATTE_BARS, 0, 1, 2, .42f, 3, 1, 4, .86f);
+            case 79 -> add(TOP_CAMERA_MOVE, 0, 1.026f, 4, .24f, 5, 1.17f);
+            case 80 -> {
+                add(TOP_CAMERA_MOVE, 0, 1.06f, 4, .88f, 5, 7.3f);
+                keys(current, 4, .94f, .43f, .12f, 0, 0);
+            }
+            case 81 -> {
+                add(TOP_CAMERA_MOVE, 0, 1.05f, 4, 0);
+                keys(current, 0, 1.025f, 1.28f);
+            }
+            case 82 -> {
+                add(TOP_CAMERA_MOVE, 0, 1.28f, 4, 0);
+                keys(current, 1, .03f, .97f);
+            }
+            case 83 -> {
+                add(TOP_CAMERA_MOVE, 0, 1.07f, 4, 0);
+                put(child(spec, "bands"), current.id + ".0", obj("band", 0, "gain", .54f));
+            }
             default -> throw invalid();
         }
     }

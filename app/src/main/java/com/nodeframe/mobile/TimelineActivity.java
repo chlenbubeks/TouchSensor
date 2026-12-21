@@ -46,6 +46,10 @@ public final class TimelineActivity extends Activity {
             sidebar.removeView(filters);
             filters = null;
         }
+        if (monitor != null && monitor.region != null) {
+            monitor.region = null;
+            request();
+        }
         if (monitor != null) monitor.audition = null;
     }
 
@@ -186,6 +190,10 @@ public final class TimelineActivity extends Activity {
     public void onBackPressed() {
         if (full) {
             fullscreen();
+            return;
+        }
+        if (monitor != null && monitor.region != null) {
+            monitor.region.back.run();
             return;
         }
         if (monitor != null && monitor.mode != 0) {
@@ -998,6 +1006,7 @@ public final class TimelineActivity extends Activity {
         repeat = false;
         int at = frame, rev = revision;
         Timeline snapshot = frozen;
+        TimelineRegion editing = monitor.region;
         int[] size = snapshot.settings().previewSize(requestedWidth);
         worker.execute(
                 () -> {
@@ -1006,7 +1015,14 @@ public final class TimelineActivity extends Activity {
                     try {
                         if (renderer == null)
                             renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
-                        result = renderer.render(snapshot, at, size[0], size[1]);
+                        JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
+                        if (focus != null
+                                && active(focus, at)
+                                && !"adjust".equals(focus.optString("kind"))) {
+                            result =
+                                    renderer.effectInput(
+                                            snapshot, focus, at, editing.index, size[0], size[1]);
+                        } else result = renderer.render(snapshot, at, size[0], size[1]);
                     } catch (Exception ex) {
                         issue =
                                 ex.getMessage() == null
@@ -1019,7 +1035,7 @@ public final class TimelineActivity extends Activity {
                             () -> {
                                 if (destroyed) return;
                                 rendering = false;
-                                if (rev == revision) {
+                                if (rev == revision && editing == monitor.region) {
                                     if (!error.isEmpty() && !lastError.equals(error))
                                         message(error);
                                     lastError = error;

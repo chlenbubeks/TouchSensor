@@ -78,6 +78,11 @@ final class TimelineRenderer implements AutoCloseable {
 
     Bitmap sourceFrame(JSONObject c, int frame, int fps, int w, int h, int proxy)
             throws IOException {
+        return fit(rawFrame(c, frame, fps, w, h, proxy), w, h, c.optBoolean("fit"));
+    }
+
+    private Bitmap rawFrame(JSONObject c, int frame, int fps, int w, int h, int proxy)
+            throws IOException {
         String path = c.optString("uri"), kind = c.optString("kind");
         if (kind.equals("solid")) {
             Bitmap b = blank(w, h);
@@ -150,7 +155,7 @@ final class TimelineRenderer implements AutoCloseable {
             }
         }
         if (image) stills.put(key, raw);
-        return fit(raw, w, h, c.optBoolean("fit"));
+        return raw;
     }
 
     Bitmap fit(Bitmap raw, int w, int h, boolean contain) {
@@ -243,17 +248,72 @@ final class TimelineRenderer implements AutoCloseable {
         return n >= 2 && k >= 0 && k < n;
     }
 
+    // A picture-frame preset can request an uncropped source without changing the clip.
+    // Turning the preset off (or deleting it) restores the user's framing.
+    static boolean contain(JSONObject c, int clock, float[] bands) {
+        if (c.optBoolean("fit")) return true;
+        JSONArray effects = c.optJSONArray("fx");
+        for (int i = 0; effects != null && i < effects.length(); i++) {
+            JSONObject spec = effects.optJSONObject(i);
+            if (spec.optBoolean("fitMedia")
+                    && !spec.optBoolean("off")
+                    && value(spec, "mix", 1, clock, bands) > 0) return true;
+        }
+        return false;
+    }
+
+    /** Preview and track in the same coordinates as the effect, before motion, mask and grade. */
+    Bitmap effectInput(Timeline t, JSONObject c, int at, int index, int w, int h)
+            throws IOException {
+        video.beginPicture();
+        int clock = local(c, at) + c.optInt("timeOffset");
+        float[] bands = audio.bands(t, at);
+        Bitmap raw = rawFrame(c, at, t.fps, w, h, 0);
+        return frameStack(t, c, raw, fit(raw, w, h, c.optBoolean("fit")), clock, bands, index);
+    }
+
+    // For a partial-strength card blend against the original crop, not the padded
+    // foreground. Decode only once. The extra branch is needed only for a mixed card.
+    Bitmap frameStack(
+            Timeline t, JSONObject c, Bitmap raw, Bitmap base, int clock, float[] bands, int count)
+            throws IOException {
+        int w = base.getWidth(), h = base.getHeight();
+        if (c.optBoolean("fit")
+                || (long) raw.getWidth() * h == (long) raw.getHeight() * w
+                || !contain(c, clock, bands)) return stack(t, c, base, clock, bands, count);
+        JSONArray fx = c.optJSONArray("fx");
+        for (int i = 0; i < Math.min(count, fx.length()); i++) {
+            JSONObject spec = fx.optJSONObject(i);
+            if (!spec.optBoolean("fitMedia") || spec.optBoolean("off")) continue;
+            float power = clamp(value(spec, "mix", 1, clock, bands));
+            if (power <= 0) continue;
+            Bitmap normal = power >= 1 ? null : stack(t, c, base, clock, bands, i);
+            Bitmap fitted = stack(t, c, fit(raw, w, h, true), clock, bands, i);
+            Bitmap cur = renderEffect(spec, fitted, null, 0, clock, t.fps, bands, power, normal);
+            for (int j = i + 1; j < Math.min(count, fx.length()); j++)
+                cur = effect(fx.optJSONObject(j), cur, null, 0, clock, t.fps, bands);
+            return cur;
+        }
+        return stack(t, c, base, clock, bands, count);
+    }
+
+    private Bitmap stack(Timeline t, JSONObject c, Bitmap cur, int clock, float[] bands, int count)
+            throws IOException {
+        if (c.has("nodes"))
+            cur = effect(c.optJSONObject("nodes"), cur, null, 0, clock, t.fps, bands);
+        JSONArray fx = c.optJSONArray("fx");
+        for (int j = 0; j < Math.min(count, fx.length()); j++)
+            cur = effect(fx.optJSONObject(j), cur, null, 0, clock, t.fps, bands);
+        return cur;
+    }
+
     Bitmap clip(Timeline t, JSONObject c, int at, Bitmap back, int w, int h, float[] bands)
             throws IOException {
         boolean adjust = c.optString("kind").equals("adjust");
         int offset = local(c, at), clock = offset + c.optInt("timeOffset");
-        Bitmap base = adjust ? back : sourceFrame(c, at, t.fps, w, h, t.data.optInt("proxy"));
-        Bitmap cur = base;
-        if (c.has("nodes"))
-            cur = effect(c.optJSONObject("nodes"), cur, null, 0, clock, t.fps, bands);
-        JSONArray fx = c.optJSONArray("fx");
-        for (int j = 0; j < fx.length(); j++)
-            cur = effect(fx.optJSONObject(j), cur, null, 0, clock, t.fps, bands);
+        Bitmap raw = adjust ? back : rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"));
+        Bitmap base = fit(raw, w, h, c.optBoolean("fit"));
+        Bitmap cur = frameStack(t, c, raw, base, clock, bands, Integer.MAX_VALUE);
         JSONObject grade = c.optJSONObject("colorGrade");
         if (grade != null && grade.length() > 0) {
             String key = grade.toString();
@@ -348,6 +408,20 @@ final class TimelineRenderer implements AutoCloseable {
             throws IOException {
         float power = clamp(value(spec, "mix", 1, offset, bands));
         if (power == 0 || spec.optBoolean("off")) return src;
+        return renderEffect(spec, src, b, p, offset, fps, bands, power, src);
+    }
+
+    private Bitmap renderEffect(
+            JSONObject spec,
+            Bitmap src,
+            Bitmap b,
+            float p,
+            int offset,
+            int fps,
+            float[] bands,
+            float power,
+            Bitmap normal)
+            throws IOException {
         String key = graphKeys.computeIfAbsent(spec, JSONObject::toString);
         TimelineGraph graph = graphs.get(key);
         if (graph == null) {
@@ -362,7 +436,7 @@ final class TimelineRenderer implements AutoCloseable {
                         false);
         return power >= 1
                 ? out
-                : MontagePixels.blend(src, out, Montage.Transition.DISSOLVE, power, 0);
+                : MontagePixels.blend(normal, out, Montage.Transition.DISSOLVE, power, 0);
     }
 
     @Override

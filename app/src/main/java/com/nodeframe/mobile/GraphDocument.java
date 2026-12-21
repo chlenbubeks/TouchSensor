@@ -147,6 +147,24 @@ public final class GraphDocument {
                 case "Прямоугольник" -> "Rectangle";
                 case "Поток" -> "Stream";
                 case "Вспышка" -> "Burst";
+                case "Размыть область" -> "Region blur";
+                case "Мозаика" -> "Mosaic";
+                case "Закрыть цветом" -> "Cover";
+                case "Затемнить фон" -> "Spotlight";
+                case "Лупа" -> "Magnifier";
+                case "Размыть фон" -> "Defocus background";
+                case "Обводка" -> "Outline";
+                case "Цвет в области" -> "Color spotlight";
+                case "По направлению" -> "Directional";
+                case "К центру" -> "Zoom blur";
+                case "По окружности" -> "Spin blur";
+                case "Полоса резкости" -> "Tilt shift";
+                case "Размытая копия" -> "Blurred copy";
+                case "Без фона" -> "Transparent";
+                case "Цвет фона" -> "Solid color";
+                case "Киноформат" -> "Cinema bars";
+                case "Градиент снизу" -> "Bottom gradient";
+                case "Градиент сверху" -> "Top gradient";
                 default -> choice;
             };
         }
@@ -857,7 +875,83 @@ public final class GraphDocument {
                 c("Размер источника", "Source fit", 1, "Вписать", "Заполнить", "Растянуть"),
                 c("Время источника", "Source clock", 0, "Фрагмент", "Проект"),
                 p("Мягкость границ", "Edge softness", .035f, 0, 1, .005f),
-                p("Сдвиг, кадры", "Frame offset", 0, -300, 300, 1));
+                p("Сдвиг, кадры", "Frame offset", 0, -300, 300, 1)),
+        TOP_REGION("Region FX", 1,
+                c("Режим", "Mode", 0, "Размыть область", "Мозаика", "Закрыть цветом", "Затемнить фон", "Лупа", "Размыть фон", "Обводка", "Цвет в области"),
+                p("Центр X", "Center X", .5f, 0, 1, .01f),
+                p("Центр Y", "Center Y", .5f, 0, 1, .01f),
+                p("Ширина", "Width", .36f, .01f, 1.5f, .01f),
+                p("Высота", "Height", .34f, .01f, 1.5f, .01f),
+                p("Скругление", "Roundness", .27f, 0, 1, .01f),
+                p("Растушёвка", "Feather", .09f, 0, 1, .01f),
+                p("Сила", "Amount", .6f, 0, 1, .01f),
+                p("Красный", "Red", 1, 0, 1, .01f),
+                p("Зелёный", "Green", .82f, 0, 1, .01f),
+                p("Синий", "Blue", .17f, 0, 1, .01f)),
+        TOP_BALANCE("Image Balance", 1,
+                p("Экспозиция, EV", "Exposure, EV", 0, -3, 3, .01f),
+                p("Тени", "Shadows", .38f, -1, 1, .01f),
+                p("Света", "Highlights", 0, -1, 1, .01f),
+                p("Сочность", "Vibrance", 0, -1, 1, .01f),
+                p("Температура", "Temperature", 0, -1, 1, .01f),
+                p("Оттенок", "Tint", 0, -1, 1, .01f),
+                p("Автоконтраст", "Auto contrast", 0, 0, 1, .01f),
+                p("Автобаланс белого", "Auto white balance", 0, 0, 1, .01f),
+                p("Отсечение, %", "Clip tails, %", 1, 0, 10, .1f)),
+        TOP_CLEANUP("Detail Repair", 1,
+                p("Шум яркости", "Luma denoise", .7f, 0, 1, .01f),
+                p("Шум цвета", "Chroma denoise", .58f, 0, 1, .01f),
+                p("Порог границ", "Edge threshold", .16f, .01f, 1, .01f),
+                p("Чёткость", "Clarity", 0, -1, 1, .01f),
+                p("Радиус", "Radius", .35f, 0, 1, .01f)),
+        TOP_HUE_RANGE("Hue Range", 1,
+                p("Цвет, °", "Hue, °", 0, 0, 360, 1),
+                p("Диапазон, °", "Width, °", 22, 0, 180, 1),
+                p("Мягкость, °", "Falloff, °", 20, 0, 180, 1),
+                p("Сдвиг тона, °", "Hue shift, °", 0, -180, 180, 1),
+                p("Насыщенность внутри", "Inside saturation", 1, 0, 2, .01f),
+                p("Насыщенность снаружи", "Outside saturation", 0, 0, 2, .01f),
+                p("Мин. насыщенность", "Min saturation", .1f, 0, 1, .01f)),
+        TOP_MOTION_BLUR("Lens Blur", 1,
+                c("Режим", "Mode", 0, "По направлению", "К центру", "По окружности", "Полоса резкости"),
+                p("Длина", "Length", .42f, 0, 1, .01f),
+                p("Угол, °", "Angle, °", 0, -180, 180, 1),
+                p("Центр X", "Center X", .5f, 0, 1, .01f),
+                p("Центр Y", "Center Y", .5f, 0, 1, .01f),
+                p("В фокусе", "In focus", .24f, 0, 1, .01f),
+                p("Растушёвка", "Feather", .24f, 0, 1, .01f),
+                p("Выборки", "Samples", 9, 2, 24, 1)),
+        TOP_CARD("Picture Frame", 1,
+                c("Фон", "Background", 0, "Размытая копия", "Без фона", "Цвет фона"),
+                p("Масштаб", "Scale", .87f, .05f, 1, .01f),
+                p("Позиция X", "Position X", .5f, 0, 1, .01f),
+                p("Позиция Y", "Position Y", .5f, 0, 1, .01f),
+                p("Скругление", "Roundness", .08f, 0, 1, .01f),
+                p("Толщина рамки", "Border width", .01f, 0, .15f, .001f),
+                p("Тень", "Shadow", .5f, 0, 1, .01f),
+                p("Размытие фона", "Backdrop blur", .7f, 0, 1, .01f),
+                p("Яркость фона", "Backdrop brightness", .6f, 0, 1.5f, .01f),
+                p("Красный", "Red", 1, 0, 1, .01f),
+                p("Зелёный", "Green", 1, 0, 1, .01f),
+                p("Синий", "Blue", 1, 0, 1, .01f)),
+        TOP_MATTE_BARS("Frame Matte", 1,
+                c("Режим", "Mode", 0, "Киноформат", "Градиент снизу", "Градиент сверху"),
+                p("Формат кадра", "Aspect ratio", 2.39f, .3f, 4, .01f),
+                p("Высота", "Height", .38f, 0, 1, .01f),
+                p("Мягкость", "Softness", .96f, 0, 1, .01f),
+                p("Плотность", "Opacity", 1, 0, 1, .01f),
+                p("Красный", "Red", 0, 0, 1, .01f),
+                p("Зелёный", "Green", 0, 0, 1, .01f),
+                p("Синий", "Blue", 0, 0, 1, .01f)),
+        TOP_CAMERA_MOVE("Camera Move", 1,
+                p("Масштаб", "Zoom", 1.04f, 1, 3, .01f),
+                p("Центр X", "Center X", .5f, 0, 1, .01f),
+                p("Центр Y", "Center Y", .5f, 0, 1, .01f),
+                p("Поворот, °", "Rotation, °", 0, -45, 45, .1f),
+                p("Дрожание", "Shake", .23f, 0, 1, .01f),
+                p("Частота, Гц", "Frequency, Hz", 1.6f, 0, 18, .1f),
+                p("Фаза", "Phase", 0, 0, 1, .01f),
+                c("Автокадрирование", "Auto crop", 1, "Выкл.", "Вкл."));
 
         private final String namePrefix;
         private final String title;

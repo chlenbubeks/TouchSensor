@@ -16,6 +16,14 @@ final class NodeReference {
 
     private static String page(GraphDocument.Type type) {
         return switch (type) {
+            case TOP_REGION -> "Matte_TOP";
+            case TOP_BALANCE -> "Level_TOP";
+            case TOP_CLEANUP -> "Blur_TOP";
+            case TOP_HUE_RANGE -> "HSV_Adjust_TOP";
+            case TOP_MOTION_BLUR -> "Blur_TOP";
+            case TOP_CARD -> "Fit_TOP";
+            case TOP_MATTE_BARS -> "Rectangle_TOP";
+            case TOP_CAMERA_MOVE -> "Transform_TOP";
             case TOP_ADD -> "Add_TOP";
             case TOP_ANALYZE -> "Analyze_TOP";
             case TOP_ANTI_ALIAS -> "Anti_Alias_TOP";

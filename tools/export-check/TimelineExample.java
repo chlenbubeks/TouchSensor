@@ -121,8 +121,51 @@ public final class TimelineExample {
         return t;
     }
 
+    // Each chapter is an independent stack that can also be saved as user presets.
+    public static Timeline focusLab() {
+        int n = 48;
+        int[][] looks = {{53, 52}, {82, 51, 54}, {81, 70}, {68, 73}, {79, 72}, {61, 80, 77}};
+        Timeline t = new Timeline("Focus Lab", 1280, 720, 30);
+        String[] chapter = {"Magnifier", "Focus box", "Push in", "Recolor", "Handheld", "Impact"};
+        for (int i = 0; i < looks.length; i++) {
+            JSONObject clip = t.add("solid", chapter[i], "", 0, n * i, n);
+            put(clip, "color", 0xff101222);
+            put(clip, "nodes", scene(new int[] {0, 1, 1, 2, 0, 1}[i], n));
+            for (int id : looks[i]) {
+                JSONObject fx = TimelineLooks.make(id, 0, n);
+                GraphDocument doc = GraphDocument.fromJson(fx.optString("graph"));
+                GraphDocument.Node node =
+                        doc.nodes().stream()
+                                .filter(k -> k.type != IMAGE && k.type != OUTPUT)
+                                .findFirst()
+                                .get();
+                String key = node.id + ".";
+                JSONObject curves = child(fx, "curves");
+                if (node.type == TOP_REGION) {
+                    put(curves, key + 1, tween(n, .26, .56, .73));
+                    put(curves, key + 2, tween(n, .47, .56, .36));
+                    put(fx, key + 3, i == 0 ? .33 : .38);
+                    put(fx, key + 4, i == 0 ? .585 : .39);
+                    put(fx, key + 5, i == 0 ? 1 : .13);
+                    if (id == 53) put(fx, key + 7, .36);
+                    if (id == 54) put(fx, key + 7, .2);
+                }
+                if (id == 70) put(curves, key + 1, tween(n, .93, 0, .24));
+                if (id == 68) put(curves, key + 3, tween(n, -136, 0, 106));
+                if (id == 73) put(curves, key + 1, tween(n, .57, .74, .92));
+                if (id == 72) put(curves, key + 4, tween(n, .06, .42, .89));
+                list(clip, "fx").put(fx);
+            }
+            t.marker(i * n, chapter[i], i % 2 == 0 ? 0xff94dffd : 0xffff9a70);
+        }
+        return t;
+    }
+
     public static void main(String[] args) throws Exception {
-        Timeline t = args.length > 2 && "signal".equals(args[2]) ? signalBloom() : sample();
+        Timeline t =
+                args.length > 2 && "focus".equals(args[2])
+                        ? focusLab()
+                        : args.length > 2 && "signal".equals(args[2]) ? signalBloom() : sample();
         Files.writeString(Path.of(args[0]), t.data.toString(2));
         if (args.length < 2) return;
         Context ctx = new Context();

@@ -1,0 +1,2145 @@
+{
+  "audioTracks": 1,
+  "clips": [
+    {
+      "fx": [
+        {
+          "54b0c26b-fc29-4400-9fb0-03230f8341f2.3": 0.33,
+          "54b0c26b-fc29-4400-9fb0-03230f8341f2.4": 0.585,
+          "curves": {
+            "54b0c26b-fc29-4400-9fb0-03230f8341f2.1": [
+              {
+                "shape": "Smooth",
+                "value": 0.26,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.73,
+                "frame": 47
+              }
+            ],
+            "54b0c26b-fc29-4400-9fb0-03230f8341f2.2": [
+              {
+                "shape": "Smooth",
+                "value": 0.47,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.36,
+                "frame": 47
+              }
+            ]
+          },
+          "54b0c26b-fc29-4400-9fb0-03230f8341f2.5": 1,
+          "name": "Soft background",
+          "54b0c26b-fc29-4400-9fb0-03230f8341f2.7": 0.36,
+          "look": 53,
+          "graph": {
+            "outputId": "2e017a12-7c40-4dcb-a3af-9d9fe7425977",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "ee990307-fcd6-4d78-8c50-deec74238804",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "ee990307-fcd6-4d78-8c50-deec74238804",
+                "values": [
+                  5,
+                  0.5,
+                  0.5,
+                  0.6499999761581421,
+                  1.0800000429153442,
+                  1,
+                  0.44999998807907104,
+                  0.5799999833106995,
+                  1,
+                  0.8199999928474426,
+                  0.17000000178813934
+                ],
+                "name": "RegionFX1",
+                "x": 242,
+                "y": 0,
+                "id": "54b0c26b-fc29-4400-9fb0-03230f8341f2",
+                "type": "TOP_REGION"
+              },
+              {
+                "inputId": "54b0c26b-fc29-4400-9fb0-03230f8341f2",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "2e017a12-7c40-4dcb-a3af-9d9fe7425977",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "2e017a12-7c40-4dcb-a3af-9d9fe7425977",
+            "version": 9
+          }
+        },
+        {
+          "curves": {
+            "d7a2d755-f774-43d7-84ee-e6f17bdf7218.2": [
+              {
+                "shape": "Smooth",
+                "value": 0.47,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.36,
+                "frame": 47
+              }
+            ],
+            "d7a2d755-f774-43d7-84ee-e6f17bdf7218.1": [
+              {
+                "shape": "Smooth",
+                "value": 0.26,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.73,
+                "frame": 47
+              }
+            ]
+          },
+          "d7a2d755-f774-43d7-84ee-e6f17bdf7218.3": 0.33,
+          "name": "Magnifier",
+          "d7a2d755-f774-43d7-84ee-e6f17bdf7218.5": 1,
+          "d7a2d755-f774-43d7-84ee-e6f17bdf7218.4": 0.585,
+          "look": 52,
+          "graph": {
+            "outputId": "b1422101-f10a-44d4-9ba8-ced816d70fff",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "409f266c-8534-47c3-9fe6-2035b4f54239",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "409f266c-8534-47c3-9fe6-2035b4f54239",
+                "values": [
+                  4,
+                  0.5,
+                  0.5,
+                  0.3400000035762787,
+                  0.5799999833106995,
+                  1,
+                  0,
+                  0.3400000035762787,
+                  1,
+                  1,
+                  1
+                ],
+                "name": "RegionFX1",
+                "x": 242,
+                "y": 0,
+                "id": "d7a2d755-f774-43d7-84ee-e6f17bdf7218",
+                "type": "TOP_REGION"
+              },
+              {
+                "inputId": "d7a2d755-f774-43d7-84ee-e6f17bdf7218",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "b1422101-f10a-44d4-9ba8-ced816d70fff",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "b1422101-f10a-44d4-9ba8-ced816d70fff",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 48,
+      "nodes": {
+        "curves": {
+          "01886d5f-1acd-4071-b72f-793cb362f0d6.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 24
+            },
+            {
+              "value": -0.3,
+              "frame": 47
+            }
+          ],
+          "7f4503a9-c803-4e6a-97bf-72d9538299fb.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 24
+            },
+            {
+              "value": 0.18,
+              "frame": 47
+            }
+          ],
+          "01886d5f-1acd-4071-b72f-793cb362f0d6.2": [
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 24
+            },
+            {
+              "value": 5.5,
+              "frame": 47
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "3eed3be2-6d42-4ecb-aba7-1c72d0c0e472",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "40443091-9326-4676-9c7e-cfa01e876b98",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                0,
+                -52,
+                5.400000095367432,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.0313725508749485,
+                0.05098039284348488,
+                0.21176470816135406,
+                0.24705882370471954,
+                0.9490196108818054,
+                0.8078431487083435,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "01886d5f-1acd-4071-b72f-793cb362f0d6",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "13cd7a78-55df-44ea-b669-84f8381e397d",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "01886d5f-1acd-4071-b72f-793cb362f0d6",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "13cd7a78-55df-44ea-b669-84f8381e397d"
+              ],
+              "id": "7f4503a9-c803-4e6a-97bf-72d9538299fb",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "e7a72788-79da-4286-995d-adb8bb763ac5",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "3eed3be2-6d42-4ecb-aba7-1c72d0c0e472",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "7f4503a9-c803-4e6a-97bf-72d9538299fb",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "40443091-9326-4676-9c7e-cfa01e876b98",
+                null,
+                null
+              ],
+              "id": "e7a72788-79da-4286-995d-adb8bb763ac5",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "3eed3be2-6d42-4ecb-aba7-1c72d0c0e472",
+          "version": 9
+        }
+      },
+      "frames": 48,
+      "color": -15723998,
+      "in": 0,
+      "kind": "solid",
+      "name": "Magnifier",
+      "start": 0,
+      "id": "7b51bc87-2fa1-4030-b675-7c3b6cc53c89",
+      "track": 0,
+      "uri": ""
+    },
+    {
+      "fx": [
+        {
+          "curves": {
+            "67839cee-81ee-40e5-8082-b6287fb757d3.1": [
+              {
+                "shape": "Smooth",
+                "value": 0.03,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.97,
+                "frame": 47
+              }
+            ]
+          },
+          "name": "Photo pan",
+          "look": 82,
+          "graph": {
+            "outputId": "f61a996a-bccb-4448-91b9-7b435c8a6632",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "7114d5e3-88ef-4235-960f-a3dfa9236cad",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "7114d5e3-88ef-4235-960f-a3dfa9236cad",
+                "values": [
+                  1.2799999713897705,
+                  0.5,
+                  0.5,
+                  0,
+                  0,
+                  1.600000023841858,
+                  0,
+                  1
+                ],
+                "name": "CameraMove1",
+                "x": 242,
+                "y": 0,
+                "id": "67839cee-81ee-40e5-8082-b6287fb757d3",
+                "type": "TOP_CAMERA_MOVE"
+              },
+              {
+                "inputId": "67839cee-81ee-40e5-8082-b6287fb757d3",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "f61a996a-bccb-4448-91b9-7b435c8a6632",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "f61a996a-bccb-4448-91b9-7b435c8a6632",
+            "version": 9
+          }
+        },
+        {
+          "curves": {
+            "9ea53f13-c76d-40db-bdd1-b8dc04e75ce7.2": [
+              {
+                "shape": "Smooth",
+                "value": 0.47,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.36,
+                "frame": 47
+              }
+            ],
+            "9ea53f13-c76d-40db-bdd1-b8dc04e75ce7.1": [
+              {
+                "shape": "Smooth",
+                "value": 0.26,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.73,
+                "frame": 47
+              }
+            ]
+          },
+          "9ea53f13-c76d-40db-bdd1-b8dc04e75ce7.5": 0.13,
+          "name": "Spotlight",
+          "9ea53f13-c76d-40db-bdd1-b8dc04e75ce7.4": 0.39,
+          "look": 51,
+          "9ea53f13-c76d-40db-bdd1-b8dc04e75ce7.3": 0.38,
+          "graph": {
+            "outputId": "3cce2fde-8137-420f-80e5-1014a819cec3",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "4fd50b67-6d95-4f3a-87ef-507979908c6f",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "4fd50b67-6d95-4f3a-87ef-507979908c6f",
+                "values": [
+                  3,
+                  0.5,
+                  0.5,
+                  0.5899999737739563,
+                  0.7599999904632568,
+                  1,
+                  0.3799999952316284,
+                  0.6899999976158142,
+                  1,
+                  0.8199999928474426,
+                  0.17000000178813934
+                ],
+                "name": "RegionFX1",
+                "x": 242,
+                "y": 0,
+                "id": "9ea53f13-c76d-40db-bdd1-b8dc04e75ce7",
+                "type": "TOP_REGION"
+              },
+              {
+                "inputId": "9ea53f13-c76d-40db-bdd1-b8dc04e75ce7",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "3cce2fde-8137-420f-80e5-1014a819cec3",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "3cce2fde-8137-420f-80e5-1014a819cec3",
+            "version": 9
+          }
+        },
+        {
+          "23508c4c-a9b9-4b56-9402-10b95469f475.5": 0.13,
+          "curves": {
+            "23508c4c-a9b9-4b56-9402-10b95469f475.2": [
+              {
+                "shape": "Smooth",
+                "value": 0.47,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.36,
+                "frame": 47
+              }
+            ],
+            "23508c4c-a9b9-4b56-9402-10b95469f475.1": [
+              {
+                "shape": "Smooth",
+                "value": 0.26,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.56,
+                "frame": 24
+              },
+              {
+                "value": 0.73,
+                "frame": 47
+              }
+            ]
+          },
+          "23508c4c-a9b9-4b56-9402-10b95469f475.7": 0.2,
+          "23508c4c-a9b9-4b56-9402-10b95469f475.4": 0.39,
+          "23508c4c-a9b9-4b56-9402-10b95469f475.3": 0.38,
+          "name": "Focus box",
+          "look": 54,
+          "graph": {
+            "outputId": "b1c81d6c-8721-4099-bf52-8d5dfce453d2",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "b0ce6369-fa4c-45da-8cbf-03027782c96d",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "b0ce6369-fa4c-45da-8cbf-03027782c96d",
+                "values": [
+                  6,
+                  0.5,
+                  0.5,
+                  0.4699999988079071,
+                  0.5099999904632568,
+                  0.18000000715255737,
+                  0,
+                  0.4300000071525574,
+                  1,
+                  0.8199999928474426,
+                  0.17000000178813934
+                ],
+                "name": "RegionFX1",
+                "x": 242,
+                "y": 0,
+                "id": "23508c4c-a9b9-4b56-9402-10b95469f475",
+                "type": "TOP_REGION"
+              },
+              {
+                "inputId": "23508c4c-a9b9-4b56-9402-10b95469f475",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "b1c81d6c-8721-4099-bf52-8d5dfce453d2",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "b1c81d6c-8721-4099-bf52-8d5dfce453d2",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 48,
+      "nodes": {
+        "curves": {
+          "0b5c009a-c218-4afb-b57c-933a8594b164.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.08,
+              "frame": 24
+            },
+            {
+              "value": 0.18,
+              "frame": 47
+            }
+          ],
+          "54cf7512-1c4f-42d9-824e-5f364c3d384c.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 24
+            },
+            {
+              "value": 5.5,
+              "frame": 47
+            }
+          ],
+          "54cf7512-1c4f-42d9-824e-5f364c3d384c.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": -1.3,
+              "frame": 24
+            },
+            {
+              "value": -0.3,
+              "frame": 47
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "e9ee714e-4056-4eb1-842a-848d116be01d",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "88898176-dc41-4031-9a9a-98a5d720d133",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                3,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.16862745583057404,
+                0.04313725605607033,
+                0.250980406999588,
+                1,
+                0.5960784554481506,
+                0.29411765933036804,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "54cf7512-1c4f-42d9-824e-5f364c3d384c",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "ddfe746f-6863-4dab-901e-895150c38e49",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "54cf7512-1c4f-42d9-824e-5f364c3d384c",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "ddfe746f-6863-4dab-901e-895150c38e49"
+              ],
+              "id": "0b5c009a-c218-4afb-b57c-933a8594b164",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "1d3b2bf6-fe41-4b1d-a736-972ddd442adb",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "e9ee714e-4056-4eb1-842a-848d116be01d",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "0b5c009a-c218-4afb-b57c-933a8594b164",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "88898176-dc41-4031-9a9a-98a5d720d133",
+                null,
+                null
+              ],
+              "id": "1d3b2bf6-fe41-4b1d-a736-972ddd442adb",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "e9ee714e-4056-4eb1-842a-848d116be01d",
+          "version": 9
+        }
+      },
+      "frames": 48,
+      "color": -15723998,
+      "in": 0,
+      "kind": "solid",
+      "name": "Focus box",
+      "start": 48,
+      "id": "6a7beca6-bbeb-4a0d-ac2b-765f56fb8a2c",
+      "track": 0,
+      "uri": ""
+    },
+    {
+      "fx": [
+        {
+          "curves": {
+            "b7d81c9c-4d97-4661-a6be-5538cd692e0b.0": [
+              {
+                "shape": "Smooth",
+                "value": 1.025,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 1.28,
+                "frame": 47
+              }
+            ]
+          },
+          "name": "Slow push",
+          "look": 81,
+          "graph": {
+            "outputId": "bd91db9e-830c-484e-bbef-db60db019a7c",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "7eb4c0fe-553f-4a24-a452-c9a7c1e1fcb5",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "7eb4c0fe-553f-4a24-a452-c9a7c1e1fcb5",
+                "values": [
+                  1.0499999523162842,
+                  0.5,
+                  0.5,
+                  0,
+                  0,
+                  1.600000023841858,
+                  0,
+                  1
+                ],
+                "name": "CameraMove1",
+                "x": 242,
+                "y": 0,
+                "id": "b7d81c9c-4d97-4661-a6be-5538cd692e0b",
+                "type": "TOP_CAMERA_MOVE"
+              },
+              {
+                "inputId": "b7d81c9c-4d97-4661-a6be-5538cd692e0b",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "bd91db9e-830c-484e-bbef-db60db019a7c",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "bd91db9e-830c-484e-bbef-db60db019a7c",
+            "version": 9
+          }
+        },
+        {
+          "curves": {
+            "149225cf-edcb-4616-852d-b86f68fc83d4.1": [
+              {
+                "shape": "Smooth",
+                "value": 0.93,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0,
+                "frame": 24
+              },
+              {
+                "value": 0.24,
+                "frame": 47
+              }
+            ]
+          },
+          "name": "Zoom blur",
+          "look": 70,
+          "graph": {
+            "outputId": "7349cd64-d21b-44f2-a442-e8e6b791b442",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "84c8d2ab-1c32-4269-9f87-818ab3410faf",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "84c8d2ab-1c32-4269-9f87-818ab3410faf",
+                "values": [
+                  1,
+                  0.800000011920929,
+                  0,
+                  0.5,
+                  0.5,
+                  0.23999999463558197,
+                  0.23999999463558197,
+                  13
+                ],
+                "name": "LensBlur1",
+                "x": 242,
+                "y": 0,
+                "id": "149225cf-edcb-4616-852d-b86f68fc83d4",
+                "type": "TOP_MOTION_BLUR"
+              },
+              {
+                "inputId": "149225cf-edcb-4616-852d-b86f68fc83d4",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "7349cd64-d21b-44f2-a442-e8e6b791b442",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "7349cd64-d21b-44f2-a442-e8e6b791b442",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 48,
+      "nodes": {
+        "curves": {
+          "ffe7ff1f-058b-4b15-a055-7184186aa645.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 24
+            },
+            {
+              "value": 5.5,
+              "frame": 47
+            }
+          ],
+          "ffe7ff1f-058b-4b15-a055-7184186aa645.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": -1.3,
+              "frame": 24
+            },
+            {
+              "value": -0.3,
+              "frame": 47
+            }
+          ],
+          "827365a2-82dc-4db7-a1a7-aea7abe584b4.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.08,
+              "frame": 24
+            },
+            {
+              "value": 0.18,
+              "frame": 47
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "e9ccfd4d-6c55-4db4-92a5-12a0798cad7d",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "bfd44e76-fbfd-472c-8ff8-27bf90ac66b3",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                3,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.16862745583057404,
+                0.04313725605607033,
+                0.250980406999588,
+                1,
+                0.5960784554481506,
+                0.29411765933036804,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "ffe7ff1f-058b-4b15-a055-7184186aa645",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "416d0d0a-daad-42dc-86ea-c3781ffc8d24",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "ffe7ff1f-058b-4b15-a055-7184186aa645",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "416d0d0a-daad-42dc-86ea-c3781ffc8d24"
+              ],
+              "id": "827365a2-82dc-4db7-a1a7-aea7abe584b4",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "ea318c6f-5d6e-460a-aba3-308c0601834e",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "e9ccfd4d-6c55-4db4-92a5-12a0798cad7d",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "827365a2-82dc-4db7-a1a7-aea7abe584b4",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "bfd44e76-fbfd-472c-8ff8-27bf90ac66b3",
+                null,
+                null
+              ],
+              "id": "ea318c6f-5d6e-460a-aba3-308c0601834e",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "e9ccfd4d-6c55-4db4-92a5-12a0798cad7d",
+          "version": 9
+        }
+      },
+      "frames": 48,
+      "color": -15723998,
+      "in": 0,
+      "kind": "solid",
+      "name": "Push in",
+      "start": 96,
+      "id": "95bfc195-bfe7-4c83-88e9-89c548b9d129",
+      "track": 0,
+      "uri": ""
+    },
+    {
+      "fx": [
+        {
+          "curves": {
+            "d36f5a56-53d2-4335-b630-89ab8a5fde71.3": [
+              {
+                "shape": "Smooth",
+                "value": -136,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0,
+                "frame": 24
+              },
+              {
+                "value": 106,
+                "frame": 47
+              }
+            ]
+          },
+          "name": "Hue replacement",
+          "look": 68,
+          "graph": {
+            "outputId": "21bebebe-80d0-436e-a710-0315205699ac",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "200698b1-4da9-485c-a5e0-28c12a380300",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "200698b1-4da9-485c-a5e0-28c12a380300",
+                "values": [
+                  225,
+                  35,
+                  24,
+                  -74,
+                  1,
+                  1,
+                  0.10000000149011612
+                ],
+                "name": "HueRange1",
+                "x": 242,
+                "y": 0,
+                "id": "d36f5a56-53d2-4335-b630-89ab8a5fde71",
+                "type": "TOP_HUE_RANGE"
+              },
+              {
+                "inputId": "d36f5a56-53d2-4335-b630-89ab8a5fde71",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "21bebebe-80d0-436e-a710-0315205699ac",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "21bebebe-80d0-436e-a710-0315205699ac",
+            "version": 9
+          }
+        },
+        {
+          "curves": {
+            "83a5df10-8984-4f26-a49f-410ac5fe78d3.1": [
+              {
+                "shape": "Smooth",
+                "value": 0.57,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.74,
+                "frame": 24
+              },
+              {
+                "value": 0.92,
+                "frame": 47
+              }
+            ]
+          },
+          "fitMedia": true,
+          "name": "Blurred fill",
+          "look": 73,
+          "graph": {
+            "outputId": "f6d0adec-6b5b-4bcf-abae-b3b62f595cea",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "2ad82507-d2d6-4026-af4e-cc194603773a",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "2ad82507-d2d6-4026-af4e-cc194603773a",
+                "values": [
+                  0,
+                  0.9200000166893005,
+                  0.5,
+                  0.5,
+                  0.029999999329447746,
+                  0,
+                  0.2800000011920929,
+                  0.699999988079071,
+                  0.6000000238418579,
+                  1,
+                  1,
+                  1
+                ],
+                "name": "PictureFrame1",
+                "x": 242,
+                "y": 0,
+                "id": "83a5df10-8984-4f26-a49f-410ac5fe78d3",
+                "type": "TOP_CARD"
+              },
+              {
+                "inputId": "83a5df10-8984-4f26-a49f-410ac5fe78d3",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "f6d0adec-6b5b-4bcf-abae-b3b62f595cea",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "f6d0adec-6b5b-4bcf-abae-b3b62f595cea",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 48,
+      "nodes": {
+        "curves": {
+          "2ae52e08-79ac-45b2-88d3-4dd827452b34.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 24
+            },
+            {
+              "value": 0.18,
+              "frame": 47
+            }
+          ],
+          "79ab6ab9-c720-4efc-bfda-433ab5834e6b.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 24
+            },
+            {
+              "value": 5.5,
+              "frame": 47
+            }
+          ],
+          "79ab6ab9-c720-4efc-bfda-433ab5834e6b.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 24
+            },
+            {
+              "value": 1.6,
+              "frame": 47
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "3012e5c9-1817-4f5d-8e09-5eea3cd52489",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "1d3b509e-8541-4cc9-b630-d02c78c505d2",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                1,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.01568627543747425,
+                0.08627451211214066,
+                0.1921568661928177,
+                0.5764706134796143,
+                0.6627451181411743,
+                1,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "79ab6ab9-c720-4efc-bfda-433ab5834e6b",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "e2cd9eb1-ca2a-4325-9d6f-6c4a656b6544",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "79ab6ab9-c720-4efc-bfda-433ab5834e6b",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "e2cd9eb1-ca2a-4325-9d6f-6c4a656b6544"
+              ],
+              "id": "2ae52e08-79ac-45b2-88d3-4dd827452b34",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "c90d0111-2305-438e-bb32-a703c292ae5b",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "3012e5c9-1817-4f5d-8e09-5eea3cd52489",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "2ae52e08-79ac-45b2-88d3-4dd827452b34",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "1d3b509e-8541-4cc9-b630-d02c78c505d2",
+                null,
+                null
+              ],
+              "id": "c90d0111-2305-438e-bb32-a703c292ae5b",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "3012e5c9-1817-4f5d-8e09-5eea3cd52489",
+          "version": 9
+        }
+      },
+      "frames": 48,
+      "color": -15723998,
+      "in": 0,
+      "kind": "solid",
+      "name": "Recolor",
+      "start": 144,
+      "id": "e91c3737-e21b-442c-adae-b34b19a98fae",
+      "track": 0,
+      "uri": ""
+    },
+    {
+      "fx": [
+        {
+          "curves": {},
+          "name": "Handheld",
+          "look": 79,
+          "graph": {
+            "outputId": "edd7ba8c-c37c-4623-b2ec-88a93ea6a071",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "08da19b0-7fcd-47b2-a4a9-ab9299799eb4",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "08da19b0-7fcd-47b2-a4a9-ab9299799eb4",
+                "values": [
+                  1.0260000228881836,
+                  0.5,
+                  0.5,
+                  0,
+                  0.23999999463558197,
+                  1.1699999570846558,
+                  0,
+                  1
+                ],
+                "name": "CameraMove1",
+                "x": 242,
+                "y": 0,
+                "id": "5410ebda-b46d-4969-9e5c-7f1f8b589933",
+                "type": "TOP_CAMERA_MOVE"
+              },
+              {
+                "inputId": "5410ebda-b46d-4969-9e5c-7f1f8b589933",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "edd7ba8c-c37c-4623-b2ec-88a93ea6a071",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "edd7ba8c-c37c-4623-b2ec-88a93ea6a071",
+            "version": 9
+          }
+        },
+        {
+          "curves": {
+            "071a0495-bc8d-48c0-a54c-27d41f18fe5a.4": [
+              {
+                "shape": "Smooth",
+                "value": 0.06,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.42,
+                "frame": 24
+              },
+              {
+                "value": 0.89,
+                "frame": 47
+              }
+            ]
+          },
+          "name": "Tilt shift",
+          "look": 72,
+          "graph": {
+            "outputId": "17a3b74d-324e-421b-870b-4db455823f91",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "7464f4e9-6c3c-4013-b131-a350088ebe1d",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "7464f4e9-6c3c-4013-b131-a350088ebe1d",
+                "values": [
+                  3,
+                  0.49000000953674316,
+                  -9,
+                  0.5,
+                  0.5,
+                  0.1599999964237213,
+                  0.27000001072883606,
+                  9
+                ],
+                "name": "LensBlur1",
+                "x": 242,
+                "y": 0,
+                "id": "071a0495-bc8d-48c0-a54c-27d41f18fe5a",
+                "type": "TOP_MOTION_BLUR"
+              },
+              {
+                "inputId": "071a0495-bc8d-48c0-a54c-27d41f18fe5a",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "17a3b74d-324e-421b-870b-4db455823f91",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "17a3b74d-324e-421b-870b-4db455823f91",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 48,
+      "nodes": {
+        "curves": {
+          "616b3b5f-7676-4340-9e4b-ebbbe575634c.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.46,
+              "frame": 24
+            },
+            {
+              "value": -0.3,
+              "frame": 47
+            }
+          ],
+          "616b3b5f-7676-4340-9e4b-ebbbe575634c.2": [
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 3.2,
+              "frame": 24
+            },
+            {
+              "value": 5.5,
+              "frame": 47
+            }
+          ],
+          "bf9e50b5-5633-4c83-80cb-89539b57ca77.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.51,
+              "frame": 24
+            },
+            {
+              "value": 0.18,
+              "frame": 47
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "52ece93b-0b19-434b-8078-97ee76c4c9dd",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "7ed6bed7-325a-4083-9ef6-ed0e5d805da0",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                0,
+                -52,
+                5.400000095367432,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.0313725508749485,
+                0.05098039284348488,
+                0.21176470816135406,
+                0.24705882370471954,
+                0.9490196108818054,
+                0.8078431487083435,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "616b3b5f-7676-4340-9e4b-ebbbe575634c",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "58943b56-c475-4c60-9414-7ca25f8ea5b2",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "616b3b5f-7676-4340-9e4b-ebbbe575634c",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "58943b56-c475-4c60-9414-7ca25f8ea5b2"
+              ],
+              "id": "bf9e50b5-5633-4c83-80cb-89539b57ca77",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "2ee7b854-cc71-4ab0-b3a3-b9516fd12f0a",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "52ece93b-0b19-434b-8078-97ee76c4c9dd",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "bf9e50b5-5633-4c83-80cb-89539b57ca77",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "7ed6bed7-325a-4083-9ef6-ed0e5d805da0",
+                null,
+                null
+              ],
+              "id": "2ee7b854-cc71-4ab0-b3a3-b9516fd12f0a",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "52ece93b-0b19-434b-8078-97ee76c4c9dd",
+          "version": 9
+        }
+      },
+      "frames": 48,
+      "color": -15723998,
+      "in": 0,
+      "kind": "solid",
+      "name": "Handheld",
+      "start": 192,
+      "id": "036661f6-1a3b-4818-acb1-c06d41d4e74a",
+      "track": 0,
+      "uri": ""
+    },
+    {
+      "fx": [
+        {
+          "curves": {},
+          "name": "Vibrance",
+          "look": 61,
+          "graph": {
+            "outputId": "79204fed-43c8-437f-9356-bd69b27c8e75",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "31650382-90f6-4c5d-960b-8a9c9a339320",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "31650382-90f6-4c5d-960b-8a9c9a339320",
+                "values": [
+                  0,
+                  0,
+                  0,
+                  0.8999999761581421,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "name": "ImageBalance1",
+                "x": 242,
+                "y": 0,
+                "id": "26060d14-b522-4cac-a0fb-4aeeadf3839a",
+                "type": "TOP_BALANCE"
+              },
+              {
+                "inputId": "26060d14-b522-4cac-a0fb-4aeeadf3839a",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "79204fed-43c8-437f-9356-bd69b27c8e75",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "79204fed-43c8-437f-9356-bd69b27c8e75",
+            "version": 9
+          }
+        },
+        {
+          "curves": {
+            "8308cb9a-0585-42de-903d-eb27e04f7829.4": [
+              {
+                "shape": "Smooth",
+                "value": 0.94,
+                "frame": 0
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.43,
+                "frame": 12
+              },
+              {
+                "shape": "Smooth",
+                "value": 0.12,
+                "frame": 24
+              },
+              {
+                "shape": "Smooth",
+                "value": 0,
+                "frame": 35
+              },
+              {
+                "shape": "Smooth",
+                "value": 0,
+                "frame": 47
+              }
+            ]
+          },
+          "name": "Impact shake",
+          "look": 80,
+          "graph": {
+            "outputId": "ef1a75c9-7fa0-4171-acdf-60db50cf75c9",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "e1b52c39-7ee8-4750-9711-f3481634af63",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "e1b52c39-7ee8-4750-9711-f3481634af63",
+                "values": [
+                  1.059999942779541,
+                  0.5,
+                  0.5,
+                  0,
+                  0.8799999952316284,
+                  7.300000190734863,
+                  0,
+                  1
+                ],
+                "name": "CameraMove1",
+                "x": 242,
+                "y": 0,
+                "id": "8308cb9a-0585-42de-903d-eb27e04f7829",
+                "type": "TOP_CAMERA_MOVE"
+              },
+              {
+                "inputId": "8308cb9a-0585-42de-903d-eb27e04f7829",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "ef1a75c9-7fa0-4171-acdf-60db50cf75c9",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "ef1a75c9-7fa0-4171-acdf-60db50cf75c9",
+            "version": 9
+          }
+        },
+        {
+          "curves": {},
+          "name": "Cinema bars",
+          "look": 77,
+          "graph": {
+            "outputId": "070d9c41-bbb9-4436-ad70-da404e88e5f8",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "c8cbcfed-4f60-49d0-a8b5-c1dd25339c31",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "c8cbcfed-4f60-49d0-a8b5-c1dd25339c31",
+                "values": [
+                  0,
+                  2.390000104904175,
+                  0.3799999952316284,
+                  0.9599999785423279,
+                  1,
+                  0,
+                  0,
+                  0
+                ],
+                "name": "FrameMatte1",
+                "x": 242,
+                "y": 0,
+                "id": "9aa4aa3d-9a4c-4bbb-92fd-7103b2e92508",
+                "type": "TOP_MATTE_BARS"
+              },
+              {
+                "inputId": "9aa4aa3d-9a4c-4bbb-92fd-7103b2e92508",
+                "name": "Output1",
+                "x": 484,
+                "y": 0,
+                "id": "070d9c41-bbb9-4436-ad70-da404e88e5f8",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "070d9c41-bbb9-4436-ad70-da404e88e5f8",
+            "version": 9
+          }
+        }
+      ],
+      "sourceFrames": 48,
+      "nodes": {
+        "curves": {
+          "6ab4eef3-0b13-40a7-9f91-3f2114a9c1c0.3": [
+            {
+              "shape": "Smooth",
+              "value": 0,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": -1.3,
+              "frame": 24
+            },
+            {
+              "value": -0.3,
+              "frame": 47
+            }
+          ],
+          "e888fe1c-049d-4621-82de-b28854d9893c.1": [
+            {
+              "shape": "Smooth",
+              "value": 0.12,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 0.08,
+              "frame": 24
+            },
+            {
+              "value": 0.18,
+              "frame": 47
+            }
+          ],
+          "6ab4eef3-0b13-40a7-9f91-3f2114a9c1c0.2": [
+            {
+              "shape": "Smooth",
+              "value": 3,
+              "frame": 0
+            },
+            {
+              "shape": "Smooth",
+              "value": 6,
+              "frame": 24
+            },
+            {
+              "value": 5.5,
+              "frame": 47
+            }
+          ]
+        },
+        "name": "Flow",
+        "graph": {
+          "outputId": "539d9a2b-bac7-44cb-8108-38b6b401a65b",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 260,
+              "id": "8adb6d0a-07bc-463e-b4df-ebd4c09a8f21",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "values": [
+                3,
+                -52,
+                4,
+                0,
+                2,
+                0.5,
+                0.5,
+                0.16862745583057404,
+                0.04313725605607033,
+                0.250980406999588,
+                1,
+                0.5960784554481506,
+                0.29411765933036804,
+                1,
+                1,
+                1
+              ],
+              "name": "Ramp1",
+              "x": 0,
+              "y": -80,
+              "id": "6ab4eef3-0b13-40a7-9f91-3f2114a9c1c0",
+              "type": "RAMP"
+            },
+            {
+              "values": [
+                2.450000047683716,
+                0,
+                0.3799999952316284,
+                3,
+                1,
+                1,
+                1,
+                0,
+                0,
+                1,
+                0.3100000023841858,
+                1,
+                1
+              ],
+              "name": "Noise1",
+              "x": 0,
+              "y": 90,
+              "id": "131fe022-9f7e-4bdf-b9f6-2da3fec1c6c2",
+              "type": "NOISE"
+            },
+            {
+              "inputId": "6ab4eef3-0b13-40a7-9f91-3f2114a9c1c0",
+              "values": [
+                0.17000000178813934,
+                0.3199999928474426,
+                0,
+                1,
+                0.5,
+                0.5,
+                0,
+                0,
+                0,
+                1,
+                2,
+                0
+              ],
+              "name": "Displace1",
+              "x": 250,
+              "y": 0,
+              "extraInputs": [
+                "131fe022-9f7e-4bdf-b9f6-2da3fec1c6c2"
+              ],
+              "id": "e888fe1c-049d-4621-82de-b28854d9893c",
+              "type": "DISPLACE"
+            },
+            {
+              "inputId": "4fc0c929-f5ef-4f23-9e0a-edf773153992",
+              "name": "Output1",
+              "x": 760,
+              "y": 20,
+              "id": "539d9a2b-bac7-44cb-8108-38b6b401a65b",
+              "type": "OUTPUT"
+            },
+            {
+              "inputId": "e888fe1c-049d-4621-82de-b28854d9893c",
+              "values": [
+                0,
+                1,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Composite1",
+              "x": 500,
+              "y": 30,
+              "extraInputs": [
+                "8adb6d0a-07bc-463e-b4df-ebd4c09a8f21",
+                null,
+                null
+              ],
+              "id": "4fc0c929-f5ef-4f23-9e0a-edf773153992",
+              "type": "COMPOSITE"
+            }
+          ],
+          "previewId": "539d9a2b-bac7-44cb-8108-38b6b401a65b",
+          "version": 9
+        }
+      },
+      "frames": 48,
+      "color": -15723998,
+      "in": 0,
+      "kind": "solid",
+      "name": "Impact",
+      "start": 240,
+      "id": "f15659e6-fc07-4d4f-a4e6-150a87e55794",
+      "track": 0,
+      "uri": ""
+    }
+  ],
+  "format": "TouchSensor.Timeline",
+  "name": "Focus Lab",
+  "width": 1280,
+  "fps": 30,
+  "videoTracks": 2,
+  "markers": [
+    {
+      "at": 0,
+      "color": -7020547,
+      "name": "Magnifier"
+    },
+    {
+      "at": 48,
+      "color": -26000,
+      "name": "Focus box"
+    },
+    {
+      "at": 96,
+      "color": -7020547,
+      "name": "Push in"
+    },
+    {
+      "at": 144,
+      "color": -26000,
+      "name": "Recolor"
+    },
+    {
+      "at": 192,
+      "color": -7020547,
+      "name": "Handheld"
+    },
+    {
+      "at": 240,
+      "color": -26000,
+      "name": "Impact"
+    }
+  ],
+  "version": 1,
+  "height": 720
+}

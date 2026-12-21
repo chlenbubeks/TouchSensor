@@ -473,6 +473,25 @@ final class Timeline {
         return v + (w - v) * ease(shape, p);
     }
 
+    /** Edit the key at the playhead if an envelope already controls this value. */
+    static void writeValue(JSONObject owner, String name, int at, float next, boolean forceKey) {
+        JSONObject curves = owner.optJSONObject("curves");
+        JSONArray keys = curves == null ? null : curves.optJSONArray(name);
+        if (!forceKey && (keys == null || keys.length() == 0)) {
+            put(owner, name, next);
+            return;
+        }
+        if (keys == null) keys = list(child(owner, "curves"), name);
+        for (int i = 0; i < keys.length(); i++) {
+            JSONObject key = keys.optJSONObject(i);
+            if (key.optInt("frame") == at) {
+                put(key, "value", next);
+                return;
+            }
+        }
+        key(keys, obj("frame", at, "value", next, "shape", "Smooth"));
+    }
+
     static float value(JSONObject o, String name, float base, int frame, float[] bands) {
         JSONObject curves = o.optJSONObject("curves");
         float v = curve(curves == null ? null : curves.optJSONArray(name), frame, f(o, name, base));

@@ -41,15 +41,16 @@ public final class TimelineLookCheck {
         Bitmap a = chart(), b = TimelineRenderer.blank(WIDTH, HEIGHT);
         b.eraseColor(0xff613b8f);
         int count = TimelineLooks.EN.length + TimelineGraph.LIBRARY.length;
-        check(count == 64 && TimelineLooks.EN.length == TimelineLooks.RU.length, "catalog size");
+        check(count == 100 && TimelineLooks.EN.length == TimelineLooks.RU.length, "catalog size");
         int[] pixels = new int[WIDTH * HEIGHT];
         Set<Integer> distinct = new HashSet<>();
         File folder = args.length > 0 && new File(args[0]).isDirectory() ? new File(args[0]) : null;
         for (int id = 0; id < count; id++) {
             JSONObject spec =
-                    id < 48
+                    id < TimelineLooks.EN.length
                             ? TimelineLooks.make(id, 0, 50)
-                            : TimelineGraph.make(TimelineGraph.LIBRARY[id - 48], false);
+                            : TimelineGraph.make(
+                                    TimelineGraph.LIBRARY[id - TimelineLooks.EN.length], false);
             String label = spec.optString("name");
             try (TimelineGraph g = new TimelineGraph(ctx, parse(spec.toString()))) {
                 Bitmap result = g.render(a, null, 0, 14, 30, null, null);

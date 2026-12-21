@@ -105,16 +105,27 @@ final class TimelineTools {
             float max,
             float def,
             Runnable back) {
-        boolean hasKeys =
-                owner.optJSONObject("curves") != null && owner.optJSONObject("curves").has(key);
+        JSONObject c = a.clip();
+        int at = c == null ? 0 : c.optInt("timeOffset") + local(c, a.frame);
+        JSONObject curves = owner.optJSONObject("curves");
+        JSONArray points = curves == null ? null : curves.optJSONArray(key);
+        boolean hasKeys = points != null && points.length() > 0;
         boolean hasBand =
                 owner.optJSONObject("bands") != null && owner.optJSONObject("bands").has(key);
         a.slider(
                 label,
                 min,
                 max,
-                f(owner, key, def),
-                v -> put(owner, key, v),
+                value(owner, key, def, at, null),
+                v -> {
+                    if (hasKeys) a.pause();
+                    writeValue(
+                            owner,
+                            key,
+                            c == null ? 0 : c.optInt("timeOffset") + local(c, a.frame),
+                            v,
+                            false);
+                },
                 () -> curve(owner, key, label, min, max, def, back),
                 hasKeys,
                 () -> band(owner, key, label, back),
@@ -126,8 +137,9 @@ final class TimelineTools {
         a.action("‹ " + tr("Back", "Назад"), back);
         a.hint(
                 tr(
-                        "Base value + band level × gain. Uses all audio tracks.",
-                        "Значение + уровень частоты × усиление. Учитываются все аудиодорожки."));
+                        "Base value + band level × gain. Uses unmuted audio tracks.",
+                        "Значение + уровень частоты × усиление. Учитываются включённые"
+                            + " аудиодорожки."));
         JSONObject bands = child(owner, "bands"), selected = bands.optJSONObject(key);
         String[] names = {tr("Bass", "Бас"), tr("Mids", "Средние"), tr("Treble", "Высокие")};
         for (int i = 0; i < 3; i++) {
@@ -478,9 +490,15 @@ final class TimelineTools {
                             "Выбери точку трекинга на текущем кадре видео"));
             return;
         }
+        follow(null, m.targetX, m.targetY);
+    }
+
+    void follow(TimelineRegion region, float x, float y) {
+        JSONObject c = a.clip();
+        if (c == null) return;
         a.pause();
         int at = a.frame;
-        float x = m.targetX, y = m.targetY;
+        float[] center = region == null ? null : new float[] {region.get(1), region.get(2)};
         Timeline copy = new Timeline(a.project.data.toString());
         JSONObject target = copy.byId(a.selected);
         java.util.concurrent.atomic.AtomicBoolean stop =
@@ -504,13 +522,32 @@ final class TimelineTools {
                                         x,
                                         y,
                                         () -> a.destroyed || stop.get(),
-                                        n -> a.main.post(() -> d.setMessage(msg + n)));
+                                        n -> a.main.post(() -> d.setMessage(msg + n)),
+                                        region == null ? -1 : region.index,
+                                        center);
                         a.main.post(
                                 () -> {
                                     if (a.destroyed || stop.get() || result == null) return;
                                     d.dismiss();
                                     if (a.clip() != c) return;
                                     if (result.length() == 0) return;
+                                    if (region != null) {
+                                        if (a.monitor.region != region) return;
+                                        if (result.length() < 2) {
+                                            a.message(
+                                                    tr(
+                                                            "Tracking lost. Pick a sharper detail.",
+                                                            "Точка потеряна. Выбери более"
+                                                                + " контрастную деталь."));
+                                            return;
+                                        }
+                                        TimelineTracker.applyRegion(
+                                                region.fx, region.node.id, result);
+                                        a.changed();
+                                        a.message(msg + result.length() + " / " + (end(c) - at));
+                                        region.back.run();
+                                        return;
+                                    }
                                     JSONArray keys = list(c, "masks"), merged = new JSONArray();
                                     int first = result.optJSONObject(0).optInt("frame"),
                                             last =
@@ -692,7 +729,7 @@ final class TimelineTools {
             a.action(
                     tr("Paste effect", "Вставить эффект"),
                     () -> {
-                        list.put(parse(copiedFx.toString()));
+                        list.put(TimelineLooks.paste(copiedFx, c.optInt("timeOffset"), len(c)));
                         a.changed();
                         effects();
                     });
@@ -805,6 +842,43 @@ final class TimelineTools {
                             effects();
                         })
                 .setTextColor(RED);
+        GraphDocument d = GraphDocument.fromJson(item.optString("graph"));
+        if (d.nodes().size() == 3)
+            for (GraphDocument.Node n : d.nodes()) {
+                if (n.type == GraphDocument.Type.TOP_REGION
+                        && n.binding(1) == null
+                        && n.binding(2) == null) {
+                    a.action(
+                            tr("Position on frame", "Область на кадре"),
+                            true,
+                            () -> new TimelineRegion(this, item, index, n, reload).show());
+                    int mode = Math.round(f(item, n.id + ".0", new GraphDocument.Step(n).value(0)));
+                    if (mode == 0 || mode == 1 || mode == 2)
+                        a.hint(
+                                tr(
+                                        "Check every frame before sharing. For opaque cover, keep"
+                                            + " both strength and opacity at 100%.",
+                                        "Проверь каждый кадр перед публикацией. Для сплошной"
+                                            + " заливки оставь силу и непрозрачность на 100%."));
+                }
+                if (n.type == GraphDocument.Type.TOP_CARD) {
+                    a.action(
+                            tr("Fit full source", "Вписать исходник целиком"),
+                            item.optBoolean("fitMedia"),
+                            () -> {
+                                put(item, "fitMedia", !item.optBoolean("fitMedia"));
+                                a.changed();
+                                reload.run();
+                            });
+                }
+            }
+        if (item.optInt("look", -1) == 83)
+            a.hint(
+                    tr(
+                            "Zoom follows bass from audible timeline tracks. Change gain under Zoom"
+                                + " → Audio.",
+                            "Зум следует за басом включённых аудиодорожек. Усиление меняется в"
+                                + " параметре «Масштаб» через значок звука."));
         param(item, "mix", tr("Strength", "Сила"), 0, 1, 1, reload);
         LinearLayout ops = a.layout(true);
         TimelineUI.cell(a, ops, a.button("Nodes", true, () -> graph(item, false, reload)), 38, 6);
@@ -825,10 +899,10 @@ final class TimelineTools {
                 6);
         a.row(ops, 38);
         a.section(tr("Parameters", "Параметры"));
-        GraphDocument d = GraphDocument.fromJson(item.optString("graph"));
         for (GraphDocument.Node n : d.nodes()) {
             if (n.type == GraphDocument.Type.IMAGE || n.type == GraphDocument.Type.OUTPUT) continue;
             if (n.parameters().isEmpty() && n.type != GraphDocument.Type.TRANSFORM) continue;
+            if (d.nodes().size() == 3 && quickControls(item, n, reload)) continue;
             a.action(
                     n.name() + " · " + tr("Settings", "Настройки"),
                     () -> controls(item, n, reload));
@@ -841,7 +915,7 @@ final class TimelineTools {
         a.action(
                 tr("Copy", "Скопировать"),
                 () -> {
-                    copiedFx = parse(item.toString());
+                    copiedFx = TimelineLooks.capture(item, a.clip());
                     a.message(tr("Copied", "Скопировано"));
                 });
         a.action(tr("Save as preset", "Сохранить пресет"), () -> savePreset(item));
@@ -855,7 +929,7 @@ final class TimelineTools {
                 name -> {
                     if (name.isEmpty()) return;
                     try {
-                        JSONObject copy = parse(item.toString());
+                        JSONObject copy = TimelineLooks.capture(item, a.clip());
                         put(copy, "name", name);
                         copy.remove("look");
                         a.store.saveEffect(name, copy);
@@ -864,6 +938,62 @@ final class TimelineTools {
                         a.fail(e);
                     }
                 });
+    }
+
+    // The short inspector exposes just the controls relevant to a preset. The full
+    // node, including alternate modes and custom bindings, remains one tap away.
+    boolean quickControls(JSONObject fx, GraphDocument.Node node, Runnable reload) {
+        GraphDocument.Step step = new GraphDocument.Step(node);
+        int mode = Math.round(f(fx, node.id + ".0", step.value(0)));
+        int[] params =
+                switch (node.type) {
+                    case TOP_REGION ->
+                            switch (mode) {
+                                case 2, 6 -> new int[] {7, 3, 4, 8, 9, 10, 5, 6};
+                                default -> new int[] {7, 3, 4, 5, 6};
+                            };
+                    case TOP_BALANCE ->
+                            switch (fx.optInt("look")) {
+                                case 56 -> new int[] {6, 8};
+                                case 57 -> new int[] {7, 4, 5};
+                                case 58, 59, 62 -> new int[] {0, 1, 2};
+                                case 61 -> new int[] {3, 0};
+                                default -> new int[] {4, 5, 7};
+                            };
+                    case TOP_CLEANUP -> new int[] {0, 1, 2, 3, 4};
+                    case TOP_HUE_RANGE -> new int[] {0, 1, 2, 3, 4, 5};
+                    case TOP_MOTION_BLUR ->
+                            switch (mode) {
+                                case 0 -> new int[] {1, 2, 7};
+                                case 3 -> new int[] {1, 5, 6, 2, 4};
+                                default -> new int[] {1, 3, 4, 7};
+                            };
+                    case TOP_CARD ->
+                            mode == 0
+                                    ? new int[] {1, 7, 8, 2, 3, 4, 5, 6}
+                                    : new int[] {1, 2, 3, 4, 5, 6};
+                    case TOP_MATTE_BARS -> mode == 0 ? new int[] {1, 4} : new int[] {2, 3, 4};
+                    case TOP_CAMERA_MOVE -> new int[] {0, 1, 2, 4, 5, 3};
+                    default -> null;
+                };
+        if (params == null) return false;
+        a.action(tr("All node settings", "Все настройки ноды"), () -> controls(fx, node, reload));
+        for (int i : params) {
+            if (node.binding(i) != null) continue;
+            GraphDocument.Parameter p = node.parameters().get(i);
+            String label = p.label();
+            if (node.type == GraphDocument.Type.TOP_REGION && i == 7)
+                label =
+                        switch (mode) {
+                            case 0, 5 -> tr("Blur radius", "Радиус размытия");
+                            case 1 -> tr("Block size", "Размер блока");
+                            case 4 -> tr("Magnification", "Увеличение");
+                            case 6 -> tr("Line width", "Толщина линии");
+                            default -> tr("Opacity", "Непрозрачность");
+                        };
+            param(fx, node.id + "." + i, label, p.min, p.max, step.value(i), reload);
+        }
+        return true;
     }
 
     void controls(JSONObject effect, GraphDocument.Node node, Runnable back) {

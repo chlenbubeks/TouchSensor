@@ -47,6 +47,8 @@ final class ExportGraphPlan {
                 case TRANSFORM: case CROP: case FIT: case FLIP: case RESOLUTION: case TILE:
                 case CORNER_PIN: case LENS_DISTORT: case BLOOM: case MONOCHROME: case RGB_KEY:
                 case SLOPE: case KALEIDOSCOPE: case SHARPEN: case POSTERIZE: case ALPHA_LEVELS:
+                case TOP_REGION: case TOP_BALANCE: case TOP_CLEANUP: case TOP_HUE_RANGE:
+                case TOP_MOTION_BLUR: case TOP_CARD: case TOP_MATTE_BARS:
                 case TOP_PROJECTION: case TOP_NORMAL_MAP: case TOP_SSAO: case TOP_ANTI_ALIAS:
                 case TOP_EMBOSS: case TOP_CONVOLVE: case TOP_ANALYZE: case TOP_SPECTRUM:
                 case TOP_CHANNEL_MIX: case TOP_FUNCTION: case TOP_HSV_TO_RGB: case TOP_RGB_TO_HSV:

@@ -10,7 +10,9 @@ Treat times as comparisons of CPU algorithms on the same host. These checks do n
 
 `TimelineCheck` verifies cuts, reverse playback timing, beat markers, graph parameters, the 16 original effects, a two-source node transition, an adjustment layer, key interpolation, grades, mask tracking, waveform analysis, sample placement and WAV mixing. The history fixture covers a 40-version cap, recovery after a corrupt latest file, preset storage and restoration. It compares all 180 frames of [Tidal Shift](../../examples/tidal-shift.touchsensor.json) at 96 × 54 using the preview and production export frame entry points with simplified host graphics. It also compares all 486 frames of [Signal Bloom](../../examples/signal-bloom.touchsensor.json) at the same size and checks track visibility, muting and trim recovery. The standalone `TimelineExample` utility can regenerate the projects and RGB frames.
 
-`TimelineLookCheck` renders the 64 gallery presets on a shared fixture, checks for duplicate and unchanged results and exercises eight node transitions at the start, midpoint and end.
+`TimelineEditCheck` compares all 288 frames of [Focus Lab](../../examples/focus-lab.touchsensor.json) and a 108-frame sequence covering the 36 new recipes through preview and export. It checks 1×1, portrait and square inputs, alpha, cover and inset behavior, tracking keys, trim timing, preset transfer, random seeks, audio zoom, bypass and strength. Run `TimelineExample project.json preview.rgb focus` from the harness to regenerate the sample and raw RGB preview at 640×360.
+
+`TimelineLookCheck` renders the 100 gallery presets on a shared fixture, checks for duplicate and unchanged results and exercises eight node transitions at the start, midpoint and end.
 
 ## Animation and keyframes
 

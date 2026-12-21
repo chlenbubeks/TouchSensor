@@ -71,11 +71,21 @@ final class TimelineGraph implements AutoCloseable {
         TOP_MATH,
         CORNER_PIN,
         TOP_SUBTRACT,
-        TOP_PROJECTION
+        TOP_PROJECTION,
+        TOP_REGION,
+        TOP_BALANCE,
+        TOP_CLEANUP,
+        TOP_HUE_RANGE,
+        TOP_MOTION_BLUR,
+        TOP_CARD,
+        TOP_MATTE_BARS,
+        TOP_CAMERA_MOVE
     };
 
     static int cost(GraphDocument.Type type) {
         return switch (type) {
+            case TOP_REGION, TOP_MOTION_BLUR, TOP_CLEANUP, TOP_CARD -> 4;
+            case TOP_CAMERA_MOVE, TOP_HUE_RANGE, TOP_BALANCE -> 2;
             case BLOOM, DISPLACE, LENS_DISTORT, NOISE, LUMA_BLUR, TOP_SSAO, TOP_PROJECTION -> 4;
             case BLUR,
                             SHARPEN,

@@ -1,4 +1,4 @@
-# TouchSensor 1.1
+# TouchSensor 1.2
 
 [Русский](README.md) · **English**
 
@@ -14,7 +14,25 @@ Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
 
-## Timeline in 1.1
+## Timeline in 1.2
+
+Open **Projects → Examples → Focus Lab** for [six generated shots](examples/focus-lab.touchsensor.json) with 14 effects and six markers. No external files are needed.
+
+The library now contains 100 presets. The 36 additions appear first under **Effects**.
+
+| Category | Tools |
+| --- | --- |
+| Region | Blur, mosaic, opaque cover, spotlight, magnifier, background defocus, outline and selective color. |
+| Repair | Auto levels and white balance, shadow and highlight controls, luma and chroma denoise, hue isolation and replacement. |
+| Blur | Directional, zoom, spin and tilt-shift effects. |
+| Framing | Portrait backdrop, rounded corners, photo border, picture in picture, cinema bars and caption shade. Use an upper track to reveal video behind the inset. |
+| Camera | Handheld, impact, push-in, pan and bass-driven zoom. Add an audible music track for reactive zoom. |
+
+**To cover a moving detail**, select **Redaction bar → Position on frame**, tap its center and drag the orange handle. On video, choose **Pick a detail**, tap a high-contrast feature and use **Track forward**. Tracking follows translation only. Placement is manual. For opaque cover, leave strength and opacity at 100%, cover a generous area and inspect every frame including transitions before sharing.
+
+Each new preset has quick controls and **All node settings**. Moving a slider with an existing animation edits the key at the playhead. Copied effects and presets saved in 1.2 adapt their key timing to the destination clip.
+
+### Timeline basics
 
 Start with **Projects → Examples → Signal Bloom**. The [sample](examples/signal-bloom.touchsensor.json) generates all 486 frames of nine clips and eight new transitions without external files. Tap the badge at a cut to edit its transition graph.
 
@@ -27,12 +45,12 @@ Choose **Projects → Timeline** for a multitrack edit or **Nodes** for a standa
 1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Find beats** to place or update beat markers for that clip.
 2. Drag clips between tracks, trim the edges or hold for quick edits. Pinch to zoom, drag dividers to resize panels and double-tap the monitor for full screen. Enable snapping under **Settings** if needed. Use **Marker** to add a colored marker.
 3. Place two clips next to each other on one video track. Select the second, open **Transition → Nodes · A → B**, scrub the blend, add a TOP and adjust its values. **Clip nodes** opens the graph for one clip. An adjustment layer processes the tracks below it.
-4. Tap one of 64 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.
+4. Tap one of 100 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.
 5. Set motion presets for the start and end of each clip. Use **Keys** to add and move keys, choose interpolation and paste curves fitted to another clip. Orange Bézier handles set the slope. Use **Audio** for bass, midrange or treble modulation with adjustable gain.
 6. **Settings → Proxy** caches preview frames on demand at a long edge of 360, 540 or 720 pixels, or turns proxies off. Background MP4 export uses the originals, AVC or HEVC on supported devices, and a 44.1 kHz mono mix. Tap the progress in the top bar for a rendered frame or cancellation.
 7. **History** keeps up to 40 saved states per project including the current one. Use the home project menu to save readable JSON. Media and LUTs stay on the device. Relink files and import LUTs again after moving the project to another phone.
 
-Timeline has a dark interface and a selection of 55 addable TOPs. Speed curves, automatic cuts, auto-keying, track mixer effects, graph transfer between project types, adaptive preview and export queues are outside this release.
+Timeline has a dark interface and a selection of 63 addable TOPs. Speed curves, automatic cuts, auto-keying, track mixer effects, graph transfer between project types, adaptive preview and export queues are outside this release.
 
 ## Montage in 0.9
 
@@ -57,11 +75,11 @@ In any existing graph, use **+ → TOP → Montage → Edit montage**. Connect a
 
 ## Features
 
-TouchSensor includes 146 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 154 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
-| TOP · 94 types | Montage, image and video I/O, Render 3D, depth and projection, particles, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
+| TOP · 102 types | Region FX, Image Balance, Detail Repair, Hue Range, Lens Blur, Picture Frame, Frame Matte, Camera Move, Montage, image and video I/O, Render 3D, depth and projection, particles, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
 | MATH · 16 types | Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, Animation, Beat, and Step Sequencer. |
 | AUDIO · 7 types | File and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
 | GEO · 29 types | Primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |

@@ -40,6 +40,11 @@ final class TimelineGallery {
         tr("All", "Все"),
         "★",
         tr("My presets", "Свои"),
+        tr("Region", "Область"),
+        tr("Repair", "Коррекция"),
+        tr("Blur", "Размытие"),
+        tr("Framing", "Кадр"),
+        tr("Camera", "Камера"),
         tr("Color", "Цвет"),
         tr("Light", "Свет"),
         tr("Art", "Стиль"),
@@ -74,13 +79,13 @@ final class TimelineGallery {
 
     private void collect() {
         for (int i = 0; i < TimelineLooks.EN.length; i++) {
-            int id = i;
+            int id = (i + TimelineLooks.EDIT_BASE) % TimelineLooks.EN.length;
             items.add(
                     new Item(
-                            "look-" + i,
-                            TimelineLooks.name(i),
-                            TimelineLooks.EN[i] + " " + TimelineLooks.RU[i],
-                            i / 8 + 3,
+                            "look-" + id,
+                            TimelineLooks.name(id),
+                            TimelineLooks.terms(id),
+                            TimelineLooks.group(id) + 3,
                             () -> TimelineLooks.make(id, offset, length)));
         }
         for (GraphDocument.Type type : TimelineGraph.LIBRARY)
@@ -89,7 +94,7 @@ final class TimelineGallery {
                             type.name(),
                             type.title(),
                             type.title() + " " + type.name().replace('_', ' '),
-                            TimelineLooks.group(type) + 3,
+                            TimelineLooks.group(type) + 8,
                             () -> TimelineGraph.make(type, false)));
         JSONObject own = a.store.effects();
         for (Iterator<String> it = own.keys(); it.hasNext(); ) {
@@ -101,7 +106,7 @@ final class TimelineGallery {
                                 key,
                                 key,
                                 2,
-                                () -> parse(own.optJSONObject(key).toString())));
+                                () -> TimelineLooks.paste(own.optJSONObject(key), offset, length)));
         }
     }
 
@@ -132,7 +137,7 @@ final class TimelineGallery {
                             MINT,
                             0,
                             18,
-                            () -> apply(parse(tools.copiedFx.toString()))),
+                            () -> apply(TimelineLooks.paste(tools.copiedFx, offset, length))),
                     a.panelHead.getChildCount() - 1,
                     new LinearLayout.LayoutParams(a.dp(33), a.dp(36)));
         a.panelHead.addView(
@@ -296,16 +301,19 @@ final class TimelineGallery {
         LinearLayout line = null;
         for (Item item : items) {
             if (state.tab == 1 ? !starred(item) : state.tab != 0 && state.tab != item.tab) continue;
-            if (!item.terms.toLowerCase(Locale.ROOT).contains(query)) continue;
+            if (!item.terms
+                    .toLowerCase(Locale.ROOT)
+                    .replace('ё', 'е')
+                    .contains(query.replace('ё', 'е'))) continue;
             if (count % columns == 0) {
                 line = a.layout(true);
-                grid.addView(line, -1, a.dp(113));
+                grid.addView(line, -1, a.dp(124));
             }
-            cell(a, line, new Card(item), 106, 7);
+            cell(a, line, new Card(item), 117, 7);
             count++;
         }
         while (count % columns != 0 && line.getChildCount() < columns)
-            cell(a, line, new Space(a), 106, 7);
+            cell(a, line, new Space(a), 117, 7);
         title.setText(
                 String.format(AppLanguage.locale(), "%s  ·  %d", tr("Effects", "Эффекты"), count));
         String tip =
@@ -322,7 +330,7 @@ final class TimelineGallery {
                         : tr(
                                 "Tap to apply. Hold to preview. Cost is estimated.",
                                 "Нажми для применения. Удерживай для просмотра. Нагрузка"
-                                    + " примерная.");
+                                        + " примерная.");
         TextView t = a.text(tip, 11, MUTED);
         t.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(10));
         grid.addView(t, -1, -2);
@@ -374,15 +382,17 @@ final class TimelineGallery {
             setBackground(a.rounded(SURFACE, 13));
             setForeground(ripple(a, 0, 13));
             picture = new ImageView(a);
-            picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
             picture.setBackgroundColor(TINT);
             addView(picture, new FrameLayout.LayoutParams(-1, a.dp(63)));
             TextView text = a.text(i.name, 12, WHITE);
             text.setTypeface(MEDIUM);
-            text.setSingleLine();
+            text.setMaxLines(2);
+            text.setIncludeFontPadding(false);
+            text.setGravity(Gravity.CENTER_VERTICAL);
             text.setEllipsize(TextUtils.TruncateAt.END);
             text.setPadding(a.dp(7), 0, a.dp(5), 0);
-            FrameLayout.LayoutParams label = new FrameLayout.LayoutParams(-1, a.dp(22));
+            FrameLayout.LayoutParams label = new FrameLayout.LayoutParams(-1, a.dp(33));
             label.topMargin = a.dp(64);
             addView(text, label);
             cost = a.text("", 10, MUTED);

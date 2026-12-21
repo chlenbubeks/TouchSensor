@@ -18,6 +18,7 @@ final class TimelineMonitor extends View {
     final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final GestureDetector taps;
     Bitmap picture, audition;
+    TimelineRegion region;
     final StudioIcon addIcon = new StudioIcon(StudioIcon.Kind.NEW, TimelineActivity.MINT, 24);
     int mode; // 1 draw, 2 track, 3..5 scopes
     final ArrayList<PointF> points = new ArrayList<>();
@@ -94,6 +95,10 @@ final class TimelineMonitor extends View {
         bounds.set(l, top, w - l, h - top);
         brush.setColor(Color.WHITE);
         canvas.drawBitmap(picture, null, bounds, brush);
+        if (region != null) {
+            region.draw(canvas, bounds);
+            return;
+        }
         if (mode >= 3) {
             scope(canvas, picture, mode);
             return;
@@ -135,6 +140,7 @@ final class TimelineMonitor extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (region != null) return region.touch(e, bounds);
         if (mode != 1 && mode != 2) {
             taps.onTouchEvent(e);
             return true;

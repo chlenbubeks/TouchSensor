@@ -9,7 +9,9 @@ import org.json.*;
 
 import java.util.function.*;
 
-/** Translation tracking for an existing mask. Stop when the selected patch loses contrast. */
+/**
+ * Translation tracking for a mask or a region center. Stop when the selected patch loses contrast.
+ */
 final class TimelineTracker {
     private static final int R = 6, D = 13;
     private final int width, height;
@@ -78,10 +80,25 @@ final class TimelineTracker {
             BooleanSupplier cancel,
             IntConsumer progress)
             throws Exception {
+        return run(renderer, data, c, at, x, y, cancel, progress, -1, null);
+    }
+
+    static JSONArray run(
+            TimelineRenderer renderer,
+            Timeline data,
+            JSONObject c,
+            int at,
+            float x,
+            float y,
+            BooleanSupplier cancel,
+            IntConsumer progress,
+            int effect,
+            float[] position)
+            throws Exception {
         int[] size = data.settings().previewSize(224);
         int w = Math.max(18, size[0]), h = Math.max(18, size[1]);
         int local = local(c, at) + c.optInt("timeOffset");
-        float[] points = polygon(c, local);
+        float[] points = position == null ? polygon(c, local) : position;
         if (points == null)
             throw new IllegalArgumentException(tr("Draw a mask first", "Сначала нарисуй маску"));
         TimelineTracker trk = new TimelineTracker(w, h, (int) (x * w), (int) (y * h));
@@ -90,7 +107,10 @@ final class TimelineTracker {
         for (int frame = at; frame < end(c); frame++) {
             if (cancel.getAsBoolean()) return null;
             renderer.video.beginPicture();
-            trk.frame(renderer.sourceFrame(c, frame, data.fps, w, h, 0));
+            trk.frame(
+                    effect < 0
+                            ? renderer.sourceFrame(c, frame, data.fps, w, h, 0)
+                            : renderer.effectInput(data, c, frame, effect, w, h));
             if (frame == at) trk.seed();
             else if (!trk.advance()) break;
             JSONArray result = new JSONArray();
@@ -102,5 +122,28 @@ final class TimelineTracker {
             if ((frame - at) % 6 == 0) progress.accept(frame - at + 1);
         }
         return keys;
+    }
+
+    // Merge X/Y keys by frame. Do not remove any key outside the range actually tracked.
+    static void applyRegion(JSONObject owner, String id, JSONArray positions) {
+        if (positions.length() < 2) return;
+        int first = positions.optJSONObject(0).optInt("frame");
+        int last = positions.optJSONObject(positions.length() - 1).optInt("frame");
+        JSONObject curves = child(owner, "curves");
+        for (int axis = 0; axis < 2; axis++) {
+            String name = id + "." + (axis + 1);
+            JSONArray old = curves.optJSONArray(name), merged = new JSONArray();
+            for (int j = 0; old != null && j < old.length(); j++) {
+                JSONObject k = old.optJSONObject(j);
+                if (k.optInt("frame") < first || k.optInt("frame") > last) merged.put(k);
+            }
+            for (int j = 0; j < positions.length(); j++) {
+                JSONObject k = positions.optJSONObject(j);
+                float point = (float) k.optJSONArray("points").optDouble(axis);
+                merged.put(
+                        obj("frame", k.optInt("frame"), "value", clamp(point), "shape", "Linear"));
+            }
+            put(curves, name, merged);
+        }
     }
 }

@@ -8,6 +8,22 @@ final class NodeHelp {
 
     static String description(GraphDocument.Type type) {
         return switch (type) {
+            case TOP_REGION -> tr("Blur, pixelate, cover, magnify or outline a region, or dim its surroundings.",
+                    "Для выбранной области применяет размытие, мозаику, лупу, обводку или затемнение фона.");
+            case TOP_BALANCE -> tr("Adjust exposure, white balance, shadows and highlights. Automatic controls measure each frame.",
+                    "Корректирует экспозицию, баланс белого, тени и света. Автоматика измеряет каждый кадр.");
+            case TOP_CLEANUP -> tr("Reduce luma or chroma noise while preserving edges, or increase local contrast.",
+                    "Снижает шум яркости и цвета с учётом границ или усиливает местный контраст.");
+            case TOP_HUE_RANGE -> tr("Isolate a color range or shift its hue with adjustable falloff.",
+                    "Оставляет только выбранный цвет или меняет его тон с мягкими границами диапазона.");
+            case TOP_MOTION_BLUR -> tr("Simulate directional, zoom, spin or tilt-shift blur on a single frame.",
+                    "Имитирует направленное, радиальное, вращательное размытие или полоску резкости на одном кадре.");
+            case TOP_CARD -> tr("Fit footage inside a rounded frame with transparent, solid or blurred surroundings.",
+                    "Вписывает видео в рамку с прозрачным, однотонным или размытым фоном.");
+            case TOP_MATTE_BARS -> tr("Add aspect-ratio bars or a soft shaded area behind captions.",
+                    "Накладывает кинематографические полосы или плавное затемнение под титры.");
+            case TOP_CAMERA_MOVE -> tr("Simulate a push-in, pan and handheld shake. Auto crop keeps the frame filled.",
+                    "Имитирует наезд, панораму и дрожание камеры. Автокадрирование убирает пустые края.");
             case TOP_ADD -> tr("Adds the color values of two images.",
                     "Складывает значения цветов двух изображений.");
             case TOP_ANALYZE -> tr("Reduces the selected channel to one pixel with average, minimum, maximum, or sum.",
