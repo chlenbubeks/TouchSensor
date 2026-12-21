@@ -65,8 +65,109 @@ final class MotionClip {
         new Template("dial", "Radial gauge", "Индикатор", "%", "", LIGHT, MINT),
         new Template("timer", "Countdown", "Обратный отсчёт", "", "", LIGHT, ORANGE),
         new Template("callout", "Callout", "Выноска", "Detail", "", LIGHT, CYAN),
-        new Template("chapter", "Chapter", "Глава", "New chapter", "01 / START", LIGHT, LIME)
+        new Template("chapter", "Chapter", "Глава", "New chapter", "01 / START", LIGHT, LIME),
+        new Template("scramble", "Decoder", "Дешифратор", "DECODE", "", MINT, LIGHT),
+        new Template("fliptype", "Flip type", "Переворот букв", "ROTATE", "", LIME, CYAN),
+        new Template(
+                "splittext", "Split lines", "Встречные строки", "MAKE\nWAVES", "", LIGHT, ORANGE),
+        new Template("fan", "Letter fan", "Веер букв", "FAN OUT", "", LILAC, MINT),
+        new Template("drop", "Rubber type", "Упругие буквы", "BOUNCE", "", ORANGE, LIGHT),
+        new Template("arcText", "Arc text", "Текст по дуге", "STARDUST", "", LIGHT, LILAC),
+        new Template("ticker", "Marquee", "Бегущая строка", "ON REPEAT", "", LIME, LIGHT),
+        new Template("karaoke", "Karaoke", "Караоке", "SING IT", "", LIGHT, PINK),
+        new Template("snow", "Snow drift", "Снег", "", "", LIGHT, CYAN),
+        new Template("rain", "Rain", "Дождь", "", "", CYAN, LILAC),
+        new Template("confetti", "Confetti", "Конфетти", "", "", LIME, PINK),
+        new Template("firefly", "Fireflies", "Светлячки", "", "", LIME, MINT),
+        new Template("ember", "Embers", "Угли", "", "", ORANGE, 0xffffe596),
+        new Template("fountain", "Fountain", "Фонтан", "", "", CYAN, LILAC),
+        new Template("firework", "Fireworks", "Фейерверк", "", "", PINK, ORANGE),
+        new Template("warp", "Star flight", "Полёт сквозь звёзды", "", "", LIGHT, CYAN),
+        new Template("aurora", "Aurora", "Северное сияние", "", "", 0xff151235, MINT),
+        new Template("gridFloor", "Horizon grid", "Сетка до горизонта", "", "", 0xff171134, LILAC),
+        new Template("checkers", "Checkerboard", "Шахматная доска", "", "", 0xff393284, LILAC),
+        new Template("rays", "Sunburst", "Солнечные лучи", "", "", 0xfff75f46, 0xffffae4d),
+        new Template("liquid", "Liquid waves", "Жидкие волны", "", "", 0xff201956, CYAN),
+        new Template("sunset", "Retro sunset", "Закат", "", "", 0xff200f3a, 0xffff8751),
+        new Template("halftone", "Halftone", "Полутон", "", "", 0xff10244a, 0xff67e8de),
+        new Template("gradient", "Moving gradient", "Живой градиент", "", "", 0xff37236d, PINK),
+        new Template("heart", "Heart", "Сердце", "", "", PINK, LIGHT),
+        new Template("gear", "Cogwheel", "Шестерёнка", "", "", CYAN, LIME),
+        new Template("petal", "Rosette", "Розетка", "", "", LILAC, ORANGE),
+        new Template("moon", "Crescent", "Полумесяц", "", "", LIGHT, LILAC),
+        new Template("bolt", "Lightning", "Молния", "", "", LIME, ORANGE),
+        new Template("pin", "Map pin", "Метка карты", "", "", ORANGE, LIGHT),
+        new Template("infinity", "Infinity", "Бесконечность", "", "", MINT, CYAN),
+        new Template("blob", "Organic shape", "Живая форма", "", "", PINK, LILAC),
+        new Template("radar", "Radar", "Радар", "", "", MINT, LIME),
+        new Template("clockFace", "Analog clock", "Часы", "", "", LIGHT, ORANGE),
+        new Template("focus", "Focus frame", "Видоискатель", "", "", LIGHT, PINK),
+        new Template("compass", "Compass", "Компас", "", "", LILAC, ORANGE),
+        new Template("loader", "Orbit loader", "Загрузка", "", "", MINT, CYAN),
+        new Template("reticle", "Target lock", "Захват цели", "", "", CYAN, PINK),
+        new Template("scan", "Scan field", "Сканер", "", "", MINT, LIGHT),
+        new Template("horizon", "Artificial horizon", "Авиагоризонт", "", "", LIGHT, ORANGE),
+        new Template("spectrumRing", "Spectrum ring", "Спектральное кольцо", "", "", CYAN, PINK),
+        new Template("waveScope", "Waveform", "Звуковая волна", "", "", LIME, MINT),
+        new Template("mirrorEq", "Mirror EQ", "Зеркальный EQ", "", "", PINK, LILAC),
+        new Template("vu", "VU meter", "Стрелочный VU", "", "", LIGHT, ORANGE),
+        new Template("audioTide", "Audio strands", "Струны", "", "", CYAN, LILAC),
+        new Template("bandRings", "Three bands", "Три частоты", "", "", PINK, CYAN),
+        new Template("led", "LED matrix", "Диодная матрица", "", "", MINT, ORANGE),
+        new Template("speaker", "Speaker", "Динамик", "", "", LILAC, LIME),
+        new Template("ink", "Pen", "Перо", "", "", LIGHT, LIME),
+        new Template("dash", "Dashes", "Пунктир", "", "", ORANGE, LIGHT),
+        new Template("pearls", "Beaded line", "Бусины", "", "", LILAC, CYAN),
+        new Template("neon", "Neon stroke", "Неоновая линия", "", "", CYAN, LIGHT),
+        new Template("brush", "Taper", "Кисть", "", "", PINK, ORANGE),
+        new Template("route", "Road map", "Маршрут", "", "", MINT, LIGHT),
+        new Template("stitches", "Stitches", "Стежки", "", "", LIME, MINT),
+        new Template("pulseLine", "Light runner", "Бегущий огонь", "", "", LILAC, LIGHT),
+        new Template("columns", "Column chart", "Столбцы", "", "", LILAC, CYAN),
+        new Template("linePlot", "Line chart", "Линейный график", "", "", CYAN, LIME),
+        new Template("donut", "Doughnut", "Кольцевая диаграмма", "", "", PINK, LIME),
+        new Template("area", "Area chart", "Площадь", "", "", MINT, CYAN),
+        new Template("pie", "Pie chart", "Круговая диаграмма", "", "", ORANGE, LILAC),
+        new Template("bubbles", "Bubble chart", "Пузыри", "", "", PINK, CYAN),
+        new Template("web", "Radar chart", "Лепестковая диаграмма", "", "", LIME, MINT),
+        new Template("ranking", "Rank bars", "Рейтинг", "", "", CYAN, LILAC),
+        new Template(
+                "banner",
+                "Breaking news",
+                "Заставка новостей",
+                "THE NEXT WAVE",
+                "LIVE",
+                LIGHT,
+                ORANGE),
+        new Template("message", "Message", "Сообщение", "Hey, what's next?", "10:24", INK, MINT),
+        new Template(
+                "location", "Location", "Геотитр", "TOKYO", "35°41′ N   139°41′ E", LIGHT, ORANGE),
+        new Template("terminal", "Terminal", "Терминал", "render --start", "TERMINAL", MINT, CYAN),
+        new Template(
+                "badge", "Stamp", "Печать на бумаге", "ORIGINAL", "DESIGN STUDIO", LIME, LIGHT),
+        new Template("credit", "Credits", "Титры автора", "Alex Kim", "DIRECTED BY", LIGHT, LILAC),
+        new Template("subtitle", "Caption", "Субтитры", "Make every frame count", "", LIGHT, LIME),
+        new Template("ticket", "Event ticket", "Билет", "STUDIO 04", "ADMIT ONE", INK, LILAC),
+        new Template("cube3", "Wire cube", "Каркас куба", "", "", CYAN, LILAC),
+        new Template("globe3", "Point globe", "Сфера точек", "", "", MINT, CYAN),
+        new Template("torus3", "Torus", "Тор", "", "", LILAC, PINK),
+        new Template("terrain3", "Terrain", "Ландшафт", "", "", MINT, LILAC),
+        new Template("helix3", "Double helix", "Двойная спираль", "", "", PINK, CYAN),
+        new Template("tunnel3", "Tunnel", "Тоннель", "", "", LILAC, MINT),
+        new Template("crystal3", "Crystal", "Кристалл", "", "", CYAN, LILAC),
+        new Template("galaxy3", "Galaxy", "Галактика", "", "", LILAC, LIGHT)
     };
+
+    static final int TYPE = 4,
+            PARTICLES = 5,
+            BACKDROPS = 6,
+            SYMBOLS = 7,
+            HUD = 8,
+            SOUND = 9,
+            INK_PATH = 10,
+            CHARTS = 11,
+            CAPTIONS = 12,
+            SPACE = 13;
 
     static int index(String id) {
         for (int i = 0; i < LIBRARY.length; i++) if (LIBRARY[i].id().equals(id)) return i;
@@ -185,6 +286,45 @@ final class MotionClip {
                 put(a, "size", .075);
                 break;
         }
+        if (group >= TYPE) {
+            put(
+                    a,
+                    "size",
+                    switch (group) {
+                        case TYPE -> .19;
+                        case CAPTIONS -> .093;
+                        case PARTICLES, BACKDROPS, INK_PATH -> 1;
+                        default -> .58;
+                    });
+            if (group == PARTICLES
+                    || group == BACKDROPS
+                    || group == SOUND
+                    || group == SPACE
+                    || group == HUD) put(a, "intro", Math.round(fps * .44f));
+            if (group == INK_PATH || group == CHARTS || group == TYPE)
+                put(a, "intro", Math.round(fps * 1.35f));
+            if (group == PARTICLES)
+                put(a, "count", id.equals("firework") ? 60 : id.equals("firefly") ? 35 : 88);
+            if (group == INK_PATH) put(a, "stroke", .016);
+            if (group == CHARTS) put(a, "series", "40 76 54 88 43 63");
+            if (group == SOUND) put(a, "count", 32);
+            if (group == BACKDROPS || group == CAPTIONS)
+                put(
+                        a,
+                        "third",
+                        switch (id) {
+                            case "aurora", "gradient", "halftone" -> 0xff7763ff;
+                            case "gridFloor", "liquid", "sunset" -> 0xffed548b;
+                            default -> t.ink() == INK ? LIGHT : INK;
+                        });
+            if (id.equals("scramble")) put(a, "font", 3);
+            if (id.equals("drop")) put(a, "ease", "Bounce");
+            if (id.equals("karaoke")) {
+                put(a, "intro", Math.round(fps * 2.35f));
+                put(a, "ease", "Linear");
+            }
+            if (id.equals("arcText")) put(a, "size", .131);
+        }
         return a;
     }
 
@@ -236,6 +376,8 @@ final class MotionClip {
                 || index(g.optString("style")) < 0
                 || g.optString("text").length() > 1024
                 || g.optString("sub").length() > 512) throw invalid();
+        if (group(g) == CHARTS) MotionStudio.values(g.optString("series", "40 76 54 88 43 63"));
+        if (group(g) == INK_PATH) MotionStroke.validate(g);
     }
 
     static int time(JSONObject c, int frame) {

@@ -102,6 +102,36 @@ final class TimelineStore {
         dir(id).delete();
     }
 
+    JSONObject sceneLibrary() {
+        try {
+            return parse(read(new File(root, "scenes.json")));
+        } catch (Exception ex) {
+            return new JSONObject();
+        }
+    }
+
+    void saveScene(String name, Timeline scene) throws IOException {
+        JSONObject all = sceneLibrary();
+        if (scene == null) all.remove(name);
+        else put(all, name, scene.data);
+        write(new File(root, "scenes.json"), all.toString());
+    }
+
+    JSONObject motionPresets() {
+        try {
+            return parse(read(new File(root, "motion-presets.json")));
+        } catch (Exception ex) {
+            return new JSONObject();
+        }
+    }
+
+    void saveMotion(String name, JSONObject sample) throws IOException {
+        JSONObject all = motionPresets();
+        if (sample == null) all.remove(name);
+        else put(all, name, sample);
+        write(new File(root, "motion-presets.json"), all.toString());
+    }
+
     JSONObject graphics() {
         try {
             return parse(read(new File(root, "graphics.json")));

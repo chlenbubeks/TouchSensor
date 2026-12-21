@@ -20,7 +20,7 @@ final class TimelineTools {
     final TimelineActivity a;
     String copiedKeys;
     JSONObject copiedFx;
-    String[] shapes = {"Smooth", "Ease", "Out", "Linear", "Elastic", "Bounce", "Hold", "Bezier"};
+    final String[] shapes = MotionEase.KEYS;
     int wheel, channel;
 
     TimelineTools(TimelineActivity host) {
@@ -74,25 +74,28 @@ final class TimelineTools {
                 title + "  ·  " + names[index],
                 m != null,
                 () ->
-                        a.choices(
+                        MotionChooser.show(
+                                a,
                                 title,
+                                side.equals("enter")
+                                        ? MotionChooser.Family.ENTER
+                                        : MotionChooser.Family.EXIT,
                                 names,
+                                index,
                                 i -> {
                                     if (i == 0) c.remove(side);
-                                    else
-                                        put(
-                                                c,
-                                                side,
-                                                obj(
-                                                        "style",
-                                                        styles[i],
-                                                        "frames",
-                                                        Math.max(
-                                                                2,
-                                                                Math.min(
-                                                                        len(c), a.project.fps / 2)),
-                                                        "ease",
-                                                        "Smooth"));
+                                    else {
+                                        JSONObject settings = child(c, side);
+                                        put(settings, "style", styles[i]);
+                                        if (!settings.has("frames"))
+                                            put(
+                                                    settings,
+                                                    "frames",
+                                                    Math.max(
+                                                            2,
+                                                            Math.min(len(c), a.project.fps / 2)));
+                                        if (!settings.has("ease")) put(settings, "ease", "Smooth");
+                                    }
                                     a.changed();
                                     motion();
                                 }));
@@ -104,11 +107,13 @@ final class TimelineTools {
                 m.optInt("frames"),
                 v -> put(m, "frames", Math.max(1, Math.round(v))));
         a.action(
-                m.optString("ease"),
+                MotionEase.label(m.optString("ease", "Smooth")),
                 () ->
-                        a.choices(
+                        MotionChooser.ease(
+                                a,
                                 tr("Easing", "Кривая"),
-                                Arrays.copyOf(shapes, 6),
+                                m.optString("ease", "Smooth"),
+                                false,
                                 i -> {
                                     put(m, "ease", shapes[i]);
                                     a.changed();
@@ -254,9 +259,13 @@ final class TimelineTools {
         a.action(
                 tr("Interpolation", "Интерполяция"),
                 () ->
-                        a.choices(
+                        MotionChooser.ease(
+                                a,
                                 caption,
-                                shapes,
+                                keys.length() == 0
+                                        ? ""
+                                        : keys.optJSONObject(0).optString("shape", "Smooth"),
+                                true,
                                 i -> {
                                     if (keys.length() == 0) {
                                         key(
@@ -310,7 +319,7 @@ final class TimelineTools {
                             + "  ·  "
                             + num(f(k, "value", 0))
                             + "  ·  "
-                            + k.optString("shape", "Smooth"),
+                            + MotionEase.label(k.optString("shape", "Smooth")),
                     () -> {
                         a.seek(start(c) + k.optInt("frame") - offset);
                         plot.invalidate();
@@ -337,9 +346,11 @@ final class TimelineTools {
                                                     open.run();
                                                 });
                                     if (which == 1)
-                                        a.choices(
+                                        MotionChooser.ease(
+                                                a,
                                                 caption,
-                                                shapes,
+                                                k.optString("shape", "Smooth"),
+                                                true,
                                                 n -> {
                                                     put(k, "shape", shapes[n]);
                                                     a.changed();

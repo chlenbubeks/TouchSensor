@@ -66,6 +66,7 @@ public final class TimelineActivity extends Activity {
     TimelineMonitor monitor;
     TimelineTools tools;
     final TimelineMotion graphics = new TimelineMotion(this);
+    final TimelineSceneShelf scenes = new TimelineSceneShelf(this);
     LinearLayout stack, body, column, inspector, topbar;
     HorizontalScrollView toolbar;
     ScrollView properties;
@@ -436,6 +437,7 @@ public final class TimelineActivity extends Activity {
         toolbar.addView(buttons);
         tool(this, buttons, SPLIT, tr("Split", "Разрез"), WHITE, this::split);
         tool(this, buttons, OVERLAY, tr("Graphics", "Графика"), LILAC, graphics::shelf);
+        tool(this, buttons, MAGIC, tr("Scenes", "Сцены"), TEAL, scenes::open);
         tool(
                 this,
                 buttons,
@@ -1061,7 +1063,7 @@ public final class TimelineActivity extends Activity {
         tiles(
                 tr("Add to timeline", "Добавить на таймлайн"),
                 new StudioIcon.Kind[] {
-                    CLIP, StudioIcon.Kind.AUDIO, OVERLAY, LAYERS, SWATCH, MONTAGE, MUSIC
+                    CLIP, StudioIcon.Kind.AUDIO, OVERLAY, LAYERS, SWATCH, MONTAGE, MUSIC, MAGIC
                 },
                 new String[] {
                     tr("Video or photo", "Видео или фото"),
@@ -1070,9 +1072,14 @@ public final class TimelineActivity extends Activity {
                     tr("Adjustment layer", "Корректирующий слой"),
                     tr("Solid color", "Заливка"),
                     tr("New video track", "Новая видеодорожка"),
-                    tr("New audio track", "Новая аудиодорожка")
+                    tr("New audio track", "Новая аудиодорожка"),
+                    tr("Motion scenes", "Моушн-сцены")
                 },
                 i -> {
+                    if (i == 7) {
+                        scenes.open();
+                        return;
+                    }
                     if (i < 2) {
                         pick(i == 0 ? MEDIA : AUDIO);
                         return;
@@ -1410,6 +1417,10 @@ public final class TimelineActivity extends Activity {
         TextView close = (TextView) panelHead.getChildAt(1);
         panelHead.removeView(close);
         panelHead.addView(close);
+        if (MotionCollection.eligible(c) && c.has("sceneId"))
+            action(
+                    tr("Scene layers", "Слои сцены") + "   ·   " + c.optString("sceneName"),
+                    scenes::layers);
         if (MotionClip.graphic(c)) {
             TextView edit = action(tr("Edit graphic", "Настроить графику"), true, graphics::edit);
             glyph(edit, OVERLAY, INK, 18);
@@ -1455,6 +1466,11 @@ public final class TimelineActivity extends Activity {
             row(visual, 62);
             row(color, 62);
             row(advanced, 62);
+            if (!"adjust".equals(c.optString("kind")))
+                action(
+                        tr("Blend & track matte", "Наложение и маска дорожки"),
+                        MotionLayers.enabled(c),
+                        () -> graphics.composite(this::inspect));
         }
         section(tr("Timing", "Время"));
         action(

@@ -28,13 +28,24 @@ final class MotionRig {
         "Breathe",
         "Pendulum",
         "Heartbeat",
-        "Bass"
+        "Bass",
+        "OrbitZoom",
+        "Flutter",
+        "Spring",
+        "Jelly",
+        "Rock",
+        "Swim",
+        "Vortex",
+        "Glide",
+        "Skip",
+        "Tumble",
+        "Tremor",
+        "StepSpin"
     };
     static final String[] SIDES = {
         "Off", "Fade", "Zoom", "Left", "Right", "Up", "Spin", "Down", "Pop", "Whip", "FlipX",
         "FlipY", "Swing", "Rise", "Stretch", "Fall", "Roll", "Punch"
     };
-    static final String[] EASE = {"Smooth", "Ease", "Out", "Linear", "Elastic", "Bounce"};
     private static final float TWO_PI = (float) (2 * Math.PI);
 
     private static float bound(float x, float min, float max) {
@@ -80,15 +91,10 @@ final class MotionRig {
             return;
         }
         JSONArray points = path.optJSONArray("xy");
-        if (points == null
-                || points.length() < 4
-                || points.length() > 1024
-                || points.length() % 2 != 0
-                || path.optInt("frames") < 1) throw invalid();
-        for (int i = 0; i < points.length(); i++) {
-            double v = points.optDouble(i);
-            if (!Double.isFinite(v) || Math.abs(v) > 8) throw invalid();
-        }
+        if (!MotionCurvePath.safe(points, 512) || path.optInt("frames") < 1) throw invalid();
+        if (path.has("knots")
+                && !MotionCurvePath.safe(path.optJSONArray("knots"), MotionCurvePath.CAP))
+            throw invalid();
     }
 
     static final class Pose {
@@ -153,7 +159,9 @@ final class MotionRig {
         if (loop != null) {
             float amount = bound(value(loop, "strength", 1, clock, bands), -5, 5);
             float t =
-                    clock / (float) fps * value(loop, "rate", .65f, clock, bands)
+                    (clock - loop.optInt("origin"))
+                                    / (float) fps
+                                    * value(loop, "rate", .65f, clock, bands)
                             + value(loop, "phase", 0, clock, bands);
             double a = t * TWO_PI;
             float s = (float) Math.sin(a), z = (float) Math.cos(a);
@@ -199,6 +207,64 @@ final class MotionRig {
                                                     + .64 * Math.exp(-580 * (b - .31) * (b - .31)));
                 }
                 case "Bass" -> factor += .52f * amount * (bands == null ? 0 : bands[0]);
+                case "OrbitZoom" -> {
+                    p.x += .172f * s * amount;
+                    p.y -= .036f * z * amount;
+                    factor += .29f * z * amount;
+                }
+                case "Flutter" -> {
+                    p.sx *= 1 - .62f * Math.abs(s) * amount;
+                    p.angle += 7 * z * amount;
+                }
+                case "Spring" -> {
+                    float u = t - (float) Math.floor(t);
+                    float pulse = (float) (Math.sin(21 * u) * Math.exp(-5 * u));
+                    p.y -= pulse * .31f * amount;
+                    p.sy *= 1 + pulse * .41f * amount;
+                }
+                case "Jelly" -> {
+                    p.sx *= 1 + .21f * s * amount;
+                    p.sy *= 1 - .19f * s * amount;
+                    p.angle += z * amount * 3;
+                }
+                case "Rock" -> {
+                    p.x += .076f * s * amount;
+                    p.angle += s * amount * 18;
+                    p.y += .038f * (1 - z * z) * amount;
+                }
+                case "Swim" -> {
+                    p.x += .17f * s * amount;
+                    p.y += .14f * z * s * amount;
+                    p.angle += 11 * (z * z - s * s) * amount;
+                }
+                case "Vortex" -> {
+                    p.angle += 360 * t * amount;
+                    factor += .35f * s * amount;
+                    p.x += .097f * z * amount;
+                    p.y += .097f * s * amount;
+                }
+                case "Glide" -> {
+                    p.x += .2f * amount * (float) Math.tanh(s * 2);
+                    p.angle += z * amount * 4;
+                }
+                case "Skip" -> {
+                    p.x += .22f * s * amount;
+                    p.y -= .18f * Math.abs(z * z - s * s) * amount;
+                    p.angle -= amount * 12 * s;
+                }
+                case "Tumble" -> {
+                    p.angle += 360 * t * amount;
+                    p.sy *= 1 - .4f * Math.abs(z) * amount;
+                }
+                case "Tremor" -> {
+                    p.angle += 5 * amount * (float) Math.sin(6 * a);
+                    p.y += .016f * amount * (float) Math.cos(7 * a);
+                }
+                case "StepSpin" -> {
+                    float u = t * 4;
+                    float step = (float) Math.floor(u);
+                    p.angle += 90 * amount * (step + ease("Smooth", (u - step) * 2));
+                }
             }
             p.sx *= factor;
             p.sy *= factor;

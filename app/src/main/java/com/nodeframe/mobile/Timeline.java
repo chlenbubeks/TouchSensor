@@ -318,6 +318,7 @@ final class Timeline {
         if (pos < 0 || pos > MAX - len(c)) throw invalid();
         JSONObject copy = parse(c.toString());
         put(copy, "id", UUID.randomUUID().toString());
+        MotionCollection.detach(copy);
         put(copy, "start", pos);
         clips.put(copy);
         return copy;
@@ -361,6 +362,10 @@ final class Timeline {
     JSONObject split(JSONObject c, int at) {
         if (at <= start(c) || at >= end(c)) throw invalid();
         JSONObject tail = duplicate(c, start(c));
+        if (c.has("sceneId")) {
+            put(tail, "sceneId", c.optString("sceneId"));
+            put(tail, "sceneName", c.optString("sceneName"));
+        }
         trim(tail, at, end(c));
         trim(c, start(c), at);
         for (int i = 0; i < markers.length(); i++) {
@@ -446,7 +451,7 @@ final class Timeline {
                 x -= 2.625f / 2.75f;
                 return 7.5625f * x * x + .984375f;
             default:
-                return x;
+                return MotionEase.extra(shape, x);
         }
     }
 
@@ -479,6 +484,7 @@ final class Timeline {
                 p = (time - a.optInt("frame")) / (b.optInt("frame") - a.optInt("frame"));
         String shape = a.optString("shape", "Smooth");
         if (shape.equals("Bezier")) {
+            p = MotionEase.parameter(p, a, b);
             float s = 1 - p;
             return s * s * s * v
                     + 3 * s * s * p * f(a, "out", v)

@@ -12,7 +12,7 @@ import java.io.*;
 import java.nio.file.*;
 
 /** Rebuild the six editable shots in Kinetic. Optional second output is the raw RGB preview. */
-public final class MotionExample {
+public class MotionExample {
     static final int FRAMES = 60, NIGHT = 0xff0f111b;
     final Timeline timeline = new Timeline("Kinetic", 1280, 720, 30);
     int now;
@@ -217,7 +217,10 @@ public final class MotionExample {
     }
 
     public static void main(String[] args) throws Exception {
-        Timeline t = new MotionExample().create();
+        Timeline t =
+                args.length > 2 && "studio".equals(args[2])
+                        ? new StudioExample().create()
+                        : new MotionExample().create();
         Files.writeString(Path.of(args[0]), t.data.toString(2));
         if (args.length < 2) return;
         Context ctx = new Context();

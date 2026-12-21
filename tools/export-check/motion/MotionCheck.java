@@ -43,7 +43,12 @@ public final class MotionCheck {
                 if ((p >>> 24) != 0) drawn++;
                 else clear++;
             }
-            ok(drawn > 10 && clear > 100, "visible on alpha " + item.id() + " / " + drawn);
+            ok(
+                    drawn > 10
+                            && (MotionClip.group(art) == MotionClip.BACKDROPS
+                                    ? clear == 0
+                                    : clear > 100),
+                    "visible on alpha " + item.id() + " / " + drawn);
             ok(!a.sameAs(MotionArt.render(art, 4, 30, 320, 180, null)), "static " + item.id());
             for (int[] size : new int[][] {{90, 160}, {93, 93}, {2, 2}}) {
                 Bitmap check = MotionArt.render(art, 46, 30, size[0], size[1], null);
@@ -52,7 +57,7 @@ public final class MotionCheck {
                         "canvas dimensions");
             }
             if (folder != null) save(a, folder + "/" + item.id() + ".png");
-            if (item.id().equals("bars"))
+            if (item.id().equals("bars") || MotionClip.group(art) == MotionClip.SOUND)
                 ok(
                         !a.sameAs(
                                 MotionArt.render(
@@ -62,10 +67,10 @@ public final class MotionCheck {
             for (int pixel : TopRaster.pixels(MotionArt.render(art, 49, 30, 80, 46, null)))
                 ok(pixel == 0, "delay");
         }
-        ok(styles.size() == 32, "expected 32 templates");
+        ok(styles.size() == 112, "expected 112 templates");
         System.out.println(
-                "PASS 32 graphics · animation, transparency, audio, reload, landscape, square,"
-                    + " portrait");
+                "PASS 112 graphics · animation, transparency, audio, reload, landscape, square,"
+                        + " portrait");
     }
 
     static void repeater() throws Exception {
@@ -124,7 +129,7 @@ public final class MotionCheck {
         }
         System.out.println(
                 "PASS Artwork · direct vector draw, reverse, freeze, parameter clock, layer"
-                    + " opacity");
+                        + " opacity");
     }
 
     static void rig() throws Exception {
@@ -214,17 +219,227 @@ public final class MotionCheck {
         }
         ok(bad, "malformed path");
         System.out.println(
-                "PASS Motion · 12 loops, 17 in/out poses, path distance, placement, trail, split"
-                    + " and seek");
+                "PASS Motion · 24 loops, 17 in/out poses, path distance, placement, trail, split"
+                        + " and seek");
+    }
+
+    static void transfer() throws Exception {
+        JSONObject source =
+                obj(
+                        "frames",
+                        31,
+                        "timeOffset",
+                        4,
+                        "name",
+                        "Orig",
+                        "angle",
+                        23,
+                        "loop",
+                        obj("style", "Float", "rate", .39, "phase", .14),
+                        "trail",
+                        3,
+                        "trailLag",
+                        3,
+                        "path",
+                        obj("xy", new JSONArray("[0.1,0.2,0.7,0.8]"), "frames", 27, "start", 5),
+                        "exit",
+                        obj("style", "Rise", "frames", 11),
+                        "bands",
+                        obj("zoom", obj("band", 1, "gain", .2)));
+        writeValue(source, "x", 4, -.17f, true);
+        writeValue(source, "x", 34, .21f, true);
+        JSONObject sample = MotionTransfer.capture(source, 30);
+        Timeline target = new Timeline("Destination", 1920, 1080, 24);
+        JSONObject c = MotionClip.add(target, MotionClip.LIBRARY[1], 0, 61);
+        put(c, "timeOffset", 10);
+        put(c, "blend", "Add");
+        put(c, "scaleY", .3);
+        String art = c.optString("art");
+        MotionTransfer.paste(c, sample, 24);
+        ok(
+                !c.has("scaleY")
+                        && c.optString("blend").equals("Add")
+                        && art.equals(c.optString("art")),
+                "only motion is pasted");
+        ok(
+                c.optInt("trailLag") == 6 && c.optJSONObject("path").optInt("frames") == 53,
+                "retime spans");
+        for (int i = 0; i < 31; i++) {
+            float[] bands = {0, .42f, 0};
+            MotionRig.Pose p = MotionRig.at(source, i, 30, 1920, 1080, bands);
+            MotionRig.Pose q = MotionRig.at(c, i * 2, 24, 1920, 1080, bands);
+            ok(
+                    Math.abs(p.x - q.x)
+                                    + Math.abs(p.y - q.y)
+                                    + Math.abs(p.opacity - q.opacity)
+                                    + Math.abs(p.sy - q.sy)
+                            < 1e-4,
+                    "retime frame " + i);
+        }
+        new Timeline(target.data.toString());
+        put(c.optJSONObject("path"), "frames", 2);
+        ok(sample.optJSONObject("path").optInt("frames") == 27, "preset isolation");
+        MotionTransfer.reset(c);
+        ok(
+                !c.has("loop")
+                        && !c.has("curves")
+                        && !c.has("path")
+                        && c.has("art")
+                        && c.has("blend"),
+                "reset only motion");
+        System.out.println(
+                "PASS Motion presets · retiming 31 to 61 frames, 30 to 24 FPS, trim, curves, bands,"
+                        + " isolation");
+    }
+
+    static void compositing() throws Exception {
+        for (int mode = 0; mode < MotionLayers.MODES.length; mode++)
+            for (int x = 0; x < 256; x++)
+                for (int y = 0; y < 256; y++) {
+                    int out = MotionLayers.channel(x, y, mode);
+                    ok(out >= 0 && out <= 255, "channel outside 0-255");
+                }
+        ok(
+                MotionLayers.channel(64, 128, 3) == 32
+                        && MotionLayers.channel(128, 255, 1) == 255
+                        && MotionLayers.channel(23, 105, 9) == 82,
+                "multiply/add/difference");
+        Timeline t = new Timeline("Stack", 192, 108, 30);
+        int color = 0xffed1757;
+        JSONObject fill = put(t.add("solid", "Picture", "", 0, 0, 90), "color", color);
+        JSONObject mask = MotionClip.add(t, MotionClip.LIBRARY[MotionClip.index("disc")], 0, 70);
+        JSONObject art = mask.optJSONObject("art");
+        put(art, "color", 0xff000000);
+        put(art, "intro", 0);
+        put(fill, "matteTrack", track(mask));
+        int w = 192, h = 108, center = h / 2 * w + w / 2;
+        Context ctx = new Context();
+        try (TimelineRenderer r =
+                new TimelineRenderer(ctx, new TimelineAudio(ctx), false, () -> false)) {
+            for (int i = 0; i < 4; i++) {
+                put(fill, "matteMode", MotionLayers.MATTES[i]);
+                int[] pixels = TopRaster.pixels(r.render(t, 31, w, h));
+                ok(pixels[center] == (i == 0 || i == 3 ? color : 0xff000000), "matte center " + i);
+                ok(pixels[0] == (i % 2 == 1 ? color : 0xff000000), "matte edge " + i);
+            }
+            put(fill, "matteMode", "Alpha");
+            ok(TopRaster.pixels(r.render(t, 70, w, h))[center] == 0xff000000, "empty track matte");
+            t.toggleTrack(1);
+            ok(TopRaster.pixels(r.render(t, 0, w, h))[center] == 0xff000000, "muted mask");
+            JSONObject bg =
+                    MotionClip.add(t, MotionClip.LIBRARY[MotionClip.index("gradient")], 0, 90);
+            MotionLayers.behind(t, bg);
+            ok(
+                    track(bg) == 0
+                            && track(fill) == 1
+                            && track(mask) == 2
+                            && !t.enabled(2)
+                            && t.enabled(1)
+                            && fill.optInt("matteTrack") == 2,
+                    "insert behind + track references");
+            t.toggleTrack(2);
+            put(fill, "blend", "Multiply");
+            int[] mixed = TopRaster.pixels(r.render(t, 35, w, h));
+            ok(
+                    mixed[center] != color && mixed[center] != 0xff000000,
+                    "blend with generated gradient");
+            ok(
+                    Arrays.equals(
+                            mixed,
+                            TopRaster.pixels(r.render(new Timeline(t.data.toString()), 35, w, h))),
+                    "stack reload");
+        }
+        System.out.println(
+                "PASS Layer compositing, 12 blend modes, 4 matte modes, empty ranges and track"
+                        + " insertion");
+    }
+
+    static void paths() throws Exception {
+        Set<Integer> ids = new HashSet<>();
+        for (int i = 0; i < MotionPaths.EN.length; i++) {
+            float[] points = MotionPaths.preset(i, 1920, 1080);
+            ok(ids.add(Arrays.hashCode(points)), "duplicate trajectory");
+            for (float q : points) ok(Float.isFinite(q) && q >= 0 && q <= 1, "invalid preset " + i);
+        }
+        Timeline t = new Timeline("Ink", 320, 180, 30);
+        JSONObject c = MotionClip.add(t, MotionClip.LIBRARY[MotionClip.index("neon")], 0, 120),
+                art = c.optJSONObject("art");
+        put(c, "angle", 90);
+        put(c, "x", .125);
+        put(c, "scaleY", .75);
+        MotionRig.Pose pose = MotionRig.at(c, 45, 30, 320, 180, null);
+        float[] local = MotionStroke.fromScreen(c, 45, pose, 320, 180, .625f, .5f + 64 / 180f);
+        ok(
+                Math.abs(local[0] - .7f) < 1e-5 && Math.abs(local[1] - .5f) < 1e-5,
+                "inverse pen transform");
+        put(art, "lines", new JSONArray("[[0.1,0.1,0.9,0.1],[0.2,0.7,0.6,0.8]]"));
+        put(art, "intro", 41);
+        put(art, "ease", "Linear");
+        Bitmap first = MotionArt.render(art, 20, 30, 320, 180, null);
+        put(art, "together", true);
+        ok(!first.sameAs(MotionArt.render(art, 20, 30, 320, 180, null)), "stroke timing");
+        new Timeline(t.data.toString());
+        put(art, "lines", new JSONArray("[[0,1,1]]"));
+        boolean bad = false;
+        try {
+            new Timeline(t.data.toString());
+        } catch (IllegalArgumentException ex) {
+            bad = true;
+        }
+        ok(bad, "odd stroke rejected");
+        for (String invalid : new String[] {"", "2", "1 NaN", "-1 0", "0,0", "9 Infinity"}) {
+            bad = false;
+            try {
+                MotionStudio.values(invalid);
+            } catch (IllegalArgumentException ex) {
+                bad = true;
+            }
+            ok(bad, "bad chart data " + invalid);
+        }
+        ok(MotionStudio.values("0 33 0.6,21").length == 4, "custom data series");
+        System.out.println(
+                "PASS 16 motion paths, inverse stylus mapping, multi-stroke timing and chart"
+                        + " validation");
+    }
+
+    private static void guide() throws Exception {
+        String guide = Files.readString(Path.of("../../SKILL.md"));
+        int begin =
+                guide.indexOf("\n```json\n", guide.indexOf("**Переносимая сцена для проверки**"));
+        ok(begin >= 0, "portable Trace example");
+        Timeline t = new Timeline(guide.substring(begin + 9, guide.indexOf("\n```", begin + 9)));
+        ok(t.duration() == 120, "guide scene length");
+        for (MotionClip.Template spec : MotionClip.LIBRARY)
+            ok(guide.contains("`" + spec.id() + "`"), "missing style " + spec.id());
+        Context ctx = new Context();
+        try (TimelineRenderer r =
+                new TimelineRenderer(ctx, new TimelineAudio(ctx), false, () -> false)) {
+            for (int i = 0; i < 120; i++) {
+                MotionRig.Pose p = MotionRig.at(t.byId("tip"), i, t.fps, 320, 180, null);
+                int x = Math.round(320 * (.5f + p.x)), y = Math.round(180 * (.5f + p.y));
+                int[] pixels = TopRaster.pixels(r.render(t, i, 320, 180));
+                ok(pixels[y * 320 + x] == 0xffffffff, "trace tip in SKILL.md " + i);
+            }
+        }
+        System.out.println(
+                "PASS SKILL.md · Trace project, all 120 tip positions and 112 graphic IDs");
     }
 
     public static void main(String[] args) throws Exception {
+        guide();
         templates(args.length > 0 ? args[0] : null);
         repeater();
         graphicsClock();
         rig();
         Timeline demo =
                 new Timeline(Files.readString(Path.of("../../examples/kinetic.touchsensor.json")));
+        compositing();
+        paths();
+        transfer();
+        SceneCheck.run(null);
         TimelineCheck.exportFrames(demo);
+        TimelineCheck.exportFrames(
+                new Timeline(
+                        Files.readString(Path.of("../../examples/motion-lab.touchsensor.json"))));
     }
 }

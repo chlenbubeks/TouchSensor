@@ -12,7 +12,7 @@ import java.util.*;
  * Vector renderer used by the template shelf, graph input, preview and exporter. All coordinates
  * are derived from the requested output size and the clip clock.
  */
-final class MotionArt {
+abstract class MotionArt {
     private static final float TAU = (float) (Math.PI * 2);
     private static final String[] FACES = {
         "sans-serif-black",
@@ -22,17 +22,17 @@ final class MotionArt {
         "sans-serif-condensed",
         "sans-serif-light"
     };
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    private final Path path = new Path();
-    private final Canvas cv;
-    private final int clock, keyFrame;
-    private final float[] bands;
-    private final JSONObject art;
-    private final String id, text, sub;
-    private final float w, h, unit, size, progress, time, phase, stroke, spacing, shadow, amount;
-    private final int ink, accent, font;
-    private final String ease;
-    private final float linear;
+    final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    final Path path = new Path();
+    final Canvas cv;
+    final int clock, keyFrame;
+    final float[] bands;
+    final JSONObject art;
+    final String id, text, sub;
+    final float w, h, unit, size, progress, time, phase, stroke, spacing, shadow, amount;
+    final int ink, accent, font;
+    final String ease;
+    final float linear;
 
     static Bitmap render(JSONObject art, int clock, int fps, int width, int height, float[] bands) {
         return render(art, clock, clock, fps, width, height, bands);
@@ -66,7 +66,7 @@ final class MotionArt {
             float[] bands) {
         JSONObject repeat = art.optJSONObject("repeater");
         if (repeat == null) {
-            new MotionArt(canvas, art, sourceFrame, clock, fps, width, height, bands).draw();
+            new MotionStudio(canvas, art, sourceFrame, clock, fps, width, height, bands).draw();
             return;
         }
         // Repeat vectors in the same canvas. Delay offsets only the local artwork clock.
@@ -114,12 +114,12 @@ final class MotionArt {
             canvas.rotate(i * spin);
             canvas.scale(factor, factor);
             canvas.translate(-width * .5f, -height * .5f);
-            new MotionArt(canvas, art, t, clock - lag * i, fps, width, height, bands).draw();
+            new MotionStudio(canvas, art, t, clock - lag * i, fps, width, height, bands).draw();
             canvas.restore();
         }
     }
 
-    private MotionArt(
+    MotionArt(
             Canvas canvas,
             JSONObject data,
             int frame,
@@ -162,7 +162,7 @@ final class MotionArt {
         p.setStrokeJoin(Paint.Join.ROUND);
     }
 
-    private float v(String k, float d, float low, float high) {
+    final float v(String k, float d, float low, float high) {
         return control(art, k, d, low, high, keyFrame, bands);
     }
 
@@ -172,53 +172,53 @@ final class MotionArt {
         return Float.isFinite(x) ? Math.max(low, Math.min(high, x)) : d;
     }
 
-    private static int alpha(int c, float a) {
+    static int alpha(int c, float a) {
         return (c & 0xffffff) | (Math.round((c >>> 24) * clamp(a)) << 24);
     }
 
-    private static float sin(float phase) {
+    static float sin(float phase) {
         return (float) Math.sin(TAU * phase);
     }
 
-    private static float cos(float phase) {
+    static float cos(float phase) {
         return (float) Math.cos(TAU * phase);
     }
 
-    private static float fract(float x) {
+    static float fract(float x) {
         return x - (float) Math.floor(x);
     }
 
-    private void brush(int col, float thickness) {
+    final void brush(int col, float thickness) {
         p.setColor(col);
         p.setStyle(thickness > 0 ? Paint.Style.STROKE : Paint.Style.FILL);
         if (thickness > 0) p.setStrokeWidth(Math.max(.45f, thickness));
     }
 
-    private void dot(float x, float y, float r, int c, float line) {
+    final void dot(float x, float y, float r, int c, float line) {
         if (r <= 0) return;
         brush(c, line);
         cv.drawCircle(x, y, r, p);
     }
 
-    private void line(float x, float y, float u, float z, int c, float thickness) {
+    final void line(float x, float y, float u, float z, int c, float thickness) {
         if (thickness <= 0) return;
         brush(c, thickness);
         cv.drawLine(x, y, u, z, p);
     }
 
-    private void box(float x, float y, float width, float height, float r, int c, float thickness) {
+    final void box(float x, float y, float width, float height, float r, int c, float thickness) {
         if (width <= 0 || height <= 0) return;
         brush(c, thickness);
         cv.drawRoundRect(x, y, x + width, y + height, r, r, p);
     }
 
-    private void arc(float r, float angle, float span, float thick, int color) {
+    final void arc(float r, float angle, float span, float thick, int color) {
         if (r <= 0 || span <= 0 || thick <= 0) return;
         brush(color, thick);
         cv.drawArc(-r, -r, r, r, angle, span, false, p);
     }
 
-    private void face(int style, float pixels) {
+    final void face(int style, float pixels) {
         p.setTypeface(
                 Typeface.create(
                         FACES[style],
@@ -226,7 +226,7 @@ final class MotionArt {
         p.setTextSize(Math.max(.25f, pixels));
     }
 
-    private void label(
+    final void label(
             String s,
             float x,
             float y,
@@ -244,16 +244,19 @@ final class MotionArt {
         cv.drawText(s, x, y - (p.ascent() + p.descent()) * .5f, p);
     }
 
-    private void draw() {
+    abstract void studio(int group);
+
+    final void draw() {
         if (clock < art.optInt("delay")) return;
         cv.save();
         cv.translate(w * .5f, h * .5f);
         int group = MotionClip.group(art);
         switch (group) {
-            case 0 -> type();
+            case 0, MotionClip.TYPE -> type();
             case 1 -> shape();
             case 2 -> pattern();
             case 3 -> info();
+            default -> studio(group);
         }
         cv.restore();
     }
@@ -314,6 +317,28 @@ final class MotionArt {
                 glyph(row, x, y + baseline, px, alpha(ink, progress * 3), tracking);
                 continue;
             }
+            if (id.equals("ticker")) {
+                if (!row.isEmpty()) {
+                    float step = Math.max(px, width + px * .97f);
+                    float left = -w * .5f - step * fract(phase * .34f);
+                    for (int i = 0; i < 80 && left < w * .5f; i++, left += step) {
+                        glyph(row, left, y + baseline, px, alpha(ink, progress), tracking);
+                        dot(left + width + px * .46f, y, px * .091f, alpha(accent, progress), 0);
+                    }
+                }
+                continue;
+            }
+            if (id.equals("karaoke")) {
+                glyph(row, x, y + baseline, px, alpha(ink, .55f), tracking);
+                float next = clamp(clamp(progress) * rows - l);
+                cv.save();
+                cv.clipRect(x - px * .08f, y - px, x + width * next + px * .05f, y + px);
+                glyph(row, x, y + baseline, px, accent, tracking);
+                cv.restore();
+                if (next > 0 && next < 1)
+                    dot(x + width * next, y + px * .58f, px * .04f, accent, 0);
+                continue;
+            }
             float cursor = x;
             for (int j = 0; j < row.length(); ) {
                 int end = row.offsetByCodePoints(j, 1);
@@ -325,8 +350,52 @@ final class MotionArt {
                 float t = clamp((linear - start) / (1 - stagger));
                 float a = ease(ease, t);
                 float advance = p.measureText(ch);
-                float cy = y, scale = 1;
+                float cy = y, scale = 1, turn = 0, dx = 0, xScale = 1;
+                int fill = ink;
                 switch (id) {
+                    case "scramble" -> {
+                        if (a < .97f) {
+                            String symbols = "1A2B3C4D5E6F7X8Y9Z0@#*";
+                            int k =
+                                    (int)
+                                                    (random(index * 471 + (int) (phase * 16))
+                                                            * symbols.length())
+                                            % symbols.length();
+                            ch = symbols.substring(k, k + 1);
+                            fill = accent;
+                            a = .75f;
+                        }
+                    }
+                    case "fliptype" -> {
+                        xScale = cos(.5f * (1 - a));
+                        turn = amount * 18 * (a - 1);
+                        fill = TopRaster.mix(accent, ink, a);
+                    }
+                    case "splittext" -> {
+                        boolean even = rows == 1 ? index % 2 == 0 : l % 2 == 0;
+                        dx = (even ? -1 : 1) * w * amount * (1 - a) * .53f;
+                        fill = even ? ink : accent;
+                    }
+                    case "fan" -> {
+                        float u = j / (float) Math.max(1, row.length() - 1) - .5f;
+                        turn = u * (1 - a) * 175 * amount;
+                        cy -= (1 - a) * px * (1 - Math.abs(u));
+                        dx = -width * u * (1 - a);
+                        fill = TopRaster.mix(accent, ink, a);
+                    }
+                    case "drop" -> {
+                        cy -= amount * px * (1 - a) * 1.6f;
+                        scale = 1 + .22f * sin(t * 2) * (1 - t);
+                        fill = TopRaster.mix(accent, ink, a);
+                    }
+                    case "arcText" -> {
+                        float u = j / (float) Math.max(1, row.length() - 1) - .5f;
+                        float bend = v("bend", .72f, -1, 1) * amount;
+                        cy += width * (u * u - .115f) * bend;
+                        turn = (float) Math.toDegrees(Math.atan(2 * u * bend));
+                        cy += px * (1 - a);
+                        fill = TopRaster.mix(ink, accent, .5f + .5f * sin(phase * .7f + u * .88f));
+                    }
                     case "type" -> {
                         a = index < shown ? 1 : 0;
                         if (a == 1) cursor = x + advance + tracking * px;
@@ -351,9 +420,10 @@ final class MotionArt {
                 }
                 if (!space && a > 0) {
                     cv.save();
-                    cv.translate(x + advance * .5f, cy);
-                    cv.scale(scale, scale);
-                    glyph(ch, -advance * .5f, baseline, px, alpha(ink, a), 0);
+                    cv.translate(x + advance * .5f + dx, cy);
+                    if (turn != 0) cv.rotate(turn);
+                    cv.scale(scale * xScale, scale);
+                    glyph(ch, -advance * .5f, baseline, px, alpha(fill, a), 0);
                     cv.restore();
                 }
                 index++;
@@ -477,7 +547,7 @@ final class MotionArt {
         }
     }
 
-    private static float random(int i) {
+    static float random(int i) {
         int x = i * 747796405 + 0x9e3779b9;
         x ^= x >>> 15;
         x *= 0x85ebca6b;
@@ -632,7 +702,7 @@ final class MotionArt {
                         width * t,
                         size * 2.54f,
                         .18f * size,
-                        alpha(0xff0a1020, .9f),
+                        alpha(art.optInt("third", 0xff0a1020), .9f),
                         0);
                 box(x, -size * 1.27f, size * .15f, size * 2.54f * t, size * .05f, accent, 0);
                 cv.save();

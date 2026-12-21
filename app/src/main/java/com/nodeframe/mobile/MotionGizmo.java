@@ -19,6 +19,125 @@ final class MotionGizmo {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final ArrayList<PointF> samples = new ArrayList<>();
+    boolean pen;
+    private JSONArray handles;
+    private boolean smooth, closed, editingPoint;
+    private int selectedHandle = -1;
+    private String previousPath;
+    private Runnable reportSelection;
+    private float gripX, gripY;
+
+    void points(Runnable onChange) {
+        reportSelection = onChange;
+        JSONObject route = c.optJSONObject("path");
+        handles =
+                MotionCurvePath.handles(
+                        route, a.project.data.optInt("width"), a.project.data.optInt("height"));
+        smooth =
+                route.optBoolean(
+                        "smooth", !route.has("knots") && route.optJSONArray("xy").length() > 32);
+        closed = route.optBoolean("closed", MotionCurvePath.closes(route.optJSONArray("xy")));
+    }
+
+    boolean isSmooth() {
+        return smooth;
+    }
+
+    boolean isClosed() {
+        return closed;
+    }
+
+    int pointCount() {
+        return handles.length() / 2;
+    }
+
+    int selection() {
+        return selectedHandle;
+    }
+
+    void setPointMode(boolean smoothing, boolean closing) {
+        if (handles == null || !activeHere()) return;
+        if (closing && pointCount() < 3) {
+            a.message(tr("Add a third point first", "Сначала добавь третью точку"));
+            return;
+        }
+        smooth = smoothing;
+        closed = closing;
+        MotionCurvePath.store(c.optJSONObject("path"), handles, smooth, closed);
+        a.changed();
+        reportSelection.run();
+    }
+
+    void deletePoint() {
+        if (handles == null || !activeHere()) return;
+        if (selectedHandle < 0) {
+            a.message(tr("Tap a point", "Коснись точки"));
+            return;
+        }
+        if (pointCount() == 2) {
+            a.message(tr("Keep at least two points", "Нужно хотя бы две точки"));
+            return;
+        }
+        handles = MotionCurvePath.edit(handles, selectedHandle, 0, 0, false, true);
+        selectedHandle = -1;
+        setPointMode(smooth, closed && pointCount() >= 3);
+    }
+
+    private boolean pointTouch(MotionEvent e, RectF b) {
+        int action = e.getActionMasked();
+        float px = (e.getX() - b.left) / b.width(), py = (e.getY() - b.top) / b.height();
+        float x = px - offset(true), y = py - offset(false);
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (!b.contains(e.getX(), e.getY()) || !activeHere()) return false;
+            a.pause();
+            selectedHandle =
+                    MotionCurvePath.nearest(handles, x, y, b.width(), b.height(), a.dp(13));
+            boolean insert = selectedHandle < 0;
+            if (insert && pointCount() >= MotionCurvePath.CAP) {
+                a.message(tr("Up to 48 points", "До 48 точек"));
+                return true;
+            }
+            previousPath = c.optJSONObject("path").toString();
+            moved = false;
+            editingPoint = true;
+            if (insert) {
+                selectedHandle =
+                        MotionCurvePath.insertion(
+                                handles, x, y, (int) b.width(), (int) b.height(), closed);
+                handles = MotionCurvePath.edit(handles, selectedHandle, x, y, true, false);
+                MotionCurvePath.store(c.optJSONObject("path"), handles, smooth, closed);
+                moved = true;
+                a.edited();
+            }
+            gripX = (float) handles.optDouble(selectedHandle * 2) - x;
+            gripY = (float) handles.optDouble(selectedHandle * 2 + 1) - y;
+            reportSelection.run();
+            a.monitor.invalidate();
+        } else if (editingPoint && action == MotionEvent.ACTION_MOVE) {
+            float nextX = snap(clamp(px + gripX), b.width()) - offset(true);
+            float nextY = snap(clamp(py + gripY), b.height()) - offset(false);
+            handles = MotionCurvePath.edit(handles, selectedHandle, nextX, nextY, false, false);
+            MotionCurvePath.store(c.optJSONObject("path"), handles, smooth, closed);
+            moved = true;
+            a.edited();
+            a.monitor.invalidate();
+        } else if (editingPoint && action == MotionEvent.ACTION_CANCEL) {
+            editingPoint = false;
+            if (moved) {
+                put(c, "path", parse(previousPath));
+                points(reportSelection);
+                selectedHandle = -1;
+                a.edited();
+                reportSelection.run();
+            }
+            a.monitor.invalidate();
+        } else if (editingPoint && action == MotionEvent.ACTION_UP) {
+            editingPoint = false;
+            if (moved) a.changed();
+        }
+        return true;
+    }
+
     private boolean dragging, pinch, moved;
     private float x, y, zoom, angle, startX, startY, distance, direction;
     private String before;
@@ -104,7 +223,7 @@ final class MotionGizmo {
                 cv.drawLine(b.left, y, b.right, y, p);
             }
         }
-        JSONObject track = c.optJSONObject("path");
+        JSONObject track = pen ? null : c.optJSONObject("path");
         JSONArray xy = track == null ? null : track.optJSONArray("xy");
         boolean drawing = pathMode && !samples.isEmpty();
         int n = drawing ? samples.size() : xy != null ? xy.length() / 2 : 0;
@@ -138,6 +257,30 @@ final class MotionGizmo {
             cv.drawCircle(firstX, firstY, a.dp(4), p);
             p.setColor(TimelineUI.ORANGE);
             cv.drawCircle(lastX, lastY, a.dp(4), p);
+        }
+        if (handles != null) {
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < pointCount(); i++) {
+                float xx = b.left + ((float) handles.optDouble(2 * i) + offset(true)) * b.width();
+                float yy =
+                        b.top + ((float) handles.optDouble(2 * i + 1) + offset(false)) * b.height();
+                float rad = i == selectedHandle ? a.dp(6) : a.dp(4);
+                p.setColor(0xe7081222);
+                cv.drawCircle(xx, yy, rad + a.dp(1), p);
+                p.setColor(
+                        i == selectedHandle
+                                ? 0xffdbff78
+                                : i == 0
+                                        ? 0xff71f2de
+                                        : i == pointCount() - 1 ? TimelineUI.ORANGE : 0xffd5ecff);
+                cv.drawCircle(xx, yy, rad, p);
+            }
+            cv.restore();
+            return;
+        }
+        if (pen) {
+            cv.restore();
+            return;
         }
         MotionRig.Pose pose =
                 MotionRig.at(
@@ -187,6 +330,7 @@ final class MotionGizmo {
 
     boolean touch(MotionEvent e, RectF b) {
         if (b.width() <= 0 || b.height() <= 0) return false;
+        if (handles != null) return pointTouch(e, b);
         int action = e.getActionMasked();
         float px = e.getX(), py = e.getY();
         if (action == MotionEvent.ACTION_DOWN) {
@@ -281,23 +425,11 @@ final class MotionGizmo {
 
     void preset(int preset) {
         samples.clear();
-        for (int i = 0; i <= 64; i++) {
-            double t = i / 64d, k = 2 * Math.PI * t;
-            float radius = .28f,
-                    aspect =
-                            a.project.data.optInt("width")
-                                    / (float) a.project.data.optInt("height");
-            float dx = radius / Math.max(1, aspect), dy = radius * Math.min(1, aspect);
-            double x =
-                    preset == 0
-                            ? .24 + .52 * t
-                            : preset == 1 ? .5 + dx * Math.cos(k) : .5 + .29 * Math.sin(k);
-            double y =
-                    preset == 0
-                            ? .61 - .30 * Math.sin(t * Math.PI)
-                            : preset == 1 ? .5 + dy * Math.sin(k) : .5 + .19 * Math.sin(2 * k);
-            samples.add(new PointF((float) x, (float) y));
-        }
+        float[] points =
+                MotionPaths.preset(
+                        preset, a.project.data.optInt("width"), a.project.data.optInt("height"));
+        for (int i = 0; i < points.length; i += 2)
+            samples.add(new PointF(points[i], points[i + 1]));
         commitPath();
         samples.clear();
     }
@@ -306,6 +438,14 @@ final class MotionGizmo {
         if (samples.size() < 2) return;
         JSONArray list = new JSONArray();
         float x = offset(true), y = offset(false);
+        int width = a.project.data.optInt("width"), height = a.project.data.optInt("height");
+        MotionRig.Pose transform =
+                pen ? MotionRig.at(c, local(c, a.frame), a.project.fps, width, height, null) : null;
+        if (pen && (Math.abs(transform.sx) < .001f || Math.abs(transform.sy) < .001f)) {
+            a.message(
+                    tr("Move to a frame with nonzero scale", "Выбери кадр с ненулевым масштабом"));
+            return;
+        }
         for (int i = 0; i < samples.size(); i++) {
             PointF pt = samples.get(i);
             float px = pt.x, py = pt.y;
@@ -314,10 +454,37 @@ final class MotionGizmo {
                 px = (prev.x + px * 2 + next.x) * .25f;
                 py = (prev.y + py * 2 + next.y) * .25f;
             }
+            if (pen) {
+                float[] point =
+                        MotionStroke.fromScreen(c, clock(), transform, width, height, px, py);
+                px = point[0];
+                py = point[1];
+                x = y = 0;
+            }
             list.put((Object) Math.max(-8, Math.min(8, px - x)));
             list.put((Object) Math.max(-8, Math.min(8, py - y)));
         }
+        if (pen) {
+            JSONObject art = c.optJSONObject("art");
+            JSONArray lines = Timeline.list(art, "lines");
+            if (lines.length() >= MotionStroke.LIMIT) {
+                a.message(tr("24 strokes per layer", "До 24 штрихов на слой"));
+                return;
+            }
+            lines.put(list);
+            a.changed();
+            int preview = art.optInt("delay") + art.optInt("intro") - 1;
+            if (preview > clock() && !c.optBoolean("reverse") && !c.has("freeze")) {
+                a.seek(start(c) + Math.min(len(c) - 1, preview - c.optInt("timeOffset")));
+                a.strip.follow();
+            }
+            reload.run();
+            return;
+        }
         JSONObject route = child(c, "path");
+        route.remove("knots");
+        route.remove("smooth");
+        route.remove("closed");
         put(route, "xy", list);
         if (!route.has("frames")) {
             put(route, "frames", len(c));

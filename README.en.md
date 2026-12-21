@@ -1,4 +1,4 @@
-# TouchSensor 1.3
+# TouchSensor 1.4
 
 [Русский](README.md) · **English**
 
@@ -13,6 +13,20 @@ In the **+** menu, tap **?** next to a node to see what it does. Tap its name to
 Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+
+## Motion design in 1.4
+
+Open **Projects → Examples → Motion Lab** for twelve editable scenes in 24 seconds. Jump to the markers to see animated waves inside FLOW, a neon line drawing and rotating 3D shapes. Load the [portable example](examples/motion-lab.touchsensor.json) using **Open project JSON**. Motion Lab needs no external files.
+
+1. In Timeline, choose **Scenes** or **＋ → Motion scenes**. There are 24 designs across Titles, Worlds, Overlays, and Audio & data. Tap the plus sign on a card for a four-second insert. Tap the artwork to customize both lines of text, palette, background, duration and placement. If the timeline already has a picture layer, the background starts off.
+2. Every element has a separate track. **Scene layers** lets you select or detach one layer, or move all layers to the playhead if their lanes are free. Immediately after insertion, one Undo removes the entire scene.
+3. To keep your own design, choose **Scenes → My scenes → Save layers at playhead** and select whole graphics and solid clips. When reused in another Timeline project, the scene adapts to the destination FPS. Bundles include motion, blend modes and track mattes between selected layers. Media, effect stacks, node graphs, transitions and painted clip masks stay in the original edit. Presets are local to the device.
+4. **Graphics** now includes 112 designs. The 80 additions cover kinetic text, particles, backgrounds, symbols, instruments, audio visualizers, drawn lines, charts, captions and projected 3D. Search in English or Russian and long-press a card to mark a favorite. Charts accept 2 to 24 space-separated values. Audio graphics respond to bass, mid and high bands on audible tracks.
+5. In **Motion → Path**, draw a path or use one of 16 presets. **Edit points** supports dragging, inserting and removing points, smoothing and closing contours. **Create stroke layer** draws an independent copy of the path using any of eight brushes. To move another clip along a line, choose **Use a drawn line as path** on that clip.
+6. Try 24 motion loops, animated in/out cards, 26 key interpolation options and two-axis Bézier handles. Use **Motion presets** to save motion, keyframes and audio bindings or copy them from another clip. Timing adapts to the new duration.
+7. To fill text with a video, put a title on another track at the same time. On the video, open **Blend & track matte** and choose the title track. Alpha, luma and their inverses are available. The artwork mask is hidden during the overlap. There are twelve blend modes in addition to normal compositing.
+
+[Project authoring guide in Russian](SKILL.md) · [Device checklist in Russian](tools/export-check/PHONE-CHECKS.md) · [Host checks and gallery generation](tools/export-check/README.md)
 
 ## Motion graphics in 1.3
 

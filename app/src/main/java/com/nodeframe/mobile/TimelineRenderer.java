@@ -75,6 +75,7 @@ final class TimelineRenderer implements AutoCloseable {
     private Timeline lastProject;
     private List<JSONObject> lanes;
     private int proxies = 0;
+    private final MotionLayers layers = new MotionLayers();
 
     Bitmap sourceFrame(JSONObject c, int frame, int fps, int w, int h, int proxy)
             throws IOException {
@@ -195,10 +196,12 @@ final class TimelineRenderer implements AutoCloseable {
             lanes = t.ordered();
         }
         List<JSONObject> sorted = lanes;
+        layers.begin(t, sorted, at);
         for (int i = 0; i < sorted.size(); i++) {
             if (stopping.getAsBoolean()) throw new InterruptedIOException();
             JSONObject c = sorted.get(i);
-            if (track(c) < 0 || !active(c, at) || !t.enabled(track(c))) continue;
+            if (track(c) < 0 || !active(c, at) || !t.enabled(track(c)) || layers.hidden(c))
+                continue;
             JSONObject next = i + 1 < sorted.size() ? sorted.get(i + 1) : null,
                     prev = i > 0 ? sorted.get(i - 1) : null;
             JSONObject a = null, b = null;
@@ -211,6 +214,7 @@ final class TimelineRenderer implements AutoCloseable {
             }
             if (a == null
                     && MotionClip.graphic(c)
+                    && !MotionLayers.enabled(c)
                     && MotionRig.drawGraphic(c, result, at, t.fps, levels)) continue;
             Bitmap layer;
             if (a != null) {
@@ -233,6 +237,10 @@ final class TimelineRenderer implements AutoCloseable {
             if ("adjust".equals(c.optString("kind"))) {
                 // Never hand a graph cache entry to Media3, which may recycle the queued image.
                 if (layer != result) result = layer.copy(Bitmap.Config.ARGB_8888, true);
+            } else if (MotionLayers.enabled(c)) {
+                JSONObject source = layers.mask(c);
+                Bitmap matte = source == null ? null : clip(t, source, at, result, w, h, levels);
+                layers.blend(c, result, layer, matte);
             } else {
                 paint.setAlpha(255);
                 new Canvas(result).drawBitmap(layer, 0, 0, paint);

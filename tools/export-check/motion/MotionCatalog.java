@@ -18,26 +18,33 @@ public final class MotionCatalog {
         Context ctx = new Context();
         final int width = 320, height = 180;
         byte[] rgb = new byte[3 * width * height];
-        for (MotionClip.Template item : MotionClip.LIBRARY) {
-            Timeline t = new Timeline(item.english(), 1280, 720, 30);
-            put(t.add("solid", "Paper", "", 0, 0, 120), "color", 0xff101521);
-            MotionClip.add(t, item, 0, 120);
+        boolean scenes = args.length > 1 && args[1].equals("scenes");
+        for (int i = 0; i < (scenes ? MotionScenes.ALL.length : MotionClip.LIBRARY.length); i++) {
+            Timeline t;
+            String id, en, ru;
+            if (scenes) {
+                MotionScenes.Recipe scene = MotionScenes.ALL[i];
+                id = "scene-" + scene.id();
+                en = scene.english();
+                ru = scene.russian();
+                t = new MotionScenes.Draft(scene, 120, true).build(1280, 720, 30);
+            } else {
+                MotionClip.Template item = MotionClip.LIBRARY[i];
+                id = item.id();
+                en = item.english();
+                ru = item.russian();
+                t = new Timeline(item.english(), 1280, 720, 30);
+                put(t.add("solid", "Paper", "", 0, 0, 120), "color", 0xff101521);
+                MotionClip.add(t, item, 0, 120);
+            }
+            put(t.data, "name", en);
             new Timeline(t.data.toString());
-            library.put(
-                    obj(
-                            "id",
-                            item.id(),
-                            "en",
-                            item.english(),
-                            "ru",
-                            item.russian(),
-                            "project",
-                            t.data));
+            library.put(obj("id", id, "en", en, "ru", ru, "project", t.data));
             try (TimelineRenderer r =
                             new TimelineRenderer(ctx, new TimelineAudio(ctx), false, () -> false);
                     OutputStream out =
                             new BufferedOutputStream(
-                                    Files.newOutputStream(dir.resolve(item.id() + ".rgb")))) {
+                                    Files.newOutputStream(dir.resolve(id + ".rgb")))) {
                 for (int at = 0; at < 120; at += 3) {
                     Bitmap frame = r.render(t, at, width, height);
                     int k = 0;

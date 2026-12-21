@@ -188,9 +188,13 @@ final class TimelinePlots {
             start = offset;
             this.range = Math.max(1, range - 1);
             for (int i = 0; i < keys.length(); i++) {
-                float v = f(keys.optJSONObject(i), "value", 0);
-                this.min = Math.min(this.min, v);
-                this.max = Math.max(this.max, v);
+                JSONObject k = keys.optJSONObject(i);
+                for (String property : TARGETS) {
+                    if (!k.has(property)) continue;
+                    float v = f(k, property, 0);
+                    this.min = Math.min(this.min, v);
+                    this.max = Math.max(this.max, v);
+                }
             }
             if (this.max <= this.min) this.max = this.min + 1;
         }
@@ -207,7 +211,7 @@ final class TimelinePlots {
             if ("value".equals(name)) return xKey(k);
             int at = k.optInt("frame");
             JSONObject n = "in".equals(name) ? around(keys, at - 1)[0] : around(keys, at)[1];
-            return n == null ? xKey(k) : (2 * xKey(k) + xKey(n)) / 3;
+            return n == null ? xKey(k) : xKey(k) + (xKey(n) - xKey(k)) * MotionEase.weight(k, name);
         }
 
         boolean visible(JSONObject k, String handle) {
@@ -291,6 +295,19 @@ final class TimelinePlots {
                 if (a.clip() != null) {
                     a.seek(start(a.clip()) + frame - start);
                     a.strip.follow();
+                }
+            }
+            if (!"value".equals(handle)) {
+                int at = held.optInt("frame");
+                boolean incoming = "in".equals(handle);
+                JSONObject neighbor = incoming ? around(keys, at - 1)[0] : around(keys, at)[1];
+                if (neighbor != null) {
+                    float distance = xKey(neighbor) - xKey(held);
+                    if (Math.abs(distance) > .0001f)
+                        put(
+                                held,
+                                incoming ? "inTime" : "outTime",
+                                Math.max(.028f, Math.min(.972f, (x - xKey(held)) / distance)));
                 }
             }
             put(held, handle, v);
