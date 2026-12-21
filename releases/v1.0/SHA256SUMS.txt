@@ -1,0 +1,5 @@
+e920bc8307becce19115b0a315ffcdf4769f898b582b68708d4bda2a439da7dd  TouchSensor-1.0.apk
+0797fb4decd97f92c5422e9795234b9328db67e0fb23b569c41b99e0ad76d445  TouchSensor-1.0-source.zip
+7d2a700584df8b5e44d56cc9860330c863fc918140ad96e73cbd9989b9a59396  TouchSensor-1.0-SKILL.md
+c8647529be091925aeacca03a7de138345acdb6594b3469872d78dbfcf56b873  Tidal-Shift.touchsensor.json
+dba327d073a06671a345e4b4a0c82ab2bc83e8e767ce8b70dad7fac90231ea77  TouchSensor-1.0-Tidal-Shift.mp4
