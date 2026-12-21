@@ -42,6 +42,7 @@ public final class TimelineActivity extends Activity {
 
     void releaseFilters() {
         gallery = null;
+        if (monitor != null) monitor.gizmo = null;
         if (filters != null) {
             sidebar.removeView(filters);
             filters = null;
@@ -64,6 +65,7 @@ public final class TimelineActivity extends Activity {
     TimelineRenderer renderer;
     TimelineMonitor monitor;
     TimelineTools tools;
+    final TimelineMotion graphics = new TimelineMotion(this);
     LinearLayout stack, body, column, inspector, topbar;
     HorizontalScrollView toolbar;
     ScrollView properties;
@@ -190,6 +192,10 @@ public final class TimelineActivity extends Activity {
     public void onBackPressed() {
         if (full) {
             fullscreen();
+            return;
+        }
+        if (monitor != null && monitor.gizmo != null) {
+            monitor.gizmo.back.run();
             return;
         }
         if (monitor != null && monitor.region != null) {
@@ -429,6 +435,7 @@ public final class TimelineActivity extends Activity {
         LinearLayout buttons = layout(true);
         toolbar.addView(buttons);
         tool(this, buttons, SPLIT, tr("Split", "Разрез"), WHITE, this::split);
+        tool(this, buttons, OVERLAY, tr("Graphics", "Графика"), LILAC, graphics::shelf);
         tool(
                 this,
                 buttons,
@@ -1053,19 +1060,28 @@ public final class TimelineActivity extends Activity {
         pause();
         tiles(
                 tr("Add to timeline", "Добавить на таймлайн"),
-                new StudioIcon.Kind[] {CLIP, StudioIcon.Kind.AUDIO, LAYERS, SWATCH, MONTAGE, MUSIC},
+                new StudioIcon.Kind[] {
+                    CLIP, StudioIcon.Kind.AUDIO, OVERLAY, LAYERS, SWATCH, MONTAGE, MUSIC
+                },
                 new String[] {
                     tr("Video or photo", "Видео или фото"),
-                            tr("Audio from music or video", "Звук из музыки или видео"),
-                    tr("Adjustment layer", "Корректирующий слой"), tr("Solid color", "Заливка"),
+                    tr("Audio from music or video", "Звук из музыки или видео"),
+                    tr("Motion graphics", "Моушн-графика"),
+                    tr("Adjustment layer", "Корректирующий слой"),
+                    tr("Solid color", "Заливка"),
                     tr("New video track", "Новая видеодорожка"),
-                            tr("New audio track", "Новая аудиодорожка")
+                    tr("New audio track", "Новая аудиодорожка")
                 },
                 i -> {
                     if (i < 2) {
                         pick(i == 0 ? MEDIA : AUDIO);
                         return;
                     }
+                    if (i == 2) {
+                        graphics.shelf();
+                        return;
+                    }
+                    i--;
                     if (i >= 4) {
                         addLane(i == 5);
                         return;
@@ -1352,12 +1368,18 @@ public final class TimelineActivity extends Activity {
                 put(c, "reverse", !c.optBoolean("reverse"));
                 break;
             case 5:
-                if (!c.optString("kind").equals("video")) {
-                    message(tr("Select a video", "Выбери видео"));
+                if (!c.optString("kind").equals("video") && !MotionClip.graphic(c)) {
+                    message(tr("Select a video or graphic", "Выбери видео или графику"));
                     return;
                 }
                 if (c.has("freeze")) c.remove("freeze");
-                else put(c, "freeze", source(c, frame));
+                else
+                    put(
+                            c,
+                            "freeze",
+                            MotionClip.graphic(c)
+                                    ? Math.max(0, MotionClip.time(c, frame))
+                                    : source(c, frame));
                 break;
             case 6:
                 input(
@@ -1388,6 +1410,10 @@ public final class TimelineActivity extends Activity {
         TextView close = (TextView) panelHead.getChildAt(1);
         panelHead.removeView(close);
         panelHead.addView(close);
+        if (MotionClip.graphic(c)) {
+            TextView edit = action(tr("Edit graphic", "Настроить графику"), true, graphics::edit);
+            glyph(edit, OVERLAY, INK, 18);
+        }
         TextView quick =
                 action(
                         tr("Edit clip", "Правка клипа") + "  ·  " + project.time(len(c)),

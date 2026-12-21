@@ -29,3 +29,21 @@ Treat times as comparisons of CPU algorithms on the same host. These checks do n
 ## Montage
 
 `MontageCheck` exercises frame selection, split and trim continuity, reversible edits, duration history, all eight transitions, alpha handling and invalid JSON. It renders both sides of a transition from one simulated movie at different offsets and tests six source changes with a return to the first reader. It also round-trips [Prism Cut](../../examples/prism-cut.touchsensor.json) and compares preview, normal export and optimized frames at 112 × 112 across all 240 frames. The Android file picker, codecs and gestures still require device testing.
+
+## Motion graphics in 1.3
+
+The last stage of `run.sh` compiles the Java2D stand-ins in `motion/android/graphics` into their own classpath ahead of the other test doubles. They are never packaged in the Android app. `MotionCheck` tests all 32 templates, layer placement and copying, timing, transparency, the four repeater layouts, animated parameters, freeze, reverse, all motion loops and transitions, trail continuity and path distance. It renders all 360 frames of Kinetic through the monitor and export frame paths at 96 × 54. This exercises the app's drawing code on the host. Android fonts, rasterization, hardware encoding, touch input and frame rate on a device can differ.
+
+To regenerate the example and optional offline gallery, run the following from this directory in the same shell as the final stage of `run.sh`, before its temporary directory is removed. Use JDK 17, FFmpeg with libwebp and libx264, and Python 3 with Pillow.
+
+```bash
+export CLASSPATH="$out/motion:$out/check:$cp"
+java -Djava.awt.headless=true -Xmx512m com.nodeframe.mobile.MotionExample ../../examples/kinetic.touchsensor.json "$out/kinetic.rgb"
+ffmpeg -f rawvideo -s 640x360 -r 30 -pix_fmt rgb24 -i "$out/kinetic.rgb" -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart Kinetic.mp4
+java -Djava.awt.headless=true -Xmx512m com.nodeframe.mobile.MotionCatalog "$out/cards"
+for file in "$out"/cards/*.rgb
+do
+  ffmpeg -loglevel error -f rawvideo -s 320x180 -r 10 -pix_fmt rgb24 -i "$file" -c:v libwebp_anim -compression_level 3 -quality 83 -loop 0 "${file%.rgb}.webp"
+done
+python3 motion/catalog.py "$out/cards" Motion.html
+```

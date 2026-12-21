@@ -1,4 +1,4 @@
-# TouchSensor 1.2
+# TouchSensor 1.3
 
 [Русский](README.md) · **English**
 
@@ -13,6 +13,16 @@ In the **+** menu, tap **?** next to a node to see what it does. Tap its name to
 Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+
+## Motion graphics in 1.3
+
+Open **Projects → Examples → Kinetic**. [Kinetic](examples/kinetic.touchsensor.json) has six editable shots in 12 seconds. The third marker shows a path with a trailing arrow. The fifth uses one rectangle to make a rotating ring of 24 ticks. No media downloads are needed.
+
+1. Tap **Graphics** or **＋ → Motion graphics**. Tap a thumbnail to place a four-second transparent clip above overlapping footage at the playhead. The editor seeks ahead to preview the result. Tap **Play from start** to replay it or **＋ Layer at same start** to align the next graphic.
+2. Browse 32 templates across **Titles**, **Shapes**, **Patterns** and **Data**. Animate letters or words, draw an arrow or a ring, create sparkles and sound bars, or make a lower third, countdown, gauge or callout.
+3. Select **Edit graphic** to set typography, shape, color, timing and easing. **Repeater** arranges 2–24 copies in a row, grid, ring or spiral with staggered starts, rotation and scale. Use **Save as template** to reuse a layer under **Graphics → Saved**. Hold a saved card to remove it.
+4. Open **Motion → Position** for video, photos or graphics. Drag with one finger. Pinch or twist with two. Enable guides and **Auto key** for gesture edits at the playhead. Open **Path** and draw a route or start with an arc, circle or figure eight. Set tangent rotation and repeat mode.
+5. Choose from 17 entrance and exit styles and 12 motion loops. Adjust the pivot, stretch each axis independently or add up to eight copies of the current image at earlier positions. More copies can increase render time.
 
 ## Timeline in 1.2
 
@@ -42,7 +52,7 @@ Tracks show source thumbnails and waveforms. Tap a track icon to hide video or m
 
 Choose **Projects → Timeline** for a multitrack edit or **Nodes** for a standalone graph. **New montage** still builds a Montage TOP graph. Open **Projects → Examples → Tidal Shift** to explore a [six-second animation](examples/tidal-shift.touchsensor.json) with three generated clips, two node transitions and an adjustment layer. No media files are needed.
 
-1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Find beats** to place or update beat markers for that clip.
+1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a graphic, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Find beats** to place or update beat markers for that clip.
 2. Drag clips between tracks, trim the edges or hold for quick edits. Pinch to zoom, drag dividers to resize panels and double-tap the monitor for full screen. Enable snapping under **Settings** if needed. Use **Marker** to add a colored marker.
 3. Place two clips next to each other on one video track. Select the second, open **Transition → Nodes · A → B**, scrub the blend, add a TOP and adjust its values. **Clip nodes** opens the graph for one clip. An adjustment layer processes the tracks below it.
 4. Tap one of 100 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.
@@ -50,7 +60,7 @@ Choose **Projects → Timeline** for a multitrack edit or **Nodes** for a standa
 6. **Settings → Proxy** caches preview frames on demand at a long edge of 360, 540 or 720 pixels, or turns proxies off. Background MP4 export uses the originals, AVC or HEVC on supported devices, and a 44.1 kHz mono mix. Tap the progress in the top bar for a rendered frame or cancellation.
 7. **History** keeps up to 40 saved states per project including the current one. Use the home project menu to save readable JSON. Media and LUTs stay on the device. Relink files and import LUTs again after moving the project to another phone.
 
-Timeline has a dark interface and a selection of 63 addable TOPs. Speed curves, automatic cuts, auto-keying, track mixer effects, graph transfer between project types, adaptive preview and export queues are outside this release.
+Timeline has a dark interface and a selection of 63 addable TOPs. Speed curves, automatic cuts, track mixer effects, graph transfer between project types, adaptive preview and export queues are outside this release.
 
 ## Montage in 0.9
 

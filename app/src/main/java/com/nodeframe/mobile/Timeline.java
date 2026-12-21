@@ -85,12 +85,27 @@ final class Timeline {
                 case "audio":
                     if (!c.optString("uri").startsWith("content://")) throw invalid();
                     break;
+                case "graphic":
+                    MotionClip.validate(c);
+                    JSONObject art = c.optJSONObject("art");
+                    checkCurves(art);
+                    if (art.has("repeater")) {
+                        JSONObject group = art.optJSONObject("repeater");
+                        if (group == null
+                                || !Arrays.asList("Row", "Ring", "Grid", "Spiral")
+                                        .contains(group.optString("layout"))) throw invalid();
+                        checkCurves(group);
+                    }
+                    break;
                 case "adjust":
                 case "solid":
                     break;
                 default:
                     throw invalid();
             }
+            MotionRig.validate(c);
+            if (c.optJSONObject("loop") != null) checkCurves(c.optJSONObject("loop"));
+            if (c.optJSONObject("path") != null) checkCurves(c.optJSONObject("path"));
             if (c.has("nodes")) checkGraph(c.optJSONObject("nodes"));
             JSONArray effects = c.optJSONArray("fx");
             for (int f = 0; f < effects.length(); f++) checkGraph(effects.optJSONObject(f));

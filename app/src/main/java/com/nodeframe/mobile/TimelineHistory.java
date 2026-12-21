@@ -149,6 +149,9 @@ final class TimelineHistory {
             JSONObject b = to.clips.optJSONObject(i), a = from.byId(b.optString("id"));
             if (a == null) continue;
             String name = "  ·  " + b.optString("name");
+            if (diff(a, b, "art")) return tr("Graphics", "Графика") + name;
+            if (diff(a, b, "path")) return tr("Motion path", "Траектория") + name;
+            if (diff(a, b, "loop") || diff(a, b, "trail")) return tr("Motion", "Анимация") + name;
             if (diff(a, b, "fx")) return tr("Effects", "Эффекты") + name;
             if (diff(a, b, "nodes")) return tr("Clip graph", "Граф клипа") + name;
             if (diff(a, b, "transition")) return tr("Transition", "Переход") + name;

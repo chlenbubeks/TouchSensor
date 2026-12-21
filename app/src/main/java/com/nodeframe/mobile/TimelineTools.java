@@ -31,6 +31,7 @@ final class TimelineTools {
         JSONObject c = a.clip();
         if (c == null) return;
         a.panel(tr("Motion", "Движение"));
+        a.graphics.motionHead(c);
         animation(c, "enter", tr("In", "Вход"));
         animation(c, "exit", tr("Out", "Выход"));
         param(c, "opacity", tr("Opacity", "Непрозрачность"), 0, 1, 1, this::motion);
@@ -38,15 +39,33 @@ final class TimelineTools {
         param(c, "angle", tr("Rotation", "Поворот"), -180, 180, 0, this::motion);
         param(c, "x", "X", -1, 1, 0, this::motion);
         param(c, "y", "Y", -1, 1, 0, this::motion);
+        a.graphics.motionDetails(c);
     }
 
     void animation(JSONObject c, String side, String title) {
         JSONObject m = c.optJSONObject(side);
-        String[] styles = {"Off", "Fade", "Zoom", "Left", "Right", "Up", "Spin"};
+        String[] styles = MotionRig.SIDES;
         String[] names =
                 AppLanguage.isRussian()
                         ? new String[] {
-                            "Выкл.", "Плавно", "Зум", "Слева", "Справа", "Снизу", "Вращение"
+                            "Выкл.",
+                            "Плавно",
+                            "Зум",
+                            "Слева",
+                            "Справа",
+                            "Снизу",
+                            "Вращение",
+                            "Сверху",
+                            "Пружина",
+                            "Рывок",
+                            "Разворот X",
+                            "Разворот Y",
+                            "Качели",
+                            "Всплытие",
+                            "Растяжение",
+                            "Падение",
+                            "Прокат",
+                            "Удар"
                         }
                         : styles;
         int index =
@@ -139,7 +158,7 @@ final class TimelineTools {
                 tr(
                         "Base value + band level × gain. Uses unmuted audio tracks.",
                         "Значение + уровень частоты × усиление. Учитываются включённые"
-                            + " аудиодорожки."));
+                                + " аудиодорожки."));
         JSONObject bands = child(owner, "bands"), selected = bands.optJSONObject(key);
         String[] names = {tr("Bass", "Бас"), tr("Mids", "Средние"), tr("Treble", "Высокие")};
         for (int i = 0; i < 3; i++) {
@@ -538,7 +557,7 @@ final class TimelineTools {
                                                     tr(
                                                             "Tracking lost. Pick a sharper detail.",
                                                             "Точка потеряна. Выбери более"
-                                                                + " контрастную деталь."));
+                                                                    + " контрастную деталь."));
                                             return;
                                         }
                                         TimelineTracker.applyRegion(
@@ -857,7 +876,7 @@ final class TimelineTools {
                         a.hint(
                                 tr(
                                         "Check every frame before sharing. For opaque cover, keep"
-                                            + " both strength and opacity at 100%.",
+                                                + " both strength and opacity at 100%.",
                                         "Проверь каждый кадр перед публикацией. Для сплошной"
                                             + " заливки оставь силу и непрозрачность на 100%."));
                 }
@@ -876,9 +895,9 @@ final class TimelineTools {
             a.hint(
                     tr(
                             "Zoom follows bass from audible timeline tracks. Change gain under Zoom"
-                                + " → Audio.",
+                                    + " → Audio.",
                             "Зум следует за басом включённых аудиодорожек. Усиление меняется в"
-                                + " параметре «Масштаб» через значок звука."));
+                                    + " параметре «Масштаб» через значок звука."));
         param(item, "mix", tr("Strength", "Сила"), 0, 1, 1, reload);
         LinearLayout ops = a.layout(true);
         TimelineUI.cell(a, ops, a.button("Nodes", true, () -> graph(item, false, reload)), 38, 6);

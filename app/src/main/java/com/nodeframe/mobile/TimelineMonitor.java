@@ -19,6 +19,7 @@ final class TimelineMonitor extends View {
     final GestureDetector taps;
     Bitmap picture, audition;
     TimelineRegion region;
+    MotionGizmo gizmo;
     final StudioIcon addIcon = new StudioIcon(StudioIcon.Kind.NEW, TimelineActivity.MINT, 24);
     int mode; // 1 draw, 2 track, 3..5 scopes
     final ArrayList<PointF> points = new ArrayList<>();
@@ -81,7 +82,7 @@ final class TimelineMonitor extends View {
             brush.setTextSize(host.dp(11));
             if (cy + host.dp(20) < h)
                 canvas.drawText(
-                        tr("Video, photos or audio", "Видео, фото или звук"),
+                        tr("Video, graphics, photos or audio", "Видео, графика, фото или звук"),
                         w * .5f,
                         cy + host.dp(18),
                         brush);
@@ -95,6 +96,10 @@ final class TimelineMonitor extends View {
         bounds.set(l, top, w - l, h - top);
         brush.setColor(Color.WHITE);
         canvas.drawBitmap(picture, null, bounds, brush);
+        if (gizmo != null) {
+            gizmo.draw(canvas, bounds);
+            return;
+        }
         if (region != null) {
             region.draw(canvas, bounds);
             return;
@@ -140,6 +145,7 @@ final class TimelineMonitor extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (gizmo != null) return gizmo.touch(e, bounds);
         if (region != null) return region.touch(e, bounds);
         if (mode != 1 && mode != 2) {
             taps.onTouchEvent(e);

@@ -102,6 +102,21 @@ final class TimelineStore {
         dir(id).delete();
     }
 
+    JSONObject graphics() {
+        try {
+            return parse(read(new File(root, "graphics.json")));
+        } catch (Exception ex) {
+            return new JSONObject();
+        }
+    }
+
+    void saveGraphic(String name, JSONObject clip) throws IOException {
+        JSONObject library = graphics();
+        if (clip == null) library.remove(name);
+        else put(library, name, clip);
+        write(new File(root, "graphics.json"), library.toString());
+    }
+
     JSONObject effects() {
         try {
             return parse(read(new File(root, "effects.json")));

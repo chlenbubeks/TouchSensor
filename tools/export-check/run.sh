@@ -27,3 +27,7 @@ awk -F '\t' '$1=="4K" && $9==30 && $11==30 {pass=1} END{exit !pass}' "$out/small
 mapfile -t queue < <(find queue -name '*.java' -print)
 javac -cp "$cp" -d "$out/queue" "${queue[@]}"
 java -Dtouchsensor.probeQueue=true -Dtouchsensor.probeCover=true -cp "$out/queue:$cp" com.nodeframe.mobile.TurboCadenceProbe
+
+# Keep the Java2D Canvas implementation isolated from the other test doubles.
+javac -cp "$out/check:$cp" -d "$out/motion" motion/android/graphics/*.java motion/*.java
+java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.MotionCheck

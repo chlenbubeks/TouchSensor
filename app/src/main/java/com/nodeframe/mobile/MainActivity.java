@@ -930,6 +930,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.MOTION, "Kinetic · Timeline",
+                tr("Animated titles · paths · motion trails", "Анимированные титры · траектории · шлейфы"),
+                false, () -> openMotionExample("kinetic"), null, null);
         addHomeEntry(content, StudioIcon.Kind.SPARK, "Focus Lab · Timeline",
                 tr("6 shots · 14 effects · animated regions", "6 клипов · 14 эффектов · анимация областей"),
                 false, () -> openMotionExample("focus-lab"), null, null);
@@ -3979,7 +3982,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openMotionExample(String file) {
         try (InputStream input = getAssets().open(file + ".touchsensor.json")) {
-            if ("tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file)) {
+            if ("tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file) || "kinetic".equals(file)) {
                 newTimeline(new Timeline(readProjectText(input)));
                 return;
             }

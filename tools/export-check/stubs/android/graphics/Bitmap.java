@@ -13,6 +13,7 @@ public class Bitmap {
     public enum Config { ARGB_8888, HARDWARE }
     private final int width, height;
     private final int[] pixels;
+    int[] hostPixels() { return pixels; }
     private Bitmap(int width, int height) {
         this.width = width;
         this.height = height;

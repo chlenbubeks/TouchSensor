@@ -78,12 +78,22 @@ final class TimelineRenderer implements AutoCloseable {
 
     Bitmap sourceFrame(JSONObject c, int frame, int fps, int w, int h, int proxy)
             throws IOException {
-        return fit(rawFrame(c, frame, fps, w, h, proxy), w, h, c.optBoolean("fit"));
+        return fit(rawFrame(c, frame, fps, w, h, proxy, null), w, h, c.optBoolean("fit"));
     }
 
-    private Bitmap rawFrame(JSONObject c, int frame, int fps, int w, int h, int proxy)
+    private Bitmap rawFrame(
+            JSONObject c, int frame, int fps, int w, int h, int proxy, float[] bands)
             throws IOException {
         String path = c.optString("uri"), kind = c.optString("kind");
+        if (MotionClip.graphic(c))
+            return MotionArt.render(
+                    c.optJSONObject("art"),
+                    MotionClip.time(c, frame),
+                    local(c, frame) + c.optInt("timeOffset"),
+                    fps,
+                    w,
+                    h,
+                    bands);
         if (kind.equals("solid")) {
             Bitmap b = blank(w, h);
             b.eraseColor(c.optInt("color", 0xff648de0));
@@ -199,6 +209,9 @@ final class TimelineRenderer implements AutoCloseable {
                 a = prev;
                 b = c;
             }
+            if (a == null
+                    && MotionClip.graphic(c)
+                    && MotionRig.drawGraphic(c, result, at, t.fps, levels)) continue;
             Bitmap layer;
             if (a != null) {
                 JSONObject trans = b.optJSONObject("transition");
@@ -268,7 +281,7 @@ final class TimelineRenderer implements AutoCloseable {
         video.beginPicture();
         int clock = local(c, at) + c.optInt("timeOffset");
         float[] bands = audio.bands(t, at);
-        Bitmap raw = rawFrame(c, at, t.fps, w, h, 0);
+        Bitmap raw = rawFrame(c, at, t.fps, w, h, 0, bands);
         return frameStack(t, c, raw, fit(raw, w, h, c.optBoolean("fit")), clock, bands, index);
     }
 
@@ -311,7 +324,7 @@ final class TimelineRenderer implements AutoCloseable {
             throws IOException {
         boolean adjust = c.optString("kind").equals("adjust");
         int offset = local(c, at), clock = offset + c.optInt("timeOffset");
-        Bitmap raw = adjust ? back : rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"));
+        Bitmap raw = adjust ? back : rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"), bands);
         Bitmap base = fit(raw, w, h, c.optBoolean("fit"));
         Bitmap cur = frameStack(t, c, raw, base, clock, bands, Integer.MAX_VALUE);
         JSONObject grade = c.optJSONObject("colorGrade");
@@ -351,56 +364,7 @@ final class TimelineRenderer implements AutoCloseable {
             cv.drawBitmap(cur, 0, 0, null);
             cur = out;
         }
-        float opacity = clamp(value(c, "opacity", 1, clock, bands));
-        float scale = value(c, "zoom", 1, clock, bands), angle = value(c, "angle", 0, clock, bands);
-        float x = value(c, "x", 0, clock, bands), y = value(c, "y", 0, clock, bands);
-        for (int side = 0; side < 2; side++) {
-            JSONObject motion = c.optJSONObject(side == 0 ? "enter" : "exit");
-            if (motion == null) continue;
-            int step = side == 0 ? offset : len(c) - 1 - offset;
-            float progress =
-                    ease(
-                            motion.optString("ease", "Smooth"),
-                            step
-                                    / (float)
-                                            Math.max(
-                                                    1,
-                                                    Math.min(len(c), motion.optInt("frames", 12))
-                                                            - 1));
-            float amount = 1 - progress;
-            switch (motion.optString("style")) {
-                case "Zoom":
-                    scale *= Math.max(.01f, 1 - amount * .85f);
-                    break;
-                case "Left":
-                    x -= amount;
-                    break;
-                case "Right":
-                    x += amount;
-                    break;
-                case "Up":
-                    y += amount;
-                    break;
-                case "Spin":
-                    angle += 180 * amount;
-                    scale *= Math.max(.01f, progress);
-                    break;
-                case "Fade":
-                    opacity *= clamp(progress);
-                    break;
-            }
-        }
-        if (opacity == 1 && scale == 1 && x == 0 && y == 0 && angle == 0) return cur;
-        Bitmap out = blank(w, h);
-        Canvas cv = new Canvas(out);
-        if (adjust) cv.drawBitmap(back, 0, 0, null);
-        cv.translate((.5f + x) * w, (.5f + y) * h);
-        cv.rotate(angle);
-        cv.scale(scale, scale);
-        paint.setAlpha(Math.round(255 * opacity));
-        cv.drawBitmap(cur, -w * .5f, -h * .5f, paint);
-        paint.setAlpha(255);
-        return out;
+        return MotionRig.render(c, cur, back, adjust, offset, t.fps, bands, paint);
     }
 
     Bitmap effect(

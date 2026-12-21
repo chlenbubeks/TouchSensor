@@ -213,7 +213,10 @@ final class TimelineStrip extends View {
                 bottom = py + row - 4 * dp;
         if (right < gutter || left > getWidth() || bottom < ruler || py > getHeight()) return;
         boolean audio = track(c) < 0, adjust = "adjust".equals(c.optString("kind"));
-        int tint = audio ? 0xff184138 : adjust ? 0xff453761 : 0xff35476d;
+        int tint =
+                audio
+                        ? 0xff184138
+                        : adjust ? 0xff453761 : MotionClip.graphic(c) ? 0xff51314a : 0xff35476d;
         float l = Math.max(-80 * dp, left),
                 r = Math.min(getWidth() + 80 * dp, Math.max(left + dp, right));
         float radius = dp * 6;

@@ -32,7 +32,8 @@ final class TimelineFilm {
 
     Bitmap get(JSONObject c, int at) {
         String uri = c.optString("uri"), kind = c.optString("kind");
-        boolean generated = "solid".equals(kind) && c.has("nodes");
+        boolean art = MotionClip.graphic(c);
+        boolean generated = art || "solid".equals(kind) && c.has("nodes");
         if (uri.isEmpty() && !generated) return null;
         int fps = host.project.fps;
         int frame = "video".equals(kind) ? source(c, at) : 0;
@@ -53,7 +54,22 @@ final class TimelineFilm {
         pending.add(key);
         final int offset = frame;
         int color = c.optInt("color", 0xff648de0);
-        String graph = generated ? c.optString("nodes") : null;
+        String graph = generated && !art ? c.optString("nodes") : null;
+        String design = art ? c.optString("art") : null;
+        int still =
+                art
+                        ? MotionClip.time(
+                                c,
+                                start(c)
+                                        + Math.min(
+                                                len(c) - 1,
+                                                Math.max(
+                                                        0,
+                                                        c.optJSONObject("art").optInt("intro", fps)
+                                                                - 1
+                                                                + c.optJSONObject("art")
+                                                                        .optInt("delay"))))
+                        : 0;
         int localTime = local(c, at) + c.optInt("timeOffset");
         decode.execute(
                 () -> {
@@ -61,7 +77,9 @@ final class TimelineFilm {
                     if (!host.destroyed) {
                         try {
                             Bitmap raw;
-                            if (graph != null) {
+                            if (design != null)
+                                thumb = MotionArt.render(parse(design), still, fps, W, H, null);
+                            else if (graph != null) {
                                 Bitmap src = TimelineRenderer.blank(W, H);
                                 src.eraseColor(color);
                                 try (TimelineGraph fx = new TimelineGraph(host, parse(graph))) {
