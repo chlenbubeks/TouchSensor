@@ -2,9 +2,19 @@
 
 [Русский](README.md) · **English**
 
-TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
+TouchSensor is an Android editor for video and motion design. Use **Timeline** to cut video, animate titles and arrange audio across tracks. Use **Nodes** to process images, 3D geometry, audio and numbers in a visual graph. Both project types save as editable JSON.
 
-**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide (Russian)](SKILL.md)**
+**[Download APK 1.4](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4.apk?raw=1)** · [Complete package](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Full.zip?raw=1) · [Source ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-source.zip?raw=1) · [All 35 versions](RELEASES.md) · [SKILL.md](SKILL.md)
+
+Android 7.0+ · Debug APK · [v1.4](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.4) · [SHA-256](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/SHA256SUMS.txt?raw=1) · [MIT](LICENSE)
+
+| Flow title | Polar skies | Crystal light |
+| :---: | :---: | :---: |
+| [![Flow title](docs/motion/flow.webp)](docs/motion/flow.touchsensor.json) | [![Polar skies](docs/motion/north.webp)](docs/motion/north.touchsensor.json) | [![Crystal light](docs/motion/prism.webp)](docs/motion/prism.touchsensor.json) |
+
+Click a preview to open the individual scene JSON. Save the file and import it with **Projects → Open project JSON**.
+
+[Motion Lab · MP4](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-Lab.mp4?raw=1) · [Motion Book · 24 scenes](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-Book.touchsensor.json?raw=1) · [Offline HTML gallery](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion.html?raw=1) · [136 projects · ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-136.zip?raw=1)
 
 The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
@@ -150,7 +160,7 @@ Video Stream In accepts MJPEG or a periodically refreshed JPEG over HTTP(S). Vid
 
 Find the exact parameter slots, port types, and limits in the [new TOP catalog](SKILL.md#top--новые-типы-в-084).
 
-## Quick start
+## Quick start in Nodes
 
 1. Install the APK on a phone running Android 7.0 or later.
 2. Open **Projects**, create a project, and set the resolution, frame rate, and duration.
@@ -167,12 +177,14 @@ Version 0.8.1 fixes depth ordering, thumbnails after seeking, and expression per
 
 Save projects as `.touchsensor.json` from the project menu. You can edit the UTF-8 file or generate it in a script and import it through **Projects → Open project JSON…**. It stores resolution, frame rate, duration, node positions, wires, values, and expressions.
 
-- The outer format is `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-каталог-нод-и-параметров).
+- Timeline uses `TouchSensor.Timeline`, version `1`. Keyframes and bindings belong to individual clips.
+- Nodes uses `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-каталог-нод-и-параметров).
 - Wires in `graph.connections` use `from`, `to`, and the zero-based `input` port. Expressions refer to node names. Wires refer to node IDs.
 - Media is referenced by Android file links. You may need to select the media again on another device.
 
 ### Examples
 
+- **Timeline** · [Motion Lab](examples/motion-lab.touchsensor.json) · [Kinetic](examples/kinetic.touchsensor.json) · [Focus Lab](examples/focus-lab.touchsensor.json) · [Signal Bloom](examples/signal-bloom.touchsensor.json) · [Tidal Shift](examples/tidal-shift.touchsensor.json)
 - [Prism Cut](examples/prism-cut.touchsensor.json) combines four clips, three animated TOP branches and three transitions in 240 frames.
 
 - [Gradient and circle](examples/gradient-composite.touchsensor.json) demonstrates image compositing.
@@ -219,6 +231,10 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 | Subsystem | Main classes |
 | --- | --- |
 | Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
+| Timeline | `TimelineActivity`, `Timeline`, `TimelineStore`, `TimelineRenderer`, `TimelineAudio` |
+| Motion design | `TimelineMotion`, `TimelineSceneShelf`, `MotionScenes`, `MotionStudio`, `MotionRig`, `MotionLayers` |
+| Montage | `Montage`, `MontageImport`, `MontageEditor`, `MontageStrip`, `MontagePixels` |
+| Animation, rhythm and particles | `AnimationCurve`, `KeyframeGraph`, `Rhythm`, `ParticleField` |
 | Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
 | TOP operators | `TopColorOperators`, `TopFilterOperators`, `TopSpatialOperators`, `TopProjectionOperators`, `TopSignalTexture` |
 | 3D geometry | `GeoScene`, `GeoRenderer` |

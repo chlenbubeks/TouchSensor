@@ -4,7 +4,9 @@
 
 All 35 APKs are listed below. Original source ZIPs start with 0.63 and SKILL.md guides start with 0.64. The first two builds used the name Nodeframe. Each [release folder](https://github.com/chlenbubeks/TouchSensor/tree/release-files/releases) includes SHA-256 checksums.
 
-| Версия / Version | APK | Исходники / Source | Руководство / Guide | Изменения |
+**[TouchSensor 1.4](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.4)** · [Полный комплект / Complete package](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Full.zip?raw=1) · [Motion Book](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-Book.touchsensor.json?raw=1) · [Галерея / Gallery](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion.html?raw=1) · [136 JSON](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-136.zip?raw=1)
+
+| Версия / Version | APK | Исходники / Source | Руководство / Guide | Изменения / Highlights |
 | --- | --- | --- | --- | --- |
 | [TouchSensor-1.4](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.4) | [APK](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4.apk?raw=1) | [ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-source.zip?raw=1) | [SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/v1.4/SKILL.md) · [Motion Lab](examples/motion-lab.touchsensor.json) | 112 шаблонов графики, 24 сцены, кривые Безье и маски дорожек. |
 | [TouchSensor-1.3](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.3) | [APK](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.3/TouchSensor-1.3.apk?raw=1) | [ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.3/TouchSensor-1.3-source.zip?raw=1) | [SKILL.md](https://github.com/chlenbubeks/TouchSensor/blob/v1.3/SKILL.md) · [Kinetic](examples/kinetic.touchsensor.json) | 32 шаблона графики, повторитель, траектории и анимация слоёв. |
