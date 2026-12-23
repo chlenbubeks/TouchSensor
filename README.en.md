@@ -2,21 +2,19 @@
 
 [Русский](README.md) · **English**
 
-TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
+TouchSensor is an Android editor for video and motion design. Use **Timeline** to cut video, animate titles and arrange audio across tracks. Use **Nodes** to process images, 3D geometry, audio and numbers in a visual graph. Both project types save as editable JSON.
 
-**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide](SKILL.md)**
+**[Download APK 1.5 · 22.8 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.5/TouchSensor-1.5.apk)** · [Source ZIP · 19.5 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.5/TouchSensor-1.5-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.5) · [All 37 versions](RELEASES.md)
 
-The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
+Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.5/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report (RU)](docs/TouchSensor-1.5-Tests.md)
 
-In the **+** menu, tap **?** next to a node to see what it does. Tap its name to add it to the graph.
-
-Open **Settings → Credits** to see who made TouchSensor.
-
-Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+| Chroma Drift | Explore the graph |
+| :---: | :--- |
+| [![Chroma Drift](docs/chroma-drift.webp)](examples/chroma-drift.touchsensor.json) | Open **Projects → Examples → Chroma Drift**. Change the LFO frequency to control the noise, gradient and hue. All sources are generated inside the project.<br><br>[Download project JSON](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.5/Chroma-Drift.touchsensor.json) · [Download MP4](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.5/TouchSensor-1.5-Chroma-Drift.mp4)<br>1080 × 1080 · 30 FPS · 6 s |
 
 ## Rendering engine in 1.5
 
-Open **Settings → Rendering engine** to choose **Auto**, **High precision · Vulkan FP16** or **Compatibility · CPU**. Tap **Compare CPU and Vulkan** for a local timing and pixel check. Start with [Chroma Drift](examples/chroma-drift.touchsensor.json) under **Projects → Examples**. This self-contained graph animates Noise, two palettes, Lookup, Composite, edges and color with an LFO.
+Open **Settings → Rendering engine** to choose **Auto**, **High precision · Vulkan FP16** or **Compatibility · CPU**. Tap **Compare CPU and Vulkan** for a local timing and pixel check.
 
 - Compatible Nodes and Timeline runs stay on the GPU between operations. Auto keeps the existing 8-bit math for eligible opaque inputs. FP16 preserves fractional colors in working textures. SDR output is still 8-bit.
 - C++ handles eligible blur, curves and 3D LUT work. A bounded seek cache reduces repeated decoding. Full-frame crops retain more of the source's short axis before scaling.
@@ -36,6 +34,14 @@ The [engine guide](ENGINE.md) lists compatible effects, limits, native build com
 [Android and JVM checks](tools/export-check/README.md) include short square MP4 exports with and without audio.
 
 ## Motion design in 1.4
+
+| Flow title | Polar skies | Crystal light |
+| :---: | :---: | :---: |
+| [![Flow title](docs/motion/flow.webp)](docs/motion/flow.touchsensor.json) | [![Polar skies](docs/motion/north.webp)](docs/motion/north.touchsensor.json) | [![Crystal light](docs/motion/prism.webp)](docs/motion/prism.touchsensor.json) |
+
+Click a preview to open the individual scene JSON. Save the file and import it with **Projects → Open project JSON**.
+
+[Motion Lab · MP4](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-Lab.mp4?raw=1) · [Motion Book · 24 scenes](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-Book.touchsensor.json?raw=1) · [Offline HTML gallery](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion.html?raw=1) · [136 projects · ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-136.zip?raw=1)
 
 Open **Projects → Examples → Motion Lab** for twelve editable scenes in 24 seconds. Jump to the markers to see animated waves inside FLOW, a neon line drawing and rotating 3D shapes. Load the [portable example](examples/motion-lab.touchsensor.json) using **Open project JSON**. Motion Lab needs no external files.
 
@@ -171,7 +177,15 @@ Video Stream In accepts MJPEG or a periodically refreshed JPEG over HTTP(S). Vid
 
 Find the exact parameter slots, port types, and limits in the [new TOP catalog](SKILL.md#top--additions-in-084).
 
-## Quick start
+## Quick start in Nodes
+
+The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
+
+In the **+** menu, tap **?** next to a node to see what it does. Tap its name to add it to the graph.
+
+Open **Settings → Credits** to see who made TouchSensor.
+
+Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
 
 1. Install the APK on a phone running Android 7.0 or later.
 2. Open **Projects**, create a project, and set the resolution, frame rate, and duration.
@@ -188,12 +202,15 @@ Version 0.8.1 fixes depth ordering, thumbnails after seeking, and expression per
 
 Save projects as `.touchsensor.json` from the project menu. You can edit the UTF-8 file or generate it in a script and import it through **Projects → Open project JSON…**. It stores resolution, frame rate, duration, node positions, wires, values, and expressions.
 
-- The outer format is `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-node-and-parameter-catalog).
+- Timeline uses `TouchSensor.Timeline`, version `1`. Keyframes and bindings belong to individual clips.
+- Nodes uses `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-node-and-parameter-catalog).
 - Wires in `graph.connections` use `from`, `to`, and the zero-based `input` port. Expressions refer to node names. Wires refer to node IDs.
 - Media is referenced by Android file links. You may need to select the media again on another device.
 
 ### Examples
 
+- [Chroma Drift](examples/chroma-drift.touchsensor.json) animates a palette and noise with an LFO, then blends two branches on supported GPUs.
+- **Timeline** · [Motion Lab](examples/motion-lab.touchsensor.json) · [Kinetic](examples/kinetic.touchsensor.json) · [Focus Lab](examples/focus-lab.touchsensor.json) · [Signal Bloom](examples/signal-bloom.touchsensor.json) · [Tidal Shift](examples/tidal-shift.touchsensor.json)
 - [Prism Cut](examples/prism-cut.touchsensor.json) combines four clips, three animated TOP branches and three transitions in 240 frames.
 
 - [Gradient and circle](examples/gradient-composite.touchsensor.json) demonstrates image compositing.
@@ -216,6 +233,8 @@ The **Plugins** tab includes templates for a generator, a one-input effect, and 
 For `Screen In → effect → Screen Out`, a live overlay uses **single-app capture** on compatible Android versions. Start it in the `Screen Out` inspector. On Android 14 QPR2 through Android 16, open the selected app, return briefly to TouchSensor, then reopen the selected app so TouchSensor can verify the capture scope. To process a frame of the **whole display**, choose **Show processed screenshot**. You have three seconds after approval to open the desired screen. Some protected windows block capture or overlays. Stop the session from the inspector, menu, or notification. [Android screen capture documentation](https://developer.android.com/media/grow/media-projection)
 
 ## Build from source
+
+Gradle packages the included [native libraries](app/src/main/jniLibs) for four Android ABIs. To modify the [C++ and shader code](app/src/main/cpp), rebuild the native components with the [engine build instructions](ENGINE.md#build-and-verify) before running Gradle. The full FFmpeg 7.1.6 source archive is in [third_party/ffmpeg](third_party/ffmpeg).
 
 The project uses Java 17, Android Gradle Plugin 8.8.2, Gradle Wrapper 8.11.1, and AndroidX Media3. Open the repository root in Android Studio, select JDK 17 for Gradle, and install Android SDK Platform 35 and Build-Tools 35.0.0. For a command-line build, point `ANDROID_HOME` to the SDK. Gradle downloads dependencies on its first run.
 
@@ -240,10 +259,15 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 | Subsystem | Main classes |
 | --- | --- |
 | Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
+| Timeline | `TimelineActivity`, `Timeline`, `TimelineStore`, `TimelineRenderer`, `TimelineAudio` |
+| Motion design | `TimelineMotion`, `TimelineSceneShelf`, `MotionScenes`, `MotionStudio`, `MotionRig`, `MotionLayers` |
+| Montage | `Montage`, `MontageImport`, `MontageEditor`, `MontageStrip`, `MontagePixels` |
+| Animation, rhythm and particles | `AnimationCurve`, `KeyframeGraph`, `Rhythm`, `ParticleField` |
+| Vulkan and native processing | `EngineOptions`, `EngineProbe`, `GpuChain`, `NativeRaster`, [C++ and shaders](app/src/main/cpp) |
 | Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
 | TOP operators | `TopColorOperators`, `TopFilterOperators`, `TopSpatialOperators`, `TopProjectionOperators`, `TopSignalTexture` |
 | 3D geometry | `GeoScene`, `GeoRenderer` |
-| Preview and MP4 | `VideoPreview`, `NodePreviews`, `VideoExporter`, `AdvancedExport`, `ExportService`, `LiveRecording` |
+| Preview and MP4 | `VideoPreview`, `NodePreviews`, `VideoExporter`, `AdvancedExport`, `ExportService`, `SurfaceExport`, `LiveRecording` |
 | Plugins | `NodePlugin`, `PluginStore`, `TopShader` |
 | Capture, overlay, and network video | `LiveInputs`, `ScreenFrames`, `ScreenStillFrames`, `ScreenSessionService`, `TopHttpSources`, `TopMjpegOutput` |
 
