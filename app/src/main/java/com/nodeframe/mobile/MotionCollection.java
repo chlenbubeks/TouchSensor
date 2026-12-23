@@ -2,6 +2,7 @@ package com.nodeframe.mobile;
 
 import static com.nodeframe.mobile.Timeline.*;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.*;
@@ -120,6 +121,61 @@ final class MotionCollection {
         MotionTransfer.keys(part, ratio, 0, 0);
     }
 
+    // Single-graphic presets saved before 1.41 did not record their authoring FPS.
+    static JSONObject graphicForProject(JSONObject source, int fps) {
+        JSONObject c = parse(source.toString());
+        int original = c.optInt("templateFps", fps);
+        c.remove("templateFps");
+        if (original < 1 || original > 240 || len(source) < 1) throw invalid();
+        if (original != fps) {
+            double ratio = fps / (double) original;
+            retime(c, ratio, 0, Math.max(1, scale(len(source), ratio)));
+        }
+        return c;
+    }
+
+    private static void retime(JSONObject c, double ratio, int first, int last) {
+        int sourceFrames = c.optInt("sourceFrames", len(c));
+        put(c, "start", first);
+        put(c, "frames", last - first);
+        timing(c, ratio, "timeOffset", "in", "trailLag");
+        if (c.optInt("freeze", -1) >= 0) put(c, "freeze", scale(c.optInt("freeze"), ratio));
+        put(c, "sourceFrames", Math.max(len(c) + c.optInt("in"), scale(sourceFrames, ratio)));
+        timing(c.optJSONObject("loop"), ratio, "origin");
+        timing(c.optJSONObject("path"), ratio, "start", "frames");
+        if (c.has("path") && c.optJSONObject("path").optInt("frames") < 1)
+            put(c.optJSONObject("path"), "frames", 1);
+        for (String side : new String[] {"enter", "exit"}) {
+            JSONObject e = c.optJSONObject(side);
+            if (e != null) {
+                put(e, "frames", Math.max(1, scale(e.optInt("frames", 12), ratio)));
+                timing(e, ratio, "splitOffset");
+            }
+        }
+        JSONObject art = c.optJSONObject("art");
+        if (art != null) {
+            timing(art, ratio, "delay", "intro");
+            timing(art.optJSONObject("repeater"), ratio, "lag");
+        }
+        timing(c.optJSONObject("nodes"), ratio);
+        JSONArray effects = c.optJSONArray("fx");
+        for (int i = 0; effects != null && i < effects.length(); i++)
+            timing(effects.optJSONObject(i), ratio);
+        JSONArray masks = c.optJSONArray("masks");
+        if (masks != null) {
+            // When reducing FPS multiple mask keys may land on the same frame. Keep the last.
+            TreeMap<Integer, JSONObject> retimed = new TreeMap<>();
+            for (int i = 0; i < masks.length(); i++) {
+                JSONObject key = masks.optJSONObject(i);
+                int frame = scale(key.optInt("frame"), ratio);
+                retimed.put(frame, put(key, "frame", frame));
+            }
+            JSONArray values = new JSONArray();
+            for (JSONObject key : retimed.values()) values.put(key);
+            put(c, "masks", values);
+        }
+    }
+
     /** Keep durations in seconds. Mark both ends on the same clock to avoid seams at edits. */
     static Timeline adapt(Timeline stored, Timeline destination) {
         JSONObject data = parse(stored.data.toString());
@@ -128,37 +184,13 @@ final class MotionCollection {
         put(data, "fps", destination.fps);
         double ratio = destination.fps / (double) stored.fps;
         Map<Integer, Integer> tails = new HashMap<>();
-        for (int i = 0; i < stored.clips.length(); i++) {
-            JSONObject src = stored.clips.optJSONObject(i);
-            if (!eligible(src)) throw invalid();
-            JSONObject c = data.optJSONArray("clips").optJSONObject(i);
+        for (JSONObject c : new Timeline(data).ordered()) {
+            if (!eligible(c)) throw invalid();
             if (stored.fps == destination.fps) continue;
-            int first = Math.max(tails.getOrDefault(track(c), 0), scale(start(src), ratio));
-            int last = Math.max(first + 1, scale(end(src), ratio));
+            int first = Math.max(tails.getOrDefault(track(c), 0), scale(start(c), ratio));
+            int last = Math.max(first + 1, scale(end(c), ratio));
             tails.put(track(c), last);
-            put(c, "start", first);
-            put(c, "frames", last - first);
-            timing(c, ratio, "timeOffset", "in", "trailLag");
-            if (c.optInt("freeze", -1) >= 0) put(c, "freeze", scale(c.optInt("freeze"), ratio));
-            put(
-                    c,
-                    "sourceFrames",
-                    Math.max(
-                            len(c) + c.optInt("in"),
-                            scale(src.optInt("sourceFrames", len(src)), ratio)));
-            timing(c.optJSONObject("loop"), ratio, "origin");
-            timing(c.optJSONObject("path"), ratio, "start", "frames");
-            if (c.has("path") && c.optJSONObject("path").optInt("frames") < 1)
-                put(c.optJSONObject("path"), "frames", 1);
-            for (String side : new String[] {"enter", "exit"}) {
-                JSONObject e = c.optJSONObject(side);
-                if (e != null) put(e, "frames", Math.max(1, scale(e.optInt("frames", 12), ratio)));
-            }
-            JSONObject art = c.optJSONObject("art");
-            if (art != null) {
-                timing(art, ratio, "delay", "intro");
-                timing(art.optJSONObject("repeater"), ratio, "lag");
-            }
+            retime(c, ratio, first, last);
         }
         return new Timeline(data);
     }

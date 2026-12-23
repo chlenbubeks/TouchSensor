@@ -175,7 +175,7 @@ final class TimelinePlots {
         private static final String[] TARGETS = {"value", "in", "out"};
         private final Path path = new Path();
         final JSONArray keys;
-        final int start, range;
+        final int start, range, last;
         float min, max;
         JSONObject held;
         String handle;
@@ -186,7 +186,8 @@ final class TimelinePlots {
             this.min = min;
             this.max = max;
             start = offset;
-            this.range = Math.max(1, range - 1);
+            last = Math.max(0, range - 1);
+            this.range = Math.max(1, last);
             for (int i = 0; i < keys.length(); i++) {
                 JSONObject k = keys.optJSONObject(i);
                 for (String property : TARGETS) {
@@ -257,7 +258,7 @@ final class TimelinePlots {
         }
 
         void update(float x, float y, boolean down) {
-            int frame = start + Math.round(nx(x) * range);
+            int frame = start + Math.round(nx(x) * last);
             float v = min + ny(y) * (max - min);
             if (down) {
                 held = null;
@@ -293,7 +294,7 @@ final class TimelinePlots {
                             && keys.optJSONObject(i).optInt("frame") == frame) occupied = true;
                 if (!occupied) put(held, "frame", frame);
                 if (a.clip() != null) {
-                    a.seek(start(a.clip()) + frame - start);
+                    a.seek(start(a.clip()) + held.optInt("frame") - start);
                     a.strip.follow();
                 }
             }

@@ -47,13 +47,28 @@ final class TimelineAudio {
             }
         }
 
-        int sample(int frame, int fps) {
-            return Math.max(0, (int) Math.min(Integer.MAX_VALUE, frame * (long) RATE / fps));
-        }
-
-        float level(int channel, int sample) {
-            int i = sample / STEP;
-            return i < 0 || i >= levels[channel].length ? 0 : levels[channel][i];
+        // Reverse playback reverses the order of the source frames. The samples inside
+        // the selected frame still belong to [frame/fps, (frame+1)/fps).
+        float peak(int channel, int frame, int fps) {
+            long sample = (long) frame * RATE / fps;
+            if (frame < 0 || sample >= count) return 0;
+            long binsPerSecond = RATE / STEP;
+            int first = (int) ((frame * binsPerSecond + fps - 1) / fps);
+            int limit =
+                    (int)
+                            Math.min(
+                                    levels[0].length,
+                                    ((frame + 1L) * binsPerSecond + fps - 1) / fps);
+            if (first >= limit) {
+                first = (int) (sample / STEP);
+                limit = first + 1;
+            }
+            float peak = 0;
+            for (int i = first; i < limit; i++) {
+                float value = channel < 0 ? levels[1][i] + levels[2][i] * .45f : levels[channel][i];
+                peak = Math.max(peak, value);
+            }
+            return peak;
         }
 
         List<Integer> beats(JSONObject clip, int fps) {
@@ -61,12 +76,7 @@ final class TimelineAudio {
             int last = -fps;
             float prev = 0, mean = 0;
             for (int i = 0; i < len(clip); i++) {
-                int sample = sample(source(clip, start(clip) + i), fps);
-                float energy = 0;
-                for (int j = 0; j < 100 / fps + 1; j++) {
-                    int point = sample + (clip.optBoolean("reverse") ? -1 : 1) * j * STEP;
-                    energy = Math.max(energy, level(1, point) + level(2, point) * .45f);
-                }
+                float energy = peak(-1, source(clip, start(clip) + i), fps);
                 if (energy > .04f
                         && energy > mean * 1.34f
                         && energy > prev * 1.08f
@@ -222,9 +232,10 @@ final class TimelineAudio {
             if (track(c) >= 0 || !active(c, at) || !project.enabled(track(c))) continue;
             Sound a = get(c);
             if (a == null) continue;
-            int point = a.sample(source(c, at), project.fps);
+            int point = source(c, at);
             for (int j = 0; j < 3; j++)
-                levels[j] = clamp(levels[j] + a.level(j + 1, point) * 3 * f(c, "gain", 1));
+                levels[j] =
+                        clamp(levels[j] + a.peak(j + 1, point, project.fps) * 3 * f(c, "gain", 1));
         }
         return levels;
     }

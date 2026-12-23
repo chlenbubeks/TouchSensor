@@ -352,7 +352,7 @@ final class MotionClip {
     }
 
     static JSONObject insert(Timeline t, JSONObject source, int frame) {
-        JSONObject clone = parse(source.toString());
+        JSONObject clone = MotionCollection.graphicForProject(source, t.fps);
         validate(clone);
         int n = len(clone);
         if (n < 1 || frame > MAX - n) throw invalid();

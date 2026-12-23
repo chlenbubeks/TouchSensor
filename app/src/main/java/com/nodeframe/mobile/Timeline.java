@@ -375,9 +375,52 @@ final class Timeline {
                     && m.optInt("at") >= at) put(m, "source", tail.optString("id"));
         }
         tail.remove("transition");
-        tail.remove("enter");
-        c.remove("exit");
+        splitMotion(c, tail, "enter");
+        splitMotion(tail, c, "exit");
         return tail;
+    }
+
+    /** The second piece (in animation order) must continue the curve, even on repeated cuts. */
+    private static void splitMotion(JSONObject first, JSONObject second, String side) {
+        JSONObject motion = first.optJSONObject(side);
+        if (motion == null) return;
+        int offset = motion.optInt("splitOffset");
+        int span = motion.optInt("frames", 12);
+        if (!motion.has("splitOffset")) span = Math.min(span, len(first) + len(second));
+        int skipped = offset + len(first);
+        JSONObject curves = second.optJSONObject("curves"), bands = second.optJSONObject("bands");
+        boolean trails =
+                Math.round(f(second, "trail", 0)) > 0
+                        || curves != null && curves.has("trail")
+                        || bands != null && bands.has("trail");
+        if (skipped >= span && !("enter".equals(side) && trails)) {
+            second.remove(side);
+            if (len(first) > 1) return;
+        }
+        put(motion, "frames", span);
+        put(motion, "splitOffset", offset);
+        JSONObject continuation = second.optJSONObject(side);
+        if (continuation != null) {
+            put(continuation, "frames", span);
+            put(continuation, "splitOffset", skipped);
+        }
+    }
+
+    /** Numeric length edits use the same trim handles as dragging the right edge. */
+    void resizeRight(JSONObject c, int frames) {
+        if (frames < 1
+                || frames > MAX - start(c)
+                || free(c, track(c), start(c), frames) != start(c)) throw invalid();
+        boolean finite = (track(c) < 0 || "video".equals(c.optString("kind"))) && !c.has("freeze");
+        int extra = frames - len(c);
+        if (finite && extra > 0) {
+            int available =
+                    c.optBoolean("reverse")
+                            ? c.optInt("in")
+                            : c.optInt("sourceFrames", len(c)) - c.optInt("in") - len(c);
+            if (extra > available) throw invalid();
+        }
+        if (extra != 0) edge(c, false, start(c) + frames);
     }
 
     int free(JSONObject except, int row, int pos, int frames) {

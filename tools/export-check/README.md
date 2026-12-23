@@ -42,3 +42,18 @@ bash tools/export-check/run.sh
 ```
 
 The optional generator renders original project frames on the JVM. It encodes the silent Motion Lab demo at 640 × 360 and 30 FPS, and gallery previews at 320 × 180 and 10 FPS. Projects are editable 1280 × 720 Timelines at 30 FPS. `CheckCatalog` opens all 136 projects directly from the final ZIP. The generator assigns fresh clip IDs on each run. Android font metrics and rasterization may differ.
+
+## Android instrumentation
+
+The 1.41 source includes a small independent test runner. Use an isolated Android emulator or a test device with a compatible debug signing key. Set `ANDROID_SERIAL` when multiple devices are connected. Start the emulator separately. The commands below install the two debug packages and run the tests on that device.
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e mode all com.nodeframe.mobile.test/com.nodeframe.mobile.TimelineDeviceCheck
+```
+
+Look for `PASS TimelineDeviceCheck all` and `INSTRUMENTATION_CODE: -1`. To isolate a failure, replace `all` with `ui`, `art`, `video` or `audio`. The UI test opens a temporary Timeline, inserts a scene, splits it, checks undo, redo, full screen, reload, fade phase, template timing and the keyframed value after a seek. The graphics test draws each graphic at frame 40 on Android Canvas and compares scene midpoints at 160 × 90 using the preview and export renderers. Each MP4 check runs the production VideoExporter directly into a temporary cache file and reads its tracks and timestamps with MediaExtractor. The audio fixture uses decoded mono PCM from a 440 Hz tone and exercises reverse, split, mixing and AAC encoding. These checks do not exercise the system picker, foreground service lifecycle, real audio input or hardware-specific encoders. The test APK is separate from the application.
+
+The host suite now also runs `EditTimingCheck` for repeated splits, one-frame cuts, in/out animation, trails, graphic template timing, reverse trims, mask and effect keys, trimmed curve boundaries and a transient in the final 10 ms of a source frame.

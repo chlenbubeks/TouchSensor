@@ -112,8 +112,11 @@ final class MotionTransfer {
                     JSONObject rate = bands.optJSONObject("rate");
                     put(rate, "gain", f(rate, "gain", 1) * ratio);
                 }
-            } else
+            } else {
+                if (object.has("splitOffset"))
+                    put(object, "splitOffset", frame(object.optInt("splitOffset"), scale, 0, 0));
                 put(object, "frames", Math.max(1, frame(object.optInt("frames", 12), scale, 1, 1)));
+            }
         }
         if (sample.has("trail") || sample.has("trailLag"))
             put(

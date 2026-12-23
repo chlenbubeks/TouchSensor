@@ -283,6 +283,10 @@ final class MotionRig {
 
     private static void side(JSONObject motion, int frame, int length, Pose p, boolean leaving) {
         if (motion == null) return;
+        if (motion.has("splitOffset")) {
+            frame += motion.optInt("splitOffset");
+            length = Math.max(2, motion.optInt("frames", 12));
+        }
         float t =
                 length < 2
                         ? 1

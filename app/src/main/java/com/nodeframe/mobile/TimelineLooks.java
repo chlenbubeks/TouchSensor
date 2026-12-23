@@ -7,6 +7,7 @@ import static com.nodeframe.mobile.Timeline.*;
 import com.nodeframe.mobile.GraphDocument.Node;
 import com.nodeframe.mobile.GraphDocument.Type;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.*;
@@ -216,7 +217,7 @@ final class TimelineLooks {
         "смаз радиальный поворот размытие radial motion swirl blur",
         "размытие макет миниатюра фокус глубина blur miniature tilt-shift",
         "вертикальное видео заполнить фон вписать обои портрет без полос blur fill background"
-            + " portrait",
+                + " portrait",
         "скругление прозрачный фон рамка cutout rounded edges transparent",
         "фото тень поля карточка border white print shadow",
         "пип вставка окно в углу реакция pip inset overlay reaction",
@@ -426,40 +427,49 @@ final class TimelineLooks {
             String name = it.next();
             org.json.JSONArray points = curves.optJSONArray(name);
             if (points == null || points.length() == 0) continue;
-            TreeMap<Integer, JSONObject> keys = new TreeMap<>();
-            for (int j = 0; j < points.length(); j++) {
-                JSONObject point = points.optJSONObject(j);
-                if (point == null) continue;
-                int at = point.optInt("frame");
-                if (at < from || at >= from + n) continue;
-                int f =
-                        offset
-                                + (int)
-                                        Math.round(
-                                                (at - (double) from)
-                                                        * (length - 1)
-                                                        / Math.max(1, n - 1));
-                if (f == offset && at != from || f == offset + length - 1 && at != from + n - 1)
-                    continue;
-                keys.put(f, point);
-            }
-            // Preserve exact endpoints even when the source has been trimmed through a curve.
-            for (int frame : new int[] {offset, offset + length - 1}) {
-                if (!keys.containsKey(frame) || length == 1)
-                    keys.put(
-                            frame,
-                            obj(
-                                    "shape",
-                                    "Smooth",
-                                    "value",
-                                    curve(points, frame == offset ? from : from + n - 1, 0)));
-            }
-            org.json.JSONArray retimed = list(scaled, name);
-            for (Map.Entry<Integer, JSONObject> e : keys.entrySet())
-                retimed.put(put(e.getValue(), "frame", e.getKey()));
+            put(scaled, name, fitKeys(points, from, n, offset, length));
         }
         put(result, "curves", scaled);
         return result;
+    }
+
+    /** Keep both visible endpoints when copying keys across clip lengths and trims. */
+    static JSONArray fitKeys(JSONArray points, int from, int n, int offset, int length) {
+        JSONArray retimed = new JSONArray();
+        if (points == null || points.length() == 0 || n < 1 || length < 1) return retimed;
+        TreeMap<Integer, JSONObject> keys = new TreeMap<>();
+        for (int j = 0; j < points.length(); j++) {
+            JSONObject point = points.optJSONObject(j);
+            if (point == null) continue;
+            int at = point.optInt("frame");
+            if (at < from || at >= from + n) continue;
+            int f =
+                    offset
+                            + (int)
+                                    Math.round(
+                                            (at - (double) from)
+                                                    * (length - 1)
+                                                    / Math.max(1, n - 1));
+            if (f == offset && at != from || f == offset + length - 1 && at != from + n - 1)
+                continue;
+            keys.put(f, point);
+        }
+        // Preserve exact endpoints even when the source has been trimmed through a curve.
+        for (int frame : new int[] {offset, offset + length - 1}) {
+            if (!keys.containsKey(frame) || length == 1)
+                keys.put(
+                        frame,
+                        obj(
+                                "shape",
+                                "Smooth",
+                                "value",
+                                curve(points, frame == offset ? from : from + n - 1, 0)));
+        }
+        for (Map.Entry<Integer, JSONObject> entry : keys.entrySet()) {
+            JSONObject copy = parse(entry.getValue().toString());
+            retimed.put(put(copy, "frame", entry.getKey()));
+        }
+        return retimed;
     }
 
     private void card(

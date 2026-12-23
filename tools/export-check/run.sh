@@ -30,6 +30,7 @@ java -Dtouchsensor.probeQueue=true -Dtouchsensor.probeCover=true -cp "$out/queue
 
 # Keep the Java2D Canvas implementation isolated from the other test doubles.
 javac -cp "$out/check:$cp" -d "$out/motion" motion/android/graphics/*.java motion/*.java
+java -Djava.awt.headless=true -Xmx256m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.EditTimingCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.MotionCheck
 
 if [[ -n ${MOTION_OUT:-} ]]; then

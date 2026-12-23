@@ -39,8 +39,10 @@ public final class TimelineActivity extends Activity {
     View filters;
     TimelineGallery gallery;
     final ExecutorService thumbnails = Executors.newSingleThreadExecutor();
+    final ArrayList<Runnable> playheadUpdates = new ArrayList<>();
 
     void releaseFilters() {
+        playheadUpdates.clear();
         gallery = null;
         if (monitor != null) monitor.gizmo = null;
         if (filters != null) {
@@ -77,7 +79,7 @@ public final class TimelineActivity extends Activity {
             io = Executors.newSingleThreadExecutor();
     final ArrayDeque<String> past = new ArrayDeque<>(), future = new ArrayDeque<>();
     String projectId, selected = "", current, lastError = "", pendingClip;
-    int frame, lane, requestedWidth = 640, revision, exportBitrate = 12;
+    int frame, lane, requestedWidth = 640, revision, exportBitrate = 12, playbackStart;
     long epoch, job;
     float panelRatio = .35f, stripRatio = .36f;
     volatile int playback;
@@ -552,7 +554,7 @@ public final class TimelineActivity extends Activity {
         vertical.setOnTouchListener(drag);
         body.addOnLayoutChangeListener(
                 (v, l, t, r, b, ol, ot, or, ob) -> {
-                    if (r - l != or - ol || b - t != ob - ot) resize();
+                    if (r - l != or - ol || b - t != ob - ot) body.post(this::resize);
                 });
         if (Build.VERSION.SDK_INT >= 30)
             column.setOnApplyWindowInsetsListener(
@@ -708,11 +710,16 @@ public final class TimelineActivity extends Activity {
         row(v, -1);
     }
 
-    void slider(String name, float lo, float hi, float initial, Consumer<Float> change) {
-        slider(name, lo, hi, initial, change, null, false, null, false);
+    Consumer<Float> slider(String name, float lo, float hi, float initial, Consumer<Float> change) {
+        return slider(name, lo, hi, initial, change, null, false, null, false, false);
     }
 
-    void slider(
+    Consumer<Float> frameSlider(int last, int initial, Consumer<Float> seekFrame) {
+        return slider(
+                tr("Frame", "Кадр"), 0, last, initial, seekFrame, null, false, null, false, true);
+    }
+
+    Consumer<Float> slider(
             String name,
             float lo,
             float hi,
@@ -721,7 +728,8 @@ public final class TimelineActivity extends Activity {
             Runnable keys,
             boolean keyed,
             Runnable audio,
-            boolean bound) {
+            boolean bound,
+            boolean scrub) {
         LinearLayout box = layout(false);
         box.setBackground(rounded(SURFACE, 13));
         box.setPadding(dp(9), dp(2), dp(5), dp(1));
@@ -761,6 +769,7 @@ public final class TimelineActivity extends Activity {
         }
         box.addView(header, -1, dp(36));
         SeekBar b = new SeekBar(this);
+        if (scrub && hi == 0) b.setEnabled(false);
         b.setContentDescription(name);
         b.setMax(1000);
         b.setPadding(dp(7), 0, dp(11), 0);
@@ -779,16 +788,19 @@ public final class TimelineActivity extends Activity {
                     public void onProgressChanged(SeekBar bar, int p, boolean user) {
                         if (!user) return;
                         float v = lo + span * p / 1000f;
+                        if (scrub) v = Math.round(v);
                         value.setTag(v);
                         value.setText(num(v));
                         change.accept(v);
-                        edited();
+                        if (!scrub) edited();
                     }
 
-                    public void onStartTrackingTouch(SeekBar bar) {}
+                    public void onStartTrackingTouch(SeekBar bar) {
+                        if (scrub) pause();
+                    }
 
                     public void onStopTrackingTouch(SeekBar bar) {
-                        changed();
+                        if (!scrub) changed();
                     }
                 });
         View.OnClickListener edit =
@@ -800,16 +812,26 @@ public final class TimelineActivity extends Activity {
                                 s -> {
                                     float n = Float.parseFloat(s.replace(',', '.'));
                                     if (!Float.isFinite(n)) throw invalid();
+                                    if (scrub) {
+                                        pause();
+                                        n = Math.round(Math.max(lo, Math.min(hi, n)));
+                                    }
                                     change.accept(n);
                                     value.setTag(n);
                                     value.setText(num(n));
                                     b.setProgress(Math.round((n - lo) * 1000 / span));
-                                    changed();
+                                    if (!scrub) changed();
                                 });
         label.setOnClickListener(edit);
         value.setOnClickListener(edit);
         box.addView(b, -1, dp(28));
         row(box, -1);
+        return n -> {
+            if (b.isPressed() || n.equals(value.getTag())) return;
+            value.setTag(n);
+            value.setText(num(n));
+            b.setProgress(Math.round((n - lo) * 1000 / span));
+        };
     }
 
     static String num(float f) {
@@ -894,12 +916,14 @@ public final class TimelineActivity extends Activity {
     }
 
     void edited() {
+        pendingEdit = true;
         revision++;
         strip.invalidate();
         request();
     }
 
     void changed() {
+        pendingEdit = false;
         project.updateBeats();
         String next = project.data.toString();
         if (!next.equals(current)) {
@@ -931,6 +955,7 @@ public final class TimelineActivity extends Activity {
         dst.addLast(current);
         current = src.removeLast();
         project = new Timeline(current);
+        pendingEdit = false;
         revision++;
         frame = Math.min(frame, project.duration() - 1);
         lane = Math.max(-project.audio(), Math.min(lane, project.video() - 1));
@@ -948,6 +973,7 @@ public final class TimelineActivity extends Activity {
     void seek(int at) {
         frame = Math.max(0, Math.min(at, project.duration() - 1));
         clock.setText(project.time(frame));
+        for (Runnable update : playheadUpdates) update.run();
         strip.invalidate();
         request();
     }
@@ -970,12 +996,16 @@ public final class TimelineActivity extends Activity {
             addMedia();
             return;
         }
-        if (frame >= project.duration() - 1) frame = 0;
+        if (frame >= project.duration() - 1) {
+            seek(0);
+            strip.follow();
+        }
         playing = true;
         playIcon();
-        epoch = SystemClock.uptimeMillis() - 1000L * frame / project.fps;
         int rev = ++playback, at = frame;
         Timeline snap = new Timeline(project.data.toString());
+        playbackStart = at;
+        epoch = SystemClock.uptimeMillis();
         new Thread(() -> sound.play(snap, at, () -> destroyed || rev != playback), "Timeline-sound")
                 .start();
         main.post(tick);
@@ -985,7 +1015,12 @@ public final class TimelineActivity extends Activity {
             new Runnable() {
                 public void run() {
                     if (!playing || destroyed) return;
-                    int pos = (int) ((SystemClock.uptimeMillis() - epoch) * project.fps / 1000);
+                    int pos =
+                            playbackStart
+                                    + (int)
+                                            ((SystemClock.uptimeMillis() - epoch)
+                                                    * project.fps
+                                                    / 1000);
                     if (pos >= project.duration()) {
                         seek(project.duration() - 1);
                         pause();
@@ -998,8 +1033,9 @@ public final class TimelineActivity extends Activity {
                     main.postDelayed(this, Math.max(8, 500 / project.fps));
                 }
             };
-    int modelRevision = -1;
-    Timeline frozen;
+    private boolean pendingEdit;
+    private volatile int modelRevision = -1;
+    private Timeline frozen; // Only accessed by the serial preview worker.
 
     void request() {
         if (!started || destroyed) return;
@@ -1007,21 +1043,25 @@ public final class TimelineActivity extends Activity {
             repeat = true;
             return;
         }
-        if (modelRevision != revision) {
-            frozen = new Timeline(project.data.toString());
-            modelRevision = revision;
-        }
         rendering = true;
         repeat = false;
-        int at = frame, rev = revision;
-        Timeline snapshot = frozen;
+        int at = frame, rev = revision, previewWidth = requestedWidth;
+        // Serialize on the UI thread only for an in-progress edit. The last committed
+        // document already has an immutable JSON snapshot shared with undo and storage.
+        String model =
+                modelRevision == rev ? null : pendingEdit ? project.data.toString() : current;
         TimelineRegion editing = monitor.region;
-        int[] size = snapshot.settings().previewSize(requestedWidth);
         worker.execute(
                 () -> {
                     Bitmap result = null;
                     String issue = "";
                     try {
+                        if (model != null) {
+                            frozen = new Timeline(model);
+                            modelRevision = rev;
+                        }
+                        Timeline snapshot = frozen;
+                        int[] size = snapshot.settings().previewSize(previewWidth);
                         if (renderer == null)
                             renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
                         JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
@@ -1044,7 +1084,10 @@ public final class TimelineActivity extends Activity {
                             () -> {
                                 if (destroyed) return;
                                 rendering = false;
-                                if (rev == revision && editing == monitor.region) {
+                                if (rev == revision
+                                        && editing == monitor.region
+                                        && previewWidth == requestedWidth
+                                        && (playing || at == frame)) {
                                     if (!error.isEmpty() && !lastError.equals(error))
                                         message(error);
                                     lastError = error;
@@ -1498,19 +1541,7 @@ public final class TimelineActivity extends Activity {
                                 "" + len(c),
                                 true,
                                 s -> {
-                                    int n = Integer.parseInt(s);
-                                    if (n < 1
-                                            || n > MAX - start(c)
-                                            || project.free(c, track(c), start(c), n) != start(c))
-                                        throw invalid();
-                                    boolean finite =
-                                            c.optString("kind").equals("video") || track(c) < 0;
-                                    if (finite
-                                            && !c.has("freeze")
-                                            && n + c.optInt("in") > c.optInt("sourceFrames"))
-                                        throw invalid();
-                                    if (n < len(c)) trim(c, start(c), start(c) + n);
-                                    else put(c, "frames", n);
+                                    project.resizeRight(c, Integer.parseInt(s));
                                     changed();
                                     inspect();
                                 }));

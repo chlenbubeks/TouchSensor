@@ -19,7 +19,7 @@ final class TimelineStrip extends View {
     float zoom, scroll, top, downX, downY, originY, originX;
     int action, from, to, oldIn, oldOffset, oldTrack;
     JSONObject hit;
-    boolean moved, consumed, dragging;
+    boolean moved, consumed, dragging, hadOffset;
     final ScaleGestureDetector scale;
     final Runnable hold = () -> held();
 
@@ -142,7 +142,9 @@ final class TimelineStrip extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
         super.onSizeChanged(w, h, oldWidth, oldHeight);
-        row = Math.min(51 * dp, Math.max(33 * dp, (h - ruler) / 3f));
+        float available = Math.max(0, h - ruler);
+        int visibleRows = Math.max(1, Math.min(3, (int) (available / (30 * dp))));
+        row = Math.min(51 * dp, Math.max(30 * dp, available / visibleRows));
         show(host.lane);
         follow();
     }
@@ -192,15 +194,14 @@ final class TimelineStrip extends View {
         p.setColor(TimelineUI.TEAL);
         p.setStrokeWidth(dp);
         int fps = host.project.fps;
-        int span = Math.min(64, Math.max(1, (int) (135 * dp / (fps * zoom))));
+        int span = Math.max(1, Math.min(64, (int) Math.ceil(1.5f * dp / zoom)));
         for (float col = Math.max(gutter, left);
                 col < Math.min(getWidth(), right);
                 col += dp * 1.5f) {
-            int frame = source(c, at(col));
-            long sample = (long) frame * TimelineAudio.RATE / fps;
+            int frame = Math.max(start(c), Math.min(end(c) - 1, at(col)));
             float level = 0;
-            for (int s = 0; s < span; s++)
-                level = Math.max(level, snd.level(0, (int) sample + s * TimelineAudio.STEP));
+            for (int s = 0; s < span && frame + s < end(c); s++)
+                level = Math.max(level, snd.peak(0, source(c, frame + s), fps));
             float h = dp * .5f + (bottom - mid - 2 * dp) * Math.min(1, level * f(c, "gain", 1));
             cv.drawLine(col, mid - h, col, mid + h, p);
         }
@@ -428,7 +429,8 @@ final class TimelineStrip extends View {
         if (hit == null || !moved) return;
         put(hit, "start", from);
         put(hit, "in", oldIn);
-        put(hit, "timeOffset", oldOffset);
+        if (hadOffset) put(hit, "timeOffset", oldOffset);
+        else hit.remove("timeOffset");
         put(hit, "frames", to - from);
         put(hit, "track", oldTrack);
     }
@@ -467,6 +469,7 @@ final class TimelineStrip extends View {
                             oldIn = c.optInt("in");
                             oldTrack = track(c);
                             oldOffset = c.optInt("timeOffset");
+                            hadOffset = c.has("timeOffset");
                             action =
                                     len(c) * zoom > 36 * dp && px - x(from) < 12 * dp
                                             ? 2

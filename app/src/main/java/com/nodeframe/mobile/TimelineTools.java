@@ -14,6 +14,7 @@ import org.json.*;
 
 import java.io.*;
 import java.util.*;
+import java.util.function.Consumer;
 
 /** Inspector panels operate on the same clip JSON that the renderer receives. */
 final class TimelineTools {
@@ -86,6 +87,7 @@ final class TimelineTools {
                                     if (i == 0) c.remove(side);
                                     else {
                                         JSONObject settings = child(c, side);
+                                        settings.remove("splitOffset");
                                         put(settings, "style", styles[i]);
                                         if (!settings.has("frames"))
                                             put(
@@ -105,7 +107,10 @@ final class TimelineTools {
                 1,
                 Math.max(2, len(c)),
                 m.optInt("frames"),
-                v -> put(m, "frames", Math.max(1, Math.round(v))));
+                v -> {
+                    m.remove("splitOffset");
+                    put(m, "frames", Math.max(1, Math.round(v)));
+                });
         a.action(
                 MotionEase.label(m.optString("ease", "Smooth")),
                 () ->
@@ -136,24 +141,36 @@ final class TimelineTools {
         boolean hasKeys = points != null && points.length() > 0;
         boolean hasBand =
                 owner.optJSONObject("bands") != null && owner.optJSONObject("bands").has(key);
-        a.slider(
-                label,
-                min,
-                max,
-                value(owner, key, def, at, null),
-                v -> {
-                    if (hasKeys) a.pause();
-                    writeValue(
-                            owner,
-                            key,
-                            c == null ? 0 : c.optInt("timeOffset") + local(c, a.frame),
-                            v,
-                            false);
-                },
-                () -> curve(owner, key, label, min, max, def, back),
-                hasKeys,
-                () -> band(owner, key, label, back),
-                hasBand);
+        Consumer<Float> display =
+                a.slider(
+                        label,
+                        min,
+                        max,
+                        value(owner, key, def, at, null),
+                        v -> {
+                            if (hasKeys) a.pause();
+                            writeValue(
+                                    owner,
+                                    key,
+                                    c == null ? 0 : c.optInt("timeOffset") + local(c, a.frame),
+                                    v,
+                                    false);
+                        },
+                        () -> curve(owner, key, label, min, max, def, back),
+                        hasKeys,
+                        () -> band(owner, key, label, back),
+                        hasBand,
+                        false);
+        if (hasKeys && c != null)
+            a.playheadUpdates.add(
+                    () ->
+                            display.accept(
+                                    value(
+                                            owner,
+                                            key,
+                                            def,
+                                            c.optInt("timeOffset") + local(c, a.frame),
+                                            null)));
     }
 
     void band(JSONObject owner, String key, String name, Runnable back) {
@@ -223,14 +240,18 @@ final class TimelineTools {
                     open.run();
                     a.properties.post(() -> a.properties.scrollTo(0, scroll));
                 });
-        a.slider(
-                tr("Frame", "Кадр"),
-                0,
-                Math.max(1, length - 1),
-                local(c, a.frame),
-                v -> {
-                    a.seek(start(c) + Math.min(length - 1, Math.max(0, Math.round(v))));
-                    a.strip.follow();
+        Consumer<Float> cursor =
+                a.frameSlider(
+                        length - 1,
+                        local(c, a.frame),
+                        v -> {
+                            a.seek(start(c) + Math.min(length - 1, Math.max(0, Math.round(v))));
+                            a.strip.follow();
+                            plot.invalidate();
+                        });
+        a.playheadUpdates.add(
+                () -> {
+                    cursor.accept((float) local(c, a.frame));
                     plot.invalidate();
                 });
         a.action(
@@ -243,15 +264,9 @@ final class TimelineTools {
                             num(Timeline.curve(keys, frame, f(owner, name, def))),
                             true,
                             s -> {
-                                key(
-                                        keys,
-                                        obj(
-                                                "frame",
-                                                frame,
-                                                "value",
-                                                Float.parseFloat(s.replace(',', '.')),
-                                                "shape",
-                                                "Smooth"));
+                                float next = Float.parseFloat(s.replace(',', '.'));
+                                if (!Float.isFinite(next)) throw invalid();
+                                writeValue(owner, name, frame, next, true);
                                 a.changed();
                                 open.run();
                             });
@@ -271,7 +286,14 @@ final class TimelineTools {
                                         key(
                                                 keys,
                                                 obj("frame", offset, "value", f(owner, name, def)));
-                                        key(keys, obj("frame", offset + length - 1, "value", max));
+                                        if (length > 1)
+                                            key(
+                                                    keys,
+                                                    obj(
+                                                            "frame",
+                                                            offset + length - 1,
+                                                            "value",
+                                                            max));
                                     }
                                     for (int j = 0; j < keys.length(); j++)
                                         put(keys.optJSONObject(j), "shape", shapes[i]);
@@ -289,16 +311,13 @@ final class TimelineTools {
                     tr("Paste · fit to clip", "Вставить по длине клипа"),
                     () -> {
                         JSONObject src = parse(copiedKeys);
-                        JSONArray pasted = new JSONArray(), arr = src.optJSONArray("keys");
-                        for (int i = 0; i < arr.length(); i++) {
-                            JSONObject k = arr.optJSONObject(i);
-                            int to =
-                                    Math.round(
-                                            (k.optInt("frame") - src.optInt("offset"))
-                                                    * (length - 1f)
-                                                    / Math.max(1, src.optInt("length") - 1));
-                            if (to >= 0 && to < length) key(pasted, put(k, "frame", to + offset));
-                        }
+                        JSONArray pasted =
+                                TimelineLooks.fitKeys(
+                                        src.optJSONArray("keys"),
+                                        src.optInt("offset"),
+                                        src.optInt("length"),
+                                        offset,
+                                        length);
                         put(curves, name, pasted);
                         a.changed();
                         open.run();

@@ -1,59 +1,70 @@
 ---
 name: touchsensor
-description: Изучать и изменять Android-проект TouchSensor, создавать проекты Nodes и Timeline в JSON, писать GLSL-плагины и добавлять встроенные ноды на Java с проверкой совместимости и сборки.
+description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.4 для ИИ и разработчика
+# TouchSensor 1.41 for AI agents and developers
 
-TouchSensor — Android-редактор, в котором ноды обрабатывают кадры, звук и числа. Проект можно собрать как в визуальном редакторе, так и текстом в файле JSON. Используй этот документ, чтобы выбрать способ изменения, найти ближайшую работающую реализацию и довести задачу до проверяемой сборки.
+TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-Интерфейс по умолчанию английский. Русский доступен через **Settings → App settings → Language → Русский**. В этом руководстве кнопки показаны для русского интерфейса. При локализации новых функций оставляй идентификаторы типов, портов, ключи JSON и токены выражений постоянными. Текст интерфейса выбирается через `AppLanguage.tr(english, russian)` в момент показа. Текущую локаль для отображения чисел и дат возвращает `AppLanguage.locale()`.
+**Quick links** · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--102-types) · [MATH](#math--16-types) · [AUDIO](#audio--7-types) · [GEO](#geo--29-types)
 
-Кнопка **?** рядом с нодой в меню **+** раскрывает описание прямо в списке, сохраняя строку поиска. В инспекторе **Удалить** стоит первой кнопкой под названием ноды. При добавлении нового типа дополни `NodeHelp` описанием его назначения на обоих языках.
+The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
-### Моушн-дизайн в 1.4
+Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
 
-Для редактируемого моушн-дизайна выбери проект формата `TouchSensor.Timeline`, `version: 1`. Проект [Motion Lab](examples/motion-lab.touchsensor.json) состоит из 12 двухсекундных сцен при 30 FPS. В нём есть маска по тексту, диаграммы, частицы, прорисовка, звуковая графика в режиме ожидания и 3D-проекция. Все материалы процедурные. Для заголовка поверх монтажа оставь только нужные `graphic` и проверь номера дорожек.
+### Timeline timing in 1.41
 
-**Быстрый старт для генератора проектов**
+- Keep the project format `TouchSensor.Timeline` and `version: 1`. The app version and the schema version are independent. A clip includes `start` and excludes `start + frames`.
+- Split clips with `Timeline.split`. For a partially played entrance, `enter.splitOffset` counts frames from the start of the entrance. For an exit, `exit.splitOffset` counts backward from the end. The animation’s `frames` stores the original curve length. If you split four frames into a 12-frame entrance, the second piece continues at `"splitOffset":4`. Preserve the zero offset on the first piece too. Omit this field for a fresh animation that starts at the new boundary. `timeOffset` still sets local keyframe time.
+- Save `templateFps` only on library copies of individual graphics. On insertion, `MotionClip.insert` rescales duration, entrances, delays, keys, masks, effects, freeze frames and paths, then removes this field. Older templates without it retain their frame numbers. Whole scenes read the source FPS from the project root.
+- Use `Timeline.resizeRight` to change length. Extending a reversed clip to the right uses source frames before `in`. Shortening it restores that allowance. Call `TimelineLooks.fitKeys` to preserve boundary values when transferring keys between trimmed clips. Edit existing keys with `Timeline.writeValue` to retain interpolation and Bézier handles.
+- Audio analysis reads 10 ms windows and takes the maximum per band across the windows in each source frame. Reverse playback changes which source frame is sampled. Test with a short transient near the end of a frame surrounded by silence.
+- `bash tools/export-check/run.sh` includes `EditTimingCheck`. The separate Android tests live in `app/src/androidTest`. See [instrumentation commands](tools/export-check/README.md#android-instrumentation).
 
-1. Выбери ширину, высоту и FPS. Для четырёх секунд при 30 FPS нужны кадры с 0 по 119 включительно. Длительность вычисляется по последнему концу клипа. У всех клипов должны быть свои `id`, поля `kind`, `start`, `frames`, `track`, `in`, `sourceFrames`, массив `fx` и, для графики, объект `art`. Соблюдай регистр идентификаторов.
-2. Нижняя картинка — дорожка 0, верхние картинки — 1, 2 и далее. Один и тот же интервал на одной дорожке не должен принадлежать двум клипам. Укажи `videoTracks` больше максимального номера видеодорожки. Оставь минимум одну аудиодорожку, даже если проект немой.
-3. Для одного элемента выбери `art.style` из таблицы или из исходных 32 типов ниже. Для нескольких элементов создай отдельные клипы. У сцены нет отдельного `kind`. Если нужны совместное перемещение и навигация, запиши всем слоям одной вставки одинаковые непустые `sceneId` и `sceneName`, а у главного титра поставь `primaryTitle: true`. Для новой вставки сгенерируй свежий `sceneId`.
-4. Проверь кадр в начале, после появления, в середине, на последнем кадре и на соседнем стыке. Прозрачная графика без подложки в MP4 видна на чёрном. Для совмещения с роликом ставь графику прямо поверх его дорожки. Раздел «Сцены» умеет вставлять без фоновых слоёв.
-5. Сохрани UTF-8 JSON с расширением `.touchsensor.json`. Проверь структуру конструктором `Timeline(String)` и открой через **Проекты → Открыть проект JSON**. Используй `TimelineRenderer` для локального сравнения кадров. Полные проверки и подготовка миниатюр описаны в [руководстве по тестам](tools/export-check/README.md).
+### Motion design in 1.4
 
-**80 новых значений `art.style`**
+To create editable motion graphics, use `TouchSensor.Timeline` with `version: 1`. [Motion Lab](examples/motion-lab.touchsensor.json) contains 12 two-second scenes at 30 FPS. It demonstrates a text matte, charts, particles, animated strokes, idle audio graphics and 3D projection. All assets are procedural. To overlay a title on an edit, keep the required `graphic` clips and check their track indices.
 
-| Группа | Идентификаторы | Что менять |
+**Quick start for project generators**
+
+1. Choose width, height and FPS. Four seconds at 30 FPS span frames 0 through 119 inclusive. The latest clip end determines duration. Give each clip a unique `id` and include `kind`, `start`, `frames`, `track`, `in`, `sourceFrames` and an `fx` array. Graphics also need an `art` object. IDs are case-sensitive.
+2. Put the bottom image on track 0 and stack the others on 1, 2 and so on. Keep clips on the same track from overlapping. Set `videoTracks` above the highest video track index. Include at least one audio track even in a silent project.
+3. Choose one `art.style` per element from the table or the original 32 styles below. Use separate clips for multiple elements. A scene has no dedicated `kind`. To move and navigate its layers together, give them the same nonempty `sceneId` and `sceneName` and set `primaryTitle: true` on the main title. Generate a new `sceneId` for each insertion.
+4. Inspect the first frame, the frame after the entrance, the middle, the final frame and the adjacent cut. MP4 shows transparency over black when no background is present. Place graphics above footage to composite them. **Scenes** can omit background layers on insertion.
+5. Save UTF-8 JSON with the extension `.touchsensor.json`. Validate it with `Timeline(String)` and open it via **Projects → Open project JSON**. Use `TimelineRenderer` to compare frames locally. See the [test guide](tools/export-check/README.md) for the full checks and thumbnail generation.
+
+**80 additional `art.style` values**
+
+| Group | Identifiers | Controls |
 | --- | --- | --- |
-| Кинетика | `scramble`, `fliptype`, `splittext`, `fan`, `drop`, `arcText`, `ticker`, `karaoke` | `text`, `font`, `spacing`, `stagger`, `intro`, `delay`, `ease`. Для караоке настрой длительность появления и цвет выделения. Для бегущей строки задай `speed`. |
-| Частицы | `snow`, `rain`, `confetti`, `firefly`, `ember`, `fountain`, `firework`, `warp` | `seed` меняет начальное распределение. `count` задаёт от 2 до 220 элементов. `weight`, `speed` и зависимые от вида движения `wind`, `gravity`, `spread` влияют на вид и динамику. |
-| Фоны | `aurora`, `gridFloor`, `checkers`, `rays`, `liquid`, `sunset`, `halftone`, `gradient` | Используй `color`, `accent` и `third` в ARGB. Фон заполняет кадр. Под монтажом ему нужна своя нижняя дорожка. |
-| Символы | `heart`, `gear`, `petal`, `moon`, `bolt`, `pin`, `infinity`, `blob` | Начни с `size`, `color`, `accent`, длительности `intro` и кривой `ease`. |
-| Приборы | `radar`, `clockFace`, `focus`, `compass`, `loader`, `reticle`, `scan`, `horizon` | `size`, `weight`, `speed`, `phase`. Это нарисованные индикаторы, их движение определяет время проекта. |
-| Звук | `spectrumRing`, `waveScope`, `mirrorEq`, `vu`, `audioTide`, `bandRings`, `led`, `speaker` | `idle: false` убирает фоновый вклад в амплитуду. `gain` усиливает сигнал, `amount` масштабирует отклик. Это стилизация по трём полосам частот, форму отдельных аудиосэмплов она не измеряет. |
-| Линии | `ink`, `dash`, `pearls`, `neon`, `brush`, `route`, `stitches`, `pulseLine` | `lines`, `stroke`, `intro`, `trimStart`, `trim`, `backward`, `together`. У части кистей `count` задаёт число элементов. |
-| Диаграммы | `columns`, `linePlot`, `donut`, `area`, `pie`, `bubbles`, `web`, `ranking` | `series` — строка из 2–24 чисел, например `"18 36 27 51.5 46 64 92"`. Используй точку для дробей и пробел для разделения. Допустимы числа от 0 до 100000000 и хотя бы одно положительное. `numbers` включает подписи, `hole` меняет отверстие кольца. |
-| Подписи | `banner`, `message`, `location`, `terminal`, `badge`, `credit`, `subtitle`, `ticket` | `text` для основной надписи, `sub` для подписи там, где она есть. Проверь контраст надписи и плашки с `color`, `accent`, `third`. |
-| Проекции | `cube3`, `globe3`, `torus3`, `terrain3`, `helix3`, `tunnel3`, `crystal3`, `galaxy3` | Это объёмная геометрия, проецируемая на графический слой Timeline. `tilt`, `yaw` измеряются в градусах, `perspective` от 2.7 до 15 определяет дистанцию, `detail` от 0.3 до 2 влияет на плотность. Для отдельных объектов набор регуляторов отличается. |
+| Kinetic type | `scramble`, `fliptype`, `splittext`, `fan`, `drop`, `arcText`, `ticker`, `karaoke` | Adjust `text`, `font`, `spacing`, `stagger`, `intro`, `delay` and `ease`. Set entrance duration and highlight color for karaoke. Set `speed` for the ticker. |
+| Particles | `snow`, `rain`, `confetti`, `firefly`, `ember`, `fountain`, `firework`, `warp` | `seed` changes the initial distribution. Set `count` to 2–220 elements. Adjust `weight`, `speed` and, where available, `wind`, `gravity` and `spread`. |
+| Backgrounds | `aurora`, `gridFloor`, `checkers`, `rays`, `liquid`, `sunset`, `halftone`, `gradient` | Set `color`, `accent` and `third` as ARGB. Backgrounds fill the frame. Give them a dedicated bottom track. |
+| Symbols | `heart`, `gear`, `petal`, `moon`, `bolt`, `pin`, `infinity`, `blob` | Start with `size`, `color`, `accent`, `intro` duration and the `ease` curve. |
+| Instruments | `radar`, `clockFace`, `focus`, `compass`, `loader`, `reticle`, `scan`, `horizon` | Use `size`, `weight`, `speed` and `phase`. These drawn indicators follow project time. |
+| Audio | `spectrumRing`, `waveScope`, `mirrorEq`, `vu`, `audioTide`, `bandRings`, `led`, `speaker` | `idle: false` removes the baseline amplitude. `gain` amplifies the input and `amount` scales the response. These graphics visualize three bands and do not measure individual samples. |
+| Strokes | `ink`, `dash`, `pearls`, `neon`, `brush`, `route`, `stitches`, `pulseLine` | Set `lines`, `stroke`, `intro`, `trimStart`, `trim`, `backward` and `together`. Some brushes use `count` for the number of elements. |
+| Charts | `columns`, `linePlot`, `donut`, `area`, `pie`, `bubbles`, `web`, `ranking` | Supply `series` as a string of 2–24 space-separated numbers such as `"18 36 27 51.5 46 64 92"`. Use a decimal point and values from 0 to 100000000 with at least one positive value. `numbers` shows labels and `hole` sets the donut opening. |
+| Captions | `banner`, `message`, `location`, `terminal`, `badge`, `credit`, `subtitle`, `ticket` | Set `text` for the main line and `sub` for a secondary line where supported. Check contrast against the panel using `color`, `accent` and `third`. |
+| Projections | `cube3`, `globe3`, `torus3`, `terrain3`, `helix3`, `tunnel3`, `crystal3`, `galaxy3` | 3D geometry projects onto a Timeline graphic layer. Set `tilt` and `yaw` in degrees. `perspective` from 2.7 to 15 controls distance. `detail` from 0.3 to 2 sets density. Controls vary by object. |
 
-**Наложение и маски**
+**Blending and mattes**
 
-Поле клипа `blend` принимает `Normal`, `Add`, `Screen`, `Multiply`, `Overlay`, `SoftLight`, `HardLight`, `Darken`, `Lighten`, `Difference`, `Exclusion`, `Subtract`, `Divide`. По умолчанию действует `Normal`. `opacity` и её ключи относятся к клипу. Маска берётся из отдельного графического слоя на дорожке с индексом `matteTrack`. Для V3 используй 2. `matteMode` принимает `Alpha`, `InverseAlpha`, `Luma`, `InverseLuma`. Вариант Luma учитывает яркость и альфу маски. Между слоями не создавай циклов и каскадных масок. Пока источник маски перекрывает получателя, источник не выводится сам по себе. В зазоре маска даёт ноль, а инвертированная маска — единицу.
+A clip’s `blend` accepts `Normal` (default), `Add`, `Screen`, `Multiply`, `Overlay`, `SoftLight`, `HardLight`, `Darken`, `Lighten`, `Difference`, `Exclusion`, `Subtract` and `Divide`. Set `opacity` and its keys on the clip. Use a separate graphic layer as the matte source. Set `matteTrack` to its zero-based track index, e.g. 2 for V3. Set `matteMode` to `Alpha`, `InverseAlpha`, `Luma` or `InverseLuma`. Luma combines brightness and alpha. Avoid cycles and chains of mattes. While the source overlaps its target, it is hidden as a standalone layer. In a gap, a normal matte evaluates to zero and an inverted one to one.
 
-**Ключи и траектории**
+**Keyframes and paths**
 
-- Дополнительные `loop.style` — `OrbitZoom`, `Flutter`, `Spring`, `Jelly`, `Rock`, `Swim`, `Vortex`, `Glide`, `Skip`, `Tumble`, `Tremor`, `StepSpin`. Поле `loop.origin` смещает начало локальных часов цикла в кадрах. `MotionTransfer` копирует только трансформацию, прозрачность, цикл, путь, вход, выход, шлейф и относящиеся к ним ключи и аудиопривязки. Картинка, маска и эффекты получателя сохраняются.
-- Наряду с `Smooth`, `Ease`, `Out`, `Linear`, `Elastic`, `Bounce` для `ease` и `shape` доступны `SineIn`, `SineOut`, `SineInOut`, `CubicIn`, `CubicOut`, `CubicInOut`, `ExpoIn`, `ExpoOut`, `ExpoInOut`, `CircIn`, `CircOut`, `CircInOut`, `BackIn`, `BackOut`, `BackInOut`, `Steps4`, `Steps8`, `Smooth5`. В формах ключей дополнительно есть `Hold` и `Bezier`. Для упреждения и перелёта оставляй место за краем интервала значений.
-- Для Безье у левого ключа `out` хранит значение исходящей ручки, у правого ключа `in` — входящей. Длины ручек по времени `outTime` и `inTime` измеряются от соответствующих концов сегмента в долях от 0 до 1. По умолчанию обе равны 1/3. Например, `"curves":{"zoom":[{"frame":0,"value":0.5,"shape":"Bezier","out":0.5,"outTime":0.7},{"frame":60,"value":1,"in":1.2,"inTime":0.2}]}`.
-- Для пути обязательно передавай `path.xy` и положительное `path.frames`. Массив `xy` содержит от 2 до 512 пар X, Y, каждая координата конечна и по модулю не превышает 8. Необязательные `knots` хранят до 48 редактируемых точек, флаги `closed` и `smooth` включают замыкание и сглаживание. Рендер читает `xy`. Если правишь JSON вручную, поменяй `xy` и убери устаревшие `knots`, `smooth`, `closed`. В Java вызови `MotionCurvePath.store` для совместного пересчёта.
-- В `art.lines` укажи массив из максимум 24 штрихов. Каждый штрих — плоский массив от 2 до 512 пар координат. При `together: false` они прорисовываются по очереди. Без штрихов отображается образец. `trimStart` и `trim` задают начало и конец в долях длины.
-- В **Движение → Траектория → Создать слой линии** форма снимается в позиции курсора с сохранением времени пути. Обратная команда **Путь из нарисованной линии** берёт отдельный штрих с учётом обрезки, направления, масштаба и поворота. Новый путь рассчитан на весь клип и редактируется независимо. Для совмещения без дрейфа не добавляй исходной линии ещё один движущийся сдвиг.
+- Additional `loop.style` options include `OrbitZoom`, `Flutter`, `Spring`, `Jelly`, `Rock`, `Swim`, `Vortex`, `Glide`, `Skip`, `Tumble`, `Tremor` and `StepSpin`. `loop.origin` shifts the local loop clock in frames. `MotionTransfer` copies transform, opacity, loop, path, entrance, exit, trail and their keys and audio bindings. The target keeps its image, mask and effects.
+- Both `ease` and `shape` support `Smooth`, `Ease`, `Out`, `Linear`, `Elastic`, `Bounce`, `SineIn`, `SineOut`, `SineInOut`, `CubicIn`, `CubicOut`, `CubicInOut`, `ExpoIn`, `ExpoOut`, `ExpoInOut`, `CircIn`, `CircOut`, `CircInOut`, `BackIn`, `BackOut`, `BackInOut`, `Steps4`, `Steps8` and `Smooth5`. Key shapes also support `Hold` and `Bezier`. Allow room beyond endpoint values for anticipation and overshoot.
+- For a Bézier segment, `out` on the left key and `in` on the right key store handle values. `outTime` and `inTime` give handle lengths from the respective segment ends as fractions from 0 to 1. Both default to 1/3. A zoom curve can use `"curves":{"zoom":[{"frame":0,"value":0.5,"shape":"Bezier","out":0.5,"outTime":0.7},{"frame":60,"value":1,"in":1.2,"inTime":0.2}]}`.
+- Supply `path.xy` and a positive `path.frames`. The flat `xy` array holds 2–512 X,Y pairs. Each coordinate must be finite and within ±8. Optional `knots` store up to 48 editable points. `closed` closes the path and `smooth` smooths it. The renderer reads `xy`. When editing JSON by hand, update `xy` and remove stale `knots`, `smooth` and `closed`. In Java, use `MotionCurvePath.store` to recalculate them together.
+- Put up to 24 strokes in `art.lines`. Each is a flat array of 2–512 coordinate pairs. Set `together: false` to draw them in sequence. With no strokes the editor shows a sample. `trimStart` and `trim` set the endpoints as fractions of length.
+- **Motion → Path → Create stroke layer** samples the shape at the playhead while preserving path timing. **Use a drawn line as path** takes one stroke and respects trim, direction, scale and rotation. The new path spans the clip and can be edited independently. To keep the shapes aligned, avoid adding another animated offset to the source line.
 
-**Переносимая сцена для проверки**
+**Portable test scene**
 
-В этом примере круг идёт по неоновой линии. Синхронизацию дают одинаковые точки, `intro` линии, `frames` пути и одна кривая скорости. Для более сложного рисунка замени координаты в обоих местах.
+The circle follows a neon line. Both elements use the same coordinates and easing. The stroke’s `intro` matches the path’s `frames`. For a more complex drawing, replace the points in both arrays.
 
 ```json
 {
@@ -75,26 +86,26 @@ TouchSensor — Android-редактор, в котором ноды обраб�
 }
 ```
 
-**Куда смотреть в исходниках**
+**Source code map**
 
-В `MotionScenes` находятся 24 рецепта и 10 палитр. `TimelineSceneShelf` разворачивает сцену в отдельные клипы и даёт изменить текст и фон до вставки. `MotionCollection` сохраняет выделенные графические клипы и заливки, пересчитывает кадры по FPS, переносит взаимные маски и исключает внешние медиа, эффекты, ноды, ручные маски клипа и переходы. Для полного монтажа сохраняй JSON всего проекта. `TimelineStore` ведёт отдельные локальные библиотеки сцен, одиночной графики и пресетов движения.
+`MotionScenes` holds 24 recipes and 10 palettes. `TimelineSceneShelf` expands a scene into clips and lets you change the text and background before insertion. `MotionCollection` saves selected graphics and fills, rescales frames by FPS and transfers mattes between selected layers. It excludes external media, effects, nodes, hand-drawn clip masks and transitions. Save the entire project as JSON to preserve a full edit. `TimelineStore` keeps separate local libraries for scenes, individual graphics and motion presets.
 
-Шаблоны добавляй в `MotionClip.LIBRARY` группами по восемь. Обновляй названия разделов и параметры `TimelineMotion`, геометрию в `MotionStudio`, `MotionSpace` или `MotionStroke`, затем проверки `MotionCheck`, `SceneCheck` и генератор каталога. Обратное преобразование штрихов и путей реализовано в `MotionTrace`. Наложение и маски обрабатывает `MotionLayers`. `MotionChooser` показывает движение по формулам `MotionRig` и `MotionEase`.
+Add templates to `MotionClip.LIBRARY` in groups of eight. Update section names and controls in `TimelineMotion`, geometry in `MotionStudio`, `MotionSpace` or `MotionStroke` and then `MotionCheck`, `SceneCheck` and the catalog generator. `MotionTrace` converts paths and strokes in both directions. `MotionLayers` handles blending and mattes. `MotionChooser` previews motion using `MotionRig` and `MotionEase`.
 
-### Моушн-графика в 1.3
+### Motion graphics in 1.3
 
-Начни с [Kinetic](examples/kinetic.touchsensor.json). Это переносимый проект Timeline из шести сцен по 60 кадров при 30 FPS. Внутри только заливки и прозрачные слои. Для изучения движка смотри `MotionClip` (библиотека и расстановка), `MotionArt` (векторная отрисовка), `MotionRig` (трансформации), `MotionGizmo` (жесты) и `TimelineMotion` (панели). Пример собирает `tools/export-check/motion/MotionExample.java`.
+Start with [Kinetic](examples/kinetic.touchsensor.json), a portable Timeline project with six 60-frame scenes at 30 FPS built entirely from fills and transparent layers. Read `MotionClip` for templates and placement, `MotionArt` for vector drawing, `MotionRig` for transforms, `MotionGizmo` for gestures and `TimelineMotion` for panels. `tools/export-check/motion/MotionExample.java` builds the example.
 
-**Как создать титр программно**
+**Create a title in code**
 
-Добавь объект в массив `clips` проекта `TouchSensor.Timeline` версии 1. Имя клипа и текст независимы. Объект ниже рассчитан на 120 кадров при 30 FPS и требует минимум две видеодорожки. Оставь место на V2 или перенеси его выше, меняя `track` и `videoTracks`. Для тёмного фона используй `solid` на V1.
+Add this object to `clips` in a `TouchSensor.Timeline` version 1 project. The clip name and display text are independent. This title runs for 120 frames at 30 FPS and requires at least two video tracks. Leave space on V2 or move it up by updating `track` and `videoTracks`. Use a dark `solid` on V1 for a background.
 
 ```json
 {
-  "id": "intro-title", "name": "Взлёт", "kind": "graphic", "uri": "",
+  "id": "intro-title", "name": "Lift off", "kind": "graphic", "uri": "",
   "track": 1, "start": 0, "frames": 120, "sourceFrames": 120, "in": 0, "fx": [],
   "art": {
-    "style": "cascade", "text": "ВЗЛЁТ", "size": 0.30,
+    "style": "cascade", "text": "LIFT OFF", "size": 0.30,
     "font": 0, "align": 1, "color": -1, "accent": -2753447,
     "spacing": 0.02, "stagger": 0.63, "delay": 2, "intro": 22, "ease": "Out",
     "curves": {"spacing": [
@@ -107,85 +118,85 @@ TouchSensor — Android-редактор, в котором ноды обраб�
 }
 ```
 
-**Допустимые значения `art.style`**
+**Original `art.style` values**
 
-| Группа | Идентификаторы и параметры |
+| Group | Identifiers and controls |
 | --- | --- |
-| Текст | `type`, `cascade`, `words`, `wave`, `tracking`, `wipe`, `echo`, `outline`. Поле `text` поддерживает переносы строк, в редакторе максимум 5 строк и 300 символов. `font` от 0 до 5 выбирает Black, Sans, Serif, Mono, Condensed или Light. `italic` включает курсив. `align` равен 0, 1 или 2 для левого края, центра или правого края. `spacing`, `leading`, `stroke`, `shadow` измеряются в размерах шрифта. `stagger` задаёт разброс времени появления по символам либо словам. |
-| Фигуры | `disc`, `box`, `polygon`, `star`, `ring`, `arrow`, `underline`, `cross`. Для замкнутых фигур нулевая толщина `stroke` означает заливку. Выбирай `width` как множитель ширины, `round` для скругления, `points` для числа вершин или лучей, `inset` для внутреннего радиуса звезды. У кольца, стрелки и росчерка `trim` от 0 до 1 задаёт долю линии. У кольца `offset` измеряется в оборотах, `tip` включает точку на конце. |
-| Узоры | `burst`, `orbit`, `dots`, `bars`, `ripple`, `spark`, `spiral`, `ribbon`. Используй `count` от 2 до 96, у точек и лент максимум 32. `weight` управляет толщиной, `spread` размахом, `speed` и `phase` скоростью и фазой. У `bars` поверх базовой анимации работают бас, середина и высокие частоты, по трети столбцов на диапазон. Это стилизованный индикатор. |
-| Инфо | `lower`, `tag`, `counter`, `meter`, `dial`, `timer`, `callout`, `chapter`. Подпись `sub` нужна нижнему титру и главе. Для чисел `from` и `to` задают диапазон, `text` у счётчика и кругового индикатора задаёт суффикс. У таймера `from` задаёт длительность в секундах. Слой продлевай отдельно. |
+| Text | `type`, `cascade`, `words`, `wave`, `tracking`, `wipe`, `echo`, `outline`. `text` supports line breaks. The editor allows up to 5 lines and 300 characters. `font` 0–5 selects Black, Sans, Serif, Mono, Condensed or Light. `italic` enables italics. `align` 0, 1 or 2 selects left, center or right. `spacing`, `leading`, `stroke` and `shadow` use font-size units. `stagger` spreads entrances across characters or words. |
+| Shapes | `disc`, `box`, `polygon`, `star`, `ring`, `arrow`, `underline`, `cross`. Set `stroke` to zero to fill closed shapes. `width` multiplies width, `round` rounds corners, `points` sets vertex or ray count and `inset` sets the inner star radius. For rings, arrows and underlines, `trim` from 0 to 1 sets the visible fraction. Ring `offset` uses turns and `tip` adds an endpoint dot. |
+| Patterns | `burst`, `orbit`, `dots`, `bars`, `ripple`, `spark`, `spiral`, `ribbon`. Set `count` from 2 to 96, capped at 32 for dots and ribbons. `weight` sets thickness, `spread` sets extent, `speed` and `phase` control motion. In `bars` each third responds to bass, mids or treble on top of the base animation. |
+| Information | `lower`, `tag`, `counter`, `meter`, `dial`, `timer`, `callout`, `chapter`. Provide `sub` for lower thirds and chapters. `from` and `to` define a numeric range. `text` sets the suffix for a counter or dial. On a timer `from` specifies seconds. Extend the clip separately. |
 
-**Время, повторы и движение**
+**Time, repeats and motion**
 
-- Цвета `color` и `accent` записываются как знаковые целые ARGB. `size` задаёт долю короткой стороны. `intro` и `delay` измеряются в кадрах. `intro: 0` сразу показывает результат появления. Скорость фонового движения меняется отдельно. `repeat` равен 0 для одиночного запуска, 1 для цикла и 2 для движения туда и обратно. Ручной `progress` от 0 до 1 замещает автоматический прогресс. Для возврата удали также одноимённые ключи из `curves` и `bands`. У таймера идёт собственный отсчёт.
-- Объект `art.repeater` размножает отрисовку внутри одного слоя. Например, `{"layout":"Ring","copies":24,"lag":1,"spread":0.334,"zoom":0.39,"spin":15}` располагает 24 элемента по кругу, каждый повёрнут на 15° относительно предыдущего и появляется на кадр позже. Доступны Row, Grid, Ring и Spiral. `columns` относится к сетке, `turns` к спирали. `angle` поворачивает расположение в градусах. `endScale` задаёт относительный размер последней копии. Оптимально начинать с 4–8 копий. Для полного появления оставь минимум `delay + intro + lag × (copies − 1)` кадров. Максимум 24 копии.
-- У визуального клипа `anchorX` и `anchorY` по умолчанию равны 0.5. Масштаб `zoom` умножается на `scaleX` и `scaleY`. Отрицательный масштаб отражает слой. Координаты `x` и `y` — смещение на долю ширины и высоты, положительное направление вправо и вниз. Привязка `"bands":{"zoom":{"band":0,"gain":0.3}}` добавляет к масштабу уровень баса, умноженный на 0.3.
-- Поля `enter` и `exit` поддерживают `style` со значением Fade, Zoom, Left, Right, Up, Spin, Down, Pop, Whip, FlipX, FlipY, Swing, Rise, Stretch, Fall, Roll или Punch. Задай `frames` и `ease`. Удали объект для выключения. Для `ease` доступны Smooth, Ease, Out, Linear, Elastic, Bounce.
-- В `loop.style` выбирай Float, Pulse, Spin, Orbit, Swing, Bounce, Drift, Shake, Breathe, Pendulum, Heartbeat либо Bass. `strength` меняет силу, `rate` задаёт циклы в секунду, `phase` — долю оборота. Bass использует сигнал аудиодорожки и без звука не меняет масштаб.
-- На уровне клипа допустим `"path":{"xy":[0.12,0.64,0.5,0.23,0.88,0.64],"frames":70,"start":0,"orient":true,"ease":"Smooth","repeat":2}`. Передай 2–512 пар координат в долях кадра. Начало координат в верхнем левом углу. При стандартной опорной точке и нулевом смещении центр слоя проходит по этим точкам. Движок учитывает пропорции кадра при расчёте расстояния. `start` отсчитывается по локальным кадрам. При `orient` слой разворачивается по касательной. В редакторе рисование нового пути заменяет прошлый.
-- `trail` от 0 до 8 создаёт копии текущего изображения в позициях предыдущих кадров. `trailLag` задаёт расстояние между копиями в кадрах, `trailFade` — множитель непрозрачности. Учитывай дополнительные затраты рендера.
-- Храни ключи и аудиопривязки в `curves` и `bands` на том же уровне, что и числовой параметр. Анимация размера относится к `art`, вращение копий к `art.repeater`, скорость цикла к `loop`, прогресс траектории к `path`. Стоп-кадр и реверс графики управляют временем исходной анимации, а ключи клипа идут по шкале монтажа. При разрезе сохрани `timeOffset` у второй части. Графический слой можно обрабатывать эффектами и масками как другие визуальные клипы.
+- Store `color` and `accent` as signed ARGB integers. `size` is a fraction of the shorter side. `intro` and `delay` are in frames. `intro: 0` shows the finished entrance immediately. Background speed is independent. Set `repeat` to 0 for once, 1 for loop or 2 for ping-pong. Manual `progress` from 0 to 1 overrides automatic progress. To restore automatic timing, delete `progress` and its entries in `curves` and `bands`. Timers run their own clock.
+- `art.repeater` draws multiple copies on one layer. For instance, `{"layout":"Ring","copies":24,"lag":1,"spread":0.334,"zoom":0.39,"spin":15}` places 24 copies in a ring, each rotated 15° and delayed one frame from the previous copy. Choose Row, Grid, Ring or Spiral. Use `columns` for Grid and `turns` for Spiral. `angle` rotates the arrangement in degrees. `endScale` sets the final copy’s relative size. Start with 4–8 copies, up to 24. Allow at least `delay + intro + lag × (copies − 1)` frames for the full entrance.
+- A visual clip defaults to `anchorX` and `anchorY` of 0.5. `zoom` multiplies `scaleX` and `scaleY`. Negative scales mirror the layer. `x` and `y` are fractions of width and height, positive to the right and down. `"bands":{"zoom":{"band":0,"gain":0.3}}` adds 0.3 times the bass level to zoom.
+- Set `enter` and `exit` with `style`, `frames` and `ease`. Styles include Fade, Zoom, Left, Right, Up, Spin, Down, Pop, Whip, FlipX, FlipY, Swing, Rise, Stretch, Fall, Roll and Punch. Remove the object to disable it. Basic easings include Smooth, Ease, Out, Linear, Elastic and Bounce.
+- For `loop.style` choose Float, Pulse, Spin, Orbit, Swing, Bounce, Drift, Shake, Breathe, Pendulum, Heartbeat or Bass. `strength` sets intensity, `rate` sets cycles per second and `phase` sets the fraction of a turn. Bass responds to an audio track and leaves scale unchanged during silence.
+- A clip can include `"path":{"xy":[0.12,0.64,0.5,0.23,0.88,0.64],"frames":70,"start":0,"orient":true,"ease":"Smooth","repeat":2}`. Pass 2–512 pairs in frame fractions from the upper left. With the default anchor and zero offsets the layer center passes through each point. Distance accounts for aspect ratio. `start` uses local frames. `orient` rotates the layer to follow the tangent. Drawing a new path replaces the old one.
+- `trail` from 0 to 8 draws copies of the current image at past positions. `trailLag` sets their frame spacing and `trailFade` multiplies opacity. More copies increase render cost.
+- Store `curves` and `bands` alongside the numeric parameter they control. Size belongs to `art`, copy rotation to `art.repeater`, loop speed to `loop` and path progress to `path`. Freeze and reverse change source animation time. Clip keys follow edit time. Preserve `timeOffset` on the second half after splitting. Graphic layers accept effects and masks like other visual clips.
 
-### Timeline в 1.2
+### Timeline in 1.2
 
-Открой [Focus Lab](examples/focus-lab.touchsensor.json) для примера проекта на шесть сцен с анимацией области. Все 14 эффектов сохранены обычными графами, исходники создаются процедурно. Новые 36 рецептов доступны также в `TimelineLooks.java`. Числа `look` от 0 до 47 совпадают с 1.1.
+[Focus Lab](examples/focus-lab.touchsensor.json) has six scenes with animated regions. All 14 effects are ordinary graphs with procedural sources. The 36 additional recipes also live in `TimelineLooks.java`. IDs 0–47 retain their 1.1 meanings.
 
-| look | Русское название | Английское название |
-| --- | --- | --- |
-| 48 | Скрыть лицо | Face blur |
-| 49 | Мозаика на участке | Mosaic patch |
-| 50 | Скрыть текст | Redaction bar |
-| 51 | Подсветить объект | Spotlight |
-| 52 | Лупа | Magnifier |
-| 53 | Размыть фон | Soft background |
-| 54 | Рамка на объекте | Focus box |
-| 55 | Цвет в области | Color window |
-| 56 | Автоконтраст | Auto levels |
-| 57 | Автобаланс белого | Auto white balance |
-| 58 | Осветлить тени | Lift shadows |
-| 59 | Смягчить света | Soft highlights |
-| 60 | Убрать желтизну | Cool tungsten |
-| 61 | Сочность | Vibrance |
-| 62 | Тёмный кадр | Low light |
-| 63 | Убрать зелень | Remove green cast |
-| 64 | Уменьшить шум | Edge-aware denoise |
-| 65 | Цветовой шум | Chroma denoise |
-| 66 | Локальный контраст | Midtone clarity |
-| 67 | Оставить один цвет | Color isolation |
-| 68 | Заменить цвет | Hue replacement |
-| 69 | Смаз по углу | Directional blur |
-| 70 | Зум-размытие | Zoom blur |
-| 71 | Вращение | Spin blur |
-| 72 | Полоса фокуса | Tilt shift |
-| 73 | Размытые поля | Blurred fill |
-| 74 | Скруглить углы | Round corners |
-| 75 | Белая рамка | Photo frame |
-| 76 | Картинка в картинке | Picture in picture |
-| 77 | Кинополосы | Cinema bars |
-| 78 | Тень для титров | Caption shade |
-| 79 | С рук | Handheld |
-| 80 | Удар камеры | Impact shake |
-| 81 | Плавный наезд | Slow push |
-| 82 | Панорама фото | Photo pan |
-| 83 | Зум под бас | Bass zoom |
+| `look` | Preset |
+| --- | --- |
+| 48 | Face blur |
+| 49 | Mosaic patch |
+| 50 | Redaction bar |
+| 51 | Spotlight |
+| 52 | Magnifier |
+| 53 | Soft background |
+| 54 | Focus box |
+| 55 | Color window |
+| 56 | Auto levels |
+| 57 | Auto white balance |
+| 58 | Lift shadows |
+| 59 | Soft highlights |
+| 60 | Cool tungsten |
+| 61 | Vibrance |
+| 62 | Low light |
+| 63 | Remove green cast |
+| 64 | Edge-aware denoise |
+| 65 | Chroma denoise |
+| 66 | Midtone clarity |
+| 67 | Color isolation |
+| 68 | Hue replacement |
+| 69 | Directional blur |
+| 70 | Zoom blur |
+| 71 | Spin blur |
+| 72 | Tilt shift |
+| 73 | Blurred fill |
+| 74 | Round corners |
+| 75 | Photo frame |
+| 76 | Picture in picture |
+| 77 | Cinema bars |
+| 78 | Caption shade |
+| 79 | Handheld |
+| 80 | Impact shake |
+| 81 | Slow push |
+| 82 | Photo pan |
+| 83 | Bass zoom |
 
-Координаты области нормализованы. Точка (0, 0) находится в левом верхнем углу входа эффекта. Ширина и высота выражены в долях кадра. Область рисуется поверх результата предыдущих эффектов, до маски, цветокоррекции и движения клипа. Для перемещения центра записывай в `fx[i].curves` массивы под ключами `<nodeId>.1` и `<nodeId>.2`. Время ключа равно локальному кадру плюс `timeOffset`. В `TimelineTracker.applyRegion` трекинг обновляет только измеренный участок. Вне него остаются существующие ключи. Для закрытия текста используй сплошную заливку с запасом по краям. Трекинг смещения может потерять цель. Проверь вручную первый и последний кадры, весь интервал движения и стыки.
+Region coordinates are normalized from (0, 0) at the upper left of the effect input. Width and height are frame fractions. The region operates on the previous effects’ output before clip masks, color and motion. Animate the center with arrays in `fx[i].curves` under `<nodeId>.1` and `<nodeId>.2`. Key time equals the local frame plus `timeOffset`. `TimelineTracker.applyRegion` updates the measured interval only, retaining outside keys. For redaction use a solid fill with extra margin. Tracking can drift. Inspect the entire motion, both endpoints and adjacent cuts.
 
-У графов Picture Frame параметр `fitMedia` на уровне эффекта позволяет получить исходник без обрезки боков. При отключении возвращается выбранное кадрирование клипа. Размещай картинку в картинке на верхней видеодорожке. Для зума под бас рецепт 83 задаёт `bands["<nodeId>.0"]` с полями `band=0` и `gain=0.54`. Нужна активная дорожка AUDIO. Сохранённые с 1.2 пресеты используют временный объект `presetTiming`. При вставке ключи масштабируются к новому клипу и объект удаляется.
+Picture Frame graphs use the effect-level `fitMedia` flag to preserve the full source width. Turning it off restores clip framing. Place picture-in-picture on an upper video track. For bass zoom, recipe 83 sets `bands["<nodeId>.0"]` with `band=0` and `gain=0.54`. Use an active audio track. Presets saved since 1.2 include a temporary `presetTiming` object. Insertion rescales keys to the target clip and removes that object.
 
-### Работа с графами Timeline
+### Timeline graphs
 
-Используй [Signal Bloom](examples/signal-bloom.touchsensor.json) для примера с эффектами. Проект содержит девять клипов по 54 кадра и восемь переходов. При 30 FPS он длится 16,2 с. Для запуска не нужны файлы с телефона. Открой **Проекты → Примеры → Signal Bloom**. На стыке клипов нажми на значок перехода. Для просмотра эффекта на текущем кадре удерживай плитку, для применения коснись её один раз.
+[Signal Bloom](examples/signal-bloom.touchsensor.json) contains nine 54-frame clips and eight transitions. It runs for 16.2 seconds at 30 FPS without external media. Open **Projects → Examples → Signal Bloom**. Tap the transition icon at a cut. Hold a tile to preview it on the current frame and tap once to apply.
 
-- В галерее 100 встроенных эффектов. Базовые 16 задаёт `TimelineGraph.LIBRARY`. Ещё 84 графа создаёт `TimelineLooks.make(id, offset, length)`. Допустимые идентификаторы этих пресетов от 0 до 83. Бери конкретный объект эффекта из примера или генератора. Храни его `graph`, `name`, положение и длительность. Поле `look` указывает на исходный пресет. Одного номера недостаточно для восстановления графа. После правки сохраняй изменённый граф.
-- В редакторе графа доступны 63 TOP. Ищи поддерживаемые типы в `TimelineGraph`. Сохраняй пути `clip:A` и `clip:B`, выход и связи при редактировании. Восемь новых графов переходов строит `TimelineLooks.transition(index, frames)` для индексов 0–7. Параметр `Progress` меняется от 0 до 1. Проверь чистые кадры A и B на границах и видимый эффект в середине.
-- У корня документа есть необязательное поле `"disabledTracks":{"0":true,"-1":true}`. В примере V1 скрыта, A1 заглушена. Для V2 и A2 используй ключи `"1"` и `"-2"`. Скрытие действует при просмотре и экспорте. Заглушенный звук исключается из микса и привязок по частотам. Для возврата дорожки удали её ключ.
-- При изменении галереи или графов запусти `bash tools/export-check/run.sh` по инструкции в `tools/export-check/README.md`. Проверки `TimelineLookCheck` и `TimelineCheck` сравнивают результаты на JVM. Отдельно проверяй сенсорные жесты, декодирование реальных файлов и аппаратный экспорт на телефоне.
+- The gallery contains 100 built-in effects. `TimelineGraph.LIBRARY` defines 16 basics and `TimelineLooks.make(id, offset, length)` builds the other 84, with preset IDs 0–83. Copy the actual effect from an example or generator. Preserve its `graph`, `name`, position and length. `look` identifies the original preset. The ID alone cannot reconstruct the graph. Save the modified graph after editing.
+- The Timeline graph editor supports 63 TOPs. Check `TimelineGraph` for supported types. Preserve `clip:A` and `clip:B` paths, output and wiring. `TimelineLooks.transition(index, frames)` builds eight transition graphs with indices 0–7. `Progress` runs from 0 to 1. Verify clean A and B endpoints and a visible effect at the midpoint.
+- The optional root field `"disabledTracks":{"0":true,"-1":true}` hides V1 and mutes A1. For V2 and A2 use keys `"1"` and `"-2"`. This affects preview and export. Muted audio is excluded from the mix and frequency bindings. Remove a key to re-enable that track.
+- After changing the gallery or graphs, run `bash tools/export-check/run.sh` as described in `tools/export-check/README.md`. `TimelineLookCheck` and `TimelineCheck` compare results on the JVM. Test gestures, real media decoding and hardware export on a phone separately.
 
-### Многодорожечный проект Timeline
+### Multitrack Timeline projects
 
-Для монтажа с дорожками используй самостоятельный корневой формат `TouchSensor.Timeline`, версия 1. Формат `TouchSensorProject` и `TOP_MONTAGE` сохраняются для обычного графа. Начни с [Tidal Shift](examples/tidal-shift.touchsensor.json) или скопируй минимальный пример. Для установки через меню сохрани текст как файл UTF-8 с расширением `.touchsensor.json` и открой через **Проекты → Открыть проект JSON**.
+For a multitrack edit, use the standalone `TouchSensor.Timeline` root format, version 1. Regular graphs use `TouchSensorProject` and can include `TOP_MONTAGE`. Start with [Tidal Shift](examples/tidal-shift.touchsensor.json) or copy this minimal example. Save UTF-8 text as `.touchsensor.json` and open **Projects → Open project JSON**.
 
 ```json
 {
@@ -218,125 +229,125 @@ TouchSensor — Android-редактор, в котором ноды обраб�
 }
 ```
 
-**Время и медиа**
+**Timing and media**
 
-- Выбирай чётную ширину и высоту от 2 до 8192 и целый FPS от 1 до 240 с учётом возможностей кодека. Длительность вычисляется как максимальный конец клипа. Начало включено, конец исключён. Проект выше занимает ровно 120 кадров. `track: 0` означает V1. Положительные номера идут вверх, отрицательные начинаются с A1 на −1. Оставляй минимум одну дорожку каждого типа и не допускай пересечений на одной дорожке.
-- Каждый `id` уникален. Используй `kind` со значением `video`, `image`, `graphic`, `solid`, `adjust` или `audio`. Цвет — знаковый ARGB. `start` и `frames` задают положение и длину, `in` и `sourceFrames` задают начало в исходнике и длину файла в кадрах проекта. `reverse` меняет направление. `freeze` хранит конкретный кадр исходника. Для обрезки со сдвигом анимации сохраняй исходное время в `timeOffset`. По умолчанию изображение заполняет холст с центральной обрезкой. При `fit: true` кадр вписывается целиком.
-- Исходники выбирают через Android. Ссылки `content://` зависят от устройства и выданных разрешений. Не выдумывай URI, не встраивай в JSON пути из среды разработки. Для переносимого примера используй заливки и генераторы либо медиа, уже выбранные автором. Громкость аудиоклипа задаётся `gain`. Видео и звук хранятся отдельными клипами. Команда **Извлечь звук** сохраняет позицию источника, обрезку и направление. Команда **Найти биты** добавляет маркеры с идентификатором источника и кадром звука. Обычные маркеры имеют `at`, `name` и `color`.
-- `proxy` равен 0, 360, 540 или 720. Это размер длинной стороны прокси-кадров в дисковом кэше. Экспорт читает оригиналы. Импорт LUT сохраняет локальную копию `.cube` с UUID. На другом устройстве надо заново указать медиа и LUT.
+- Choose even dimensions from 2 to 8192 and integer FPS from 1 to 240 within codec capabilities. Duration is the latest clip end. Starts are inclusive and ends exclusive. This project lasts exactly 120 frames. `track: 0` is V1, positive indices stack upward and audio starts at −1 for A1. Keep at least one track of each type and avoid overlaps within a track.
+- Each `id` must be unique. Use `video`, `image`, `graphic`, `solid`, `adjust` or `audio` for `kind`. Store color as signed ARGB. `start` and `frames` set placement and length. `in` and `sourceFrames` specify source start and full source duration in project frames. `reverse` reverses playback. `freeze` selects a source frame. Preserve `timeOffset` when trimming animated clips. Images default to a center crop that fills the canvas. `fit: true` keeps the entire frame visible.
+- Select media through Android. A `content://` URI depends on the device and its permissions. Never invent a URI or embed paths from a development machine. For portable examples use fills, generators or media already selected by the author. `gain` sets audio clip volume. Video and audio use separate clips. **Extract audio** retains source position, trim and direction. **Find beats** creates markers with source ID and audio frame. Regular markers use `at`, `name` and `color`.
+- Set `proxy` to 0, 360, 540 or 720 for the long edge of disk-cached proxy frames. Zero disables proxies. Export reads the originals. LUT import saves a local `.cube` copy with a UUID. Relink media and LUTs on another device.
 
-**Графы, эффекты и анимация**
+**Graphs, effects and animation**
 
-1. Ключ `nodes` клипа и каждый элемент массива `fx` содержат объект с полями `name` и `graph`. Внутри `graph` находится документ GraphDocument с выходом. На месте IMAGE укажи `uri: "clip:A"`. Источник берётся из текущего кадра или из нижних слоёв для `adjust`. Эффекты исполняются в порядке массива. `mix` от 0 до 1 задаёт силу, `off: true` обходит эффект. Далее идут цвет, маска, движение и композиция. Разрешённые TOP перечислены в `TimelineGraph.LIBRARY` и `TimelineGraph.EXTRA`. Классы нагрузки приблизительные и зависят от состава графа.
-2. Переход сохраняется в поле `transition` второго из двух смежных клипов. Длина от двух кадров до длины более короткого клипа. Переход располагается вокруг стыка и сохраняет общую длительность. Выбирай `DISSOLVE`, `BLACK`, `WHITE`, `WIPE`, `UP`, `PUSH`, `IRIS` либо используй объект с `graph` и `frames`, как в Tidal Shift. Для прямой склейки удали поле. Для графа нужны два источника IMAGE с `clip:A` и `clip:B`. Нода MATH_CONSTANT с именем `Progress` получает значение от 0 до 1. В стандартном Composite вход 0 принимает B, вход 1 принимает A, параметр смешивания привязан к `op('Progress')['chan1']`. Проверяй первый, средний и последний кадры перехода.
-3. Анимация клипа использует `x`, `y` в долях кадра, `zoom`, `angle` в градусах и `opacity`. Для `enter` и `exit` задай `style` из списка в разделе «Моушн-графика в 1.3», длину `frames` и `ease`. В `curves` ключи используют локальный `frame`, `value` и исходящую форму `shape` из раздела «Ключи и траектории» выше. Для Bezier поля `out` и `in` хранят значения ручек в единицах параметра.
-4. В эффекте имя параметра имеет форму `идентификаторНоды.индекс`, отсчёт с нуля. Это имя можно использовать в объекте эффекта для постоянного значения, в его `curves` для ключей или в `bands` для сигнала. Например, `"bands":{"zoom":{"band":0,"gain":0.2}}` внутри клипа добавляет до 0,2 к масштабу по басу. Диапазоны 0, 1, 2 соответствуют басу, средним и высоким частотам. Первой применяется кривая, затем сигнал с усилением. У привязанного к выражению параметра графа приоритет имеет выражение.
-5. Для `colorGrade` используй величины Lift, Gamma, Gain, Offset и координаты с суффиксами X, Y. Кривые RGB, Red, Green и Blue имеют пять точек с индексами 0–4. Для выборочной коррекции есть `hue`, `width`, `shift` и `sat`. В `masks` каждый ключ хранит `frame` и плоский массив `points` с парами нормализованных координат. Сохраняй число вершин и направление обхода. Рисование в редакторе создаёт 48 вершин. Для вырезания объекта задай `cutout`, для инверсии — `inverse`. Точечный трекер оценивает только смещение вперёд.
+1. A clip’s `nodes` and each `fx` item are objects with `name` and `graph`. Each `graph` is a GraphDocument with an output. Use `uri: "clip:A"` on IMAGE to read the current frame or the lower layers for `adjust`. Effects run in array order. `mix` from 0 to 1 controls strength and `off: true` bypasses the effect. Color, mask, motion and compositing follow. Supported TOPs are listed in `TimelineGraph.LIBRARY` and `TimelineGraph.EXTRA`. Cost estimates depend on graph contents.
+2. Store `transition` on the second of two adjacent clips. Its length ranges from two frames to the shorter clip’s length. It straddles the cut and keeps the total duration. Choose `DISSOLVE`, `BLACK`, `WHITE`, `WIPE`, `UP`, `PUSH` or `IRIS`, or use `graph` and `frames` as in Tidal Shift. Remove the field for a hard cut. A transition graph needs two IMAGE sources, `clip:A` and `clip:B`. A MATH_CONSTANT named `Progress` receives 0–1. For a standard Composite connect B to input 0 and A to input 1. Bind the mix to `op('Progress')['chan1']`. Test the first, middle and last frames.
+3. Animate `x` and `y` in frame fractions, `zoom` as a scale, `angle` in degrees and `opacity`. Set `enter` and `exit` using a `style` from [motion graphics](#motion-graphics-in-13), `frames` and `ease`. Each key in `curves` uses local `frame`, `value` and outgoing `shape` as listed under Keyframes and paths. For Bézier curves `out` and `in` are handle values in parameter units.
+4. Effect parameters use `<nodeId>.<index>` with zero-based indices. Store a constant on the effect, keys in its `curves` or a signal in `bands`. On a clip, `"bands":{"zoom":{"band":0,"gain":0.2}}` adds up to 0.2 to scale based on bass. Bands 0, 1 and 2 correspond to bass, mids and treble. The curve applies first, then the amplified signal. A graph parameter expression takes precedence.
+5. Use Lift, Gamma, Gain and Offset with X and Y suffixes for `colorGrade` coordinates. RGB, Red, Green and Blue each have five curve points indexed 0–4. Selective correction uses `hue`, `width`, `shift` and `sat`. Each `masks` key holds `frame` and a flat `points` array of normalized pairs. Preserve vertex count and winding. The editor draws 48 vertices. `cutout` isolates the object and `inverse` inverts the mask. The point tracker estimates forward displacement only.
 
-**Проверка изменений**
+**Verify changes**
 
-`TimelineActivity` и `TimelineTools` отвечают за команды, `TimelineStrip` за дорожки, `TimelineNodes` за графы. `TimelineStore` хранит до 40 версий. Фоновый экспорт получает снимок проекта и проходит через `AdvancedExport` и общий `TimelineRenderer`. Звук готовит `TimelineAudio`. Запускай `./gradlew assembleDebug :app:lintDebug` и [проверки JVM](tools/export-check/README.md). `TimelineCheck` сравнивает кадры демо у монитора и экспортёра, проверяет историю, позиции после обрезки и реверса, графы и звук. Проверка на JVM не измеряет скорость телефона и не запускает Android MediaCodec.
+`TimelineActivity` and `TimelineTools` handle commands, `TimelineStrip` draws tracks and `TimelineNodes` handles graphs. `TimelineStore` retains up to 40 versions. Background export takes a project snapshot through `AdvancedExport` and the shared `TimelineRenderer`. `TimelineAudio` prepares sound. Run `./gradlew assembleDebug :app:lintDebug` and the [JVM checks](tools/export-check/README.md). `TimelineCheck` compares monitor and export frames and checks history, trims, reverse playback, graphs and sound. JVM tests do not measure phone performance or run Android MediaCodec.
 
-### Монтаж в 0.9
+### Montage in 0.9
 
-Для проектов с последовательностью сцен используй [TOP_MONTAGE](#top_montage). [Prism Cut](examples/prism-cut.touchsensor.json) показывает монтаж из генераторов и эффектов без внешних медиа. В приложении открой **Проекты → Примеры → Prism Cut**. Для монтажа собственных файлов выбери **Проекты → Новый монтаж**. В графе теперь 154 типа нод, включая 102 TOP.
+For sequences inside a graph, use [TOP_MONTAGE](#top_montage). [Prism Cut](examples/prism-cut.touchsensor.json) demonstrates generators and effects without external media. Open **Projects → Examples → Prism Cut**. For your own media, choose **Projects → New montage**. The editor has 154 node types including 102 TOPs.
 
-### Интерфейс и папка экспорта в 0.8.9
+### Interface and export folder in 0.8.9
 
-- В `MainActivity` используй `dialogContent` для панелей и `prompt()` для диалогов `StudioDialog`. Соблюдай настройку **Настройки → Настройки приложения → Анимации интерфейса**. Функция `reveal` применяет анимацию с учётом `motionEnabled()`. Палитра для каждой категории задаётся в `TouchSensorTheme.family`, векторные значки находятся в `StudioIcon`.
-- Пользователь один раз выбирает папку через **Настройки → Папка экспорта**. Android выдаёт доступ к дереву документов через `ACTION_OPEN_DOCUMENT_TREE`. `ExportFolder` хранит URI, имя и флаги в локальных настройках приложения. Не включай их в JSON графа и не указывай путь другого устройства в проекте. Для отдельного выбора места нажми **Каждый раз**.
-- Экспорт и запись используют `prepareMp4`. Создавай отдельный документ через `DocumentsContract.createDocument` вне потока интерфейса. При ошибке предложи `ACTION_CREATE_DOCUMENT`. Не освобождай постоянное разрешение для дерева при завершении фонового экспорта. Импорт и экспорт JSON остаются отдельными действиями.
-- В `tools/export-check/folder` находится проверка сохранения выбора, отзыва прав и смены папки. Она работает на JVM с тестовым провайдером. Проверка реального интерфейса выбора папки зависит от Android на конкретном устройстве.
+- In `MainActivity` use `dialogContent` for panels and `prompt()` for `StudioDialog` dialogs. Respect **Settings → App settings → Interface animations**. `reveal` checks `motionEnabled()`. Category palettes live in `TouchSensorTheme.family` and vector icons in `StudioIcon`.
+- Select a folder once via **Settings → Export folder**. Android grants document tree access through `ACTION_OPEN_DOCUMENT_TREE`. `ExportFolder` stores URI, name and flags locally. Keep device paths and permissions out of graph JSON. Select **Ask each time** to choose each destination separately.
+- Export and recording use `prepareMp4`. Create a separate document off the UI thread with `DocumentsContract.createDocument`. Offer `ACTION_CREATE_DOCUMENT` on failure. Retain persistent tree permission after background export. JSON import and export are separate actions.
+- `tools/export-check/folder` tests persistence, permission revocation and folder changes with a JVM test provider. Verify the actual system picker on Android.
 
-- [Формат проекта и формулы](#3-сценарий-a-напиши-проект-в-json)
-- [Плагины GLSL](#4-сценарий-b-создай-ноду-плагин-json--glsl)
-- [Новые Java-ноды](#5-сценарий-c-добавь-встроенную-java-ноду)
-- [Сценарии с файлами, аудио и живым экраном](#7-сценарии-с-файлами-аудио-и-экраном)
-- [Каталог нод и всех параметров](#8-каталог-нод-и-параметров)
+- [Project format and expressions](#3-create-a-nodes-project-in-json)
+- [GLSL plugins](#4-create-a-json-and-glsl-plugin)
+- [New Java nodes](#5-add-a-built-in-java-node)
+- [Files, audio and screen workflows](#7-files-audio-and-screen-workflows)
+- [All node types and parameters](#8-node-and-parameter-catalog)
 
-## 1. Выбери уровень изменения
+## 1. Choose the right level of change
 
-| Задача | Что менять |
+| Goal | What to edit |
 | --- | --- |
-| Собрать сцену, соединить существующие ноды или привязать параметр к аудиоканалу | Файл `.touchsensor.json` |
-| Добавить собственный генератор, 2D-эффект или смешивание нескольких текстур | Манифест плагина JSON и фрагментный GLSL |
-| Добавить математический оператор, анализ аудио, доступ к устройству или новый тип порта | Встроенная Java-нода |
-| Изменить сохранение проектов, разрешения, редактор, таймлайн или экспорт | Код соответствующей подсистемы и её вызовы из интерфейса |
+| Build a scene, wire existing nodes or bind a parameter to audio | A `.touchsensor.json` file |
+| Create a generator, 2D effect or texture mixer | A JSON plugin manifest and GLSL fragment shader |
+| Add math, audio analysis, device access or a port type | A built-in Java node |
+| Change storage, permissions, the editor, timing or export | The relevant subsystem and its UI call sites |
 
-Сначала открой существующий проект, посмотри точный тип ноды и ближайший пример в коде. Не подставляй название из TouchDesigner вместо идентификатора `GraphDocument.Type`. Подпись в интерфейсе может быть локализована, а имя экземпляра пользователь может изменить.
+Open an existing project first. Check the exact type and find the closest implementation. Use `GraphDocument.Type` IDs even when a TouchDesigner name looks similar. UI labels can be localized and users can rename individual nodes.
 
-## 2. Карта исходного проекта
+## 2. Source code map
 
-Код Java лежит в `app/src/main/java/com/nodeframe/mobile/`. Манифест Android — `app/src/main/AndroidManifest.xml`. Системные ресурсы приложения находятся в `app/src/main/res/`.
+Java files live in `app/src/main/java/com/nodeframe/mobile/`. The Android manifest is `app/src/main/AndroidManifest.xml` and resources are under `app/src/main/res/`.
 
-| Участок | Классы и обязанности |
+| Area | Classes and responsibilities |
 | --- | --- |
-| Редактор | `MainActivity` связывает стартовое меню, проект, панели параметров, предпросмотр, таймлайн и системные диалоги. `GraphEditor` рисует карточки и провода и передаёт действия модели. |
-| Модель графа | `GraphDocument` хранит `Type`, метаданные параметров, ноды, соединения, выбранный выход и выражения. Через него добавляют, переименовывают и соединяют ноды. |
-| Проекты | `ProjectStore` ведёт список проектов. `TextProject` читает и пишет переносимый JSON и проверяет структуру перед импортом. `ProjectSettings` хранит холст, FPS и длительность. `GraphHistory` обслуживает отмену и повтор изменений графа. |
-| Вычисление | `GraphDocument.resolvePreview()` даёт план рендера. `TopProgram.compile` собирает достижимую часть графа. `TopProgram.Session` держит вычисленные кадры и временное состояние. |
-| TOP | `TopRaster` выполняет растровые операции и генераторы. `TopEffects` и `TopGlEffects` обслуживают поддерживаемые цепочки эффектов. `TopShader` исполняет GLSL. |
-| GEO | `GeoScene` создаёт и преобразует полигональные модели. `GeoRenderer` проецирует 3D-сцену в RGBA-текстуру. `TopProgram` вычисляет вход GEO для `GEO_RENDER` и рендерит превью карточек. |
-| MATH и AUDIO | `ValueSignals` вычисляет числовые каналы и признаки аудио. `ChannelExpression` разбирает арифметические привязки. `BindingChannelMenu` показывает каналы. Прослушивание аудиодорожки обслуживает `AudioOutput`. |
-| Предпросмотр | `VideoPreview` отрисовывает выбранный результат. `NodePreviews` обслуживает превью на карточках. Проверяй обе точки при изменении визуального рендера. |
-| Экспорт | `ExportService` ведёт фоновый экспорт MP4. `VideoExporter` и `AdvancedExport` готовят кадры и кодирование. `LiveRecording` записывает результат предпросмотра по кнопкам «Начать» и «Стоп». |
-| Плагины | `NodePlugin` проверяет манифест, `PluginStore` импортирует и хранит определения. Встроенные шаблоны предназначены для генератора, эффекта и микшера. |
-| Экран | `ScreenSessionService` управляет разрешённой сессией Android. `ScreenFrames` передаёт живые кадры, `ScreenStillFrames` хранит захваченный кадр Screen Grab. |
-| Видео по сети и веб-страницы | `TopHttpSources` управляет источниками и WebView, `MjpegStreamReader` читает JPEG и MJPEG, `TopMjpegOutput` публикует локальный поток. |
-| Справка | `NodeReference` связывает типы со справкой Derivative. Экранные ноды ссылаются на документацию Android. Проверяй ссылки при добавлении типа. |
+| Editor | `MainActivity` connects Home, projects, parameter panels, preview, timeline and system dialogs. `GraphEditor` draws cards and wires and forwards actions to the model. |
+| Graph model | `GraphDocument` stores `Type`, parameter metadata, nodes, connections, selected output and expressions. Use it to add, rename and wire nodes. |
+| Projects | `ProjectStore` manages the list. `TextProject` reads and writes portable JSON and validates imports. `ProjectSettings` stores canvas size, FPS and duration. `GraphHistory` manages undo and redo. |
+| Evaluation | `GraphDocument.resolvePreview()` provides a render plan. `TopProgram.compile` builds the reachable graph. `TopProgram.Session` retains computed frames and temporal state. |
+| TOP | `TopRaster` implements raster operations and generators. `TopEffects` and `TopGlEffects` handle supported effect chains. `TopShader` runs GLSL. |
+| GEO | `GeoScene` builds and transforms polygon meshes. `GeoRenderer` projects a 3D scene to RGBA. `TopProgram` evaluates the GEO input to `GEO_RENDER` and renders card previews. |
+| MATH and AUDIO | `ValueSignals` evaluates numeric channels and audio features. `ChannelExpression` parses arithmetic bindings. `BindingChannelMenu` lists channels. `AudioOutput` handles playback. |
+| Preview | `VideoPreview` displays the selected output. `NodePreviews` handles card thumbnails. Check both after changing visual rendering. |
+| Export | `ExportService` runs MP4 export in the background. `VideoExporter` and `AdvancedExport` prepare and encode frames. `LiveRecording` captures the preview between Start and Stop. |
+| Plugins | `NodePlugin` validates manifests. `PluginStore` imports and stores definitions. Built-in templates cover a generator, an effect and a mixer. |
+| Screen | `ScreenSessionService` manages the authorized Android session. `ScreenFrames` delivers live frames and `ScreenStillFrames` retains the Screen Grab image. |
+| Network video and web | `TopHttpSources` manages sources and WebView. `MjpegStreamReader` reads JPEG and MJPEG. `TopMjpegOutput` serves a local stream. |
+| Help | `NodeReference` maps types to Derivative documentation. Screen nodes link to Android documentation. Check links when adding a type. |
 
-### Текстуры, каналы и состояние
+### Textures, channels and state
 
-- **TOP** передаёт изображение. Ноды обрабатывают RGBA, могут генерировать изображение с нуля или принимать несколько текстур. `Composite`, `Transform`, `Matte` и `GLSL` принадлежат этой категории.
-- **MATH** передаёт числа. Например, `MATH_CONSTANT` хранит значения `chan1`–`chan6`, а `MATH_RANGE` меняет диапазон.
-- **AUDIO** передаёт числовые каналы или признаки звука. У `AUDIO_ANALYZE` и совместимых источников есть `chan1`, `rms`, `peak`, `bass`, `mid`, `treble`. `AUDIO_LFO` даёт управляющий сигнал. Слышимый маршрут задаётся отдельной цепью `AUDIO_FILE` → `AUDIO_OUT`.
-- **GEO** передаёт полигональную геометрию. Координаты правосторонние, +Y вверх. Провода GEO подключаются к входам GEO, в том числе к единственному входу `GEO_RENDER`. Выход `GEO_RENDER` передаёт текстуру TOP.
-- `TOP_DEPTH` принимает GEO и возвращает карту глубины. `TOP_CHOP_TO` принимает числовой сигнал из MATH или AUDIO и возвращает текстуру. Эти данные можно дальше обрабатывать нодами TOP.
-- Текстурные, геометрические и числовые порты используют разные данные. Для управления цветом, камерой или положением привяжи параметр TOP или GEO к числовому каналу MATH или AUDIO.
-- Экземпляры с одинаковыми значениями могут иметь разную историю. Для `FEEDBACK`, `CACHE`, `TEXTURE_3D`, `OPTICAL_FLOW`, `AUDIO_COUNT` и других временных операторов сохраняй состояние по идентификатору ноды внутри сессии. Учитывай переход таймлайна назад, сброс и смену проекта. Обычные циклические провода запрещены. Цель Feedback — отдельная ссылка на результат предыдущего кадра.
-- Береги границы жизненного цикла. Рендер, декодирование и тяжёлую обработку кадров выполняй вне UI-потока. Bitmap может использоваться одновременно кэшем и несколькими потребителями, поэтому освобождай только кадры, которыми владеет текущая операция.
+- **TOP** carries images. Nodes process RGBA, generate images from scratch or combine textures. Examples include `Composite`, `Transform`, `Matte` and `GLSL`.
+- **MATH** carries numbers. `MATH_CONSTANT` stores `chan1`–`chan6` and `MATH_RANGE` remaps values.
+- **AUDIO** carries numeric channels or audio features. `AUDIO_ANALYZE` and compatible sources expose `chan1`, `rms`, `peak`, `bass`, `mid` and `treble`. `AUDIO_LFO` produces a control signal. Create a separate `AUDIO_FILE` → `AUDIO_OUT` route for audible playback.
+- **GEO** carries polygon geometry in right-handed coordinates with +Y up. Connect GEO wires to GEO inputs, including the single input of `GEO_RENDER`. Its output is a TOP texture.
+- `TOP_DEPTH` converts GEO to a depth map. `TOP_CHOP_TO` converts MATH or AUDIO signals to a texture. Both results can feed TOPs.
+- Texture, geometry and numeric ports carry different data. To drive color, a camera or position, bind a TOP or GEO parameter to a MATH or AUDIO channel.
+- Identical values can have different histories. Keep session state by node ID for `FEEDBACK`, `CACHE`, `TEXTURE_3D`, `OPTICAL_FLOW`, `AUDIO_COUNT` and other temporal operators. Handle backward seeks, resets and project changes. Ordinary wires cannot form cycles. Feedback refers separately to a previous frame’s output.
+- Respect lifecycle boundaries. Run rendering, decoding and heavy frame processing off the UI thread. A cache and multiple consumers may share a bitmap. Release only frames owned by the current operation.
 
-### Таймлайн, предпросмотр и экспорт
+### Timeline, preview and export
 
-`ProjectSettings` задаёт размер холста, FPS и длительность. Поля ширины и высоты принимают чётные целые числа от 2. FPS — положительное целое. При вводе длительности в секундах приложение вычисляет число кадров округлением вверх. Например, `2.375` секунды при 60 FPS покрывают 143 кадра. Экспорт следует числу кадров проекта и его целевому FPS.
+`ProjectSettings` defines canvas dimensions, FPS and duration. Width and height are even integers of at least 2. FPS is a positive integer. Durations entered in seconds round up to whole frames. At 60 FPS, `2.375` seconds cover 143 frames. Export uses the project frame count and target FPS.
 
-Ограничители FPS карточек и окна вывода настраиваются отдельно. Изменение предпросмотра не должно менять FPS проекта. Предпросмотр может показывать меньше уникальных кадров, чем рассчитано таймлайном. Фоновый экспорт использует кадры проекта в их порядке, живую запись проверяй отдельно.
+Node cards and the output window have independent FPS caps. Keep project FPS unchanged when adjusting preview. Preview may skip frames. Background export processes project frames in order. Test live recording separately.
 
-Настройки **«Оптимизированный экспорт»** и **«Отключать превью карточек на время экспорта»** включены по умолчанию. Они хранятся в настройках приложения. Оптимизированный режим переиспользует результаты неизменяющихся веток и снижает повторное чтение видео, когда это позволяет граф. Отключение превью освобождает ресурсы для экспорта. Панель экспорта показывает счётчик обработанных кадров и последний доступный кадр. Панель и уведомление также показывают примерное оставшееся время после замера скорости. Уведомление позволяет отменить экспорт. Размер, длительность и FPS остаются свойствами файла проекта.
+**Optimized export** and **Pause node previews during export** are on by default and stored in app preferences. Optimization reuses static branches and avoids repeated video reads when possible. Suspending card previews frees resources. The export panel shows processed frames and the most recent thumbnail. Once throughput is known, both the panel and notification estimate time remaining. The notification supports cancellation. Resolution, duration and FPS belong to the project.
 
-**«Турбоэкспорт»** включается отдельно в настройках MP4. Пока он работает, окно вывода редактора приостановлено, а миниатюра рендера в панели экспорта обновляется не чаще одного раза в 1,5 секунды и имеет длинную сторону до 192 px. Первый и последний отрисованный кадр могут обновить миниатюру вне этого интервала. Счётчик кадров, уведомление и возможность отмены продолжают работать. Режим использует оптимизированную обработку, даже если обычный переключатель выключен. При проверке сравни с обычным экспортом разрешение, FPS, число кадров, кодек и аудиодорожку.
+Enable **Turbo export** separately in MP4 settings. It suspends the output window and limits the render thumbnail to a 192 px long edge and one update per 1.5 seconds, with exceptions for the first and last frames. Progress, notifications and cancellation remain active. Turbo enables optimization even when the regular switch is off. Compare resolution, FPS, frame count, codec and audio with standard export.
 
-В 0.8.6 `ExportGraphPlan` действует в сессии оптимизированного экспорта. Он объединяет последовательные пиксельные фильтры без привязок, сохраняя границы общего входа, Bypass, изменения размера, непрозрачности и статического кэша. У полностью скрытого первого входа Add, Over, Multiply, Screen, Difference и Subtract всё ещё есть роль в выборе разрешения. Пропускай вычисления только при доказанном размере. Учитывай подгонку фона и одиночные подключения. Нулевые веса с привязками могут снова стать положительными.
+Since 0.8.6, `ExportGraphPlan` runs in optimized export sessions. It combines consecutive unbound pixel filters while respecting shared inputs, bypass, resizing, opacity and static cache boundaries. An invisible first input to Add, Over, Multiply, Screen, Difference or Subtract can still determine resolution. Skip work only when size is known. Account for background fitting and single connections. Bound weights can rise from zero.
 
-Повторное использование готовой картинки допустимо, когда декодер вернул тот же объект кадра, а до выхода идёт одна проверенная цепочка без временных зависимостей. Не объединяй кадры по округлённому FPS. Вычисляй Feedback, Cache, Optical Flow, Texture 3D, Blob Track, GLSL и анимированные привязки на каждом требуемом шаге. Для проверки выполни [тесты экспорта на JVM](tools/export-check/README.md). Файлы `projects/A-mix-zero.touchsensor.json` и `projects/B-direct.touchsensor.json` в папке тестов должны дать одинаковые 60 кадров.
+Reuse a finished image only when the decoder returned the same frame object and the path to output is a verified linear chain with no temporal dependencies. Avoid merging frames by rounded FPS. Evaluate Feedback, Cache, Optical Flow, Texture 3D, Blob Track, GLSL and animated bindings at each required step. Run the [JVM export tests](tools/export-check/README.md). The test fixtures `projects/A-mix-zero.touchsensor.json` and `projects/B-direct.touchsensor.json` must match for all 60 frames.
 
-При жалобах на скорость ищи две строки `TouchSensorExport` в Logcat после сохранения MP4. `untilMuxedMs` показывает общее время до готового временного файла. `renderMs` включает `movieReadMs`, обработку нод и подготовку Bitmap. `queueAndLoopMs` включает ожидание свободного места в очереди. `thumbnailMs` относится к миниатюре прогресса. `saveMs` измеряет копирование в выбранную папку. Этапы рендера и кодирования перекрываются во времени. Поле `encoder` содержит имя кодировщика. Счётчики `indexedSources`, `scaledPtsSources`, `fallbackSources` показывают способы чтения видео в оптимизированном режиме на Android 9+. `reusedPictures` считает повторы готовой картинки линейного графа.
+To diagnose slow export, find the two `TouchSensorExport` entries in Logcat after saving the MP4. `untilMuxedMs` measures elapsed time until the temporary file is ready. `renderMs` includes `movieReadMs`, node work and bitmap preparation. `queueAndLoopMs` includes waiting for queue space. `thumbnailMs` measures progress thumbnails and `saveMs` measures copying to the destination. Rendering and encoding overlap. `encoder` names the encoder. On Android 9+, `indexedSources`, `scaledPtsSources` and `fallbackSources` count optimized video read strategies. `reusedPictures` counts reused final images in a linear graph.
 
-На границе экспорта изображение заполняет холст с сохранением пропорций и центральной обрезкой. При регрессиях проверь широкую текстуру на холсте 1080×1080, квадратную текстуру на 1920×1080 и широкую текстуру на 1080×1920. Каждый файл должен получить точные размеры проекта. Поля, созданные нодой Fit или внутри композиции, относятся к содержимому кадра.
+At the export boundary, the image fills the canvas with an aspect-preserving center crop. Test wide content at 1080×1080, square content at 1920×1080 and wide content at 1080×1920. Every file must match project dimensions. Borders introduced by Fit or compositing are part of the image.
 
-`ExportTimeEstimate` сглаживает замеры скорости обработки кадров. При сохранении в файловый провайдер оценка вычисляется по числу записанных байтов. В `ExportService.Snapshot.estimatedRemainingMs` значение `-1` означает, что для текущего этапа пока нет надёжной оценки.
+`ExportTimeEstimate` smooths frame throughput. When saving to a file provider it estimates progress by bytes written. In `ExportService.Snapshot.estimatedRemainingMs`, `-1` means there is no reliable estimate for this stage yet.
 
-`Movie File In` передаёт изображение. Если нужна звуковая дорожка того же файла, подключи его отдельно через `Audio File In`. При изменениях обработки изображений проверь слои разного размера, полупрозрачные края, порт 0 и пропущенные входы. Для новых операций сравни предпросмотр, карточку и экспорт там, где эта операция поддерживается.
+`Movie File In` supplies video only. For its soundtrack, load the same file into `Audio File In`. Test mixed layer sizes, translucent edges, port 0 and missing inputs. Compare preview, card and export wherever the operation is supported.
 
-### Захват экрана и вывод поверх приложений
+### Screen capture and overlays
 
-**Screen In TOP** передаёт кадры всего дисплея после системного разрешения `MediaProjection`. Добавь ноду и нажми «Захватить весь экран». Этот запрос использует режим захвата дисплея, в котором Android отключает выбор отдельного приложения. Для живого слоя начни с действия в Screen Out, которое само запрашивает нужный захват. Разрешение предоставляется на сессию. В фоновом уведомлении доступна остановка. Android может скрывать защищённый контент.
+**Screen In TOP** delivers full-display frames after Android grants `MediaProjection` consent. Tap **Capture the entire screen**. In this mode Android disables the single-app option. For a live overlay start from Screen Out so it requests the appropriate capture scope. Permission lasts for one session. The foreground service notification can stop it. Android may hide protected content.
 
-**Screen Out TOP** показывает готовую текстуру в Android-окне поверх приложений. Подключи вход и нажми «Показать поверх приложений». Нужны Android 8.0 и новее и отдельное разрешение «Поверх других приложений». Инспектор показывает непрозрачность от 0 до 100%, проект сохраняет долю от 0 до 1. Изменение обновляет альфа-канал окна текущей сессии. Ноль скрывает слой до следующего изменения значения. Верхний предел учитывает ограничения Android для касаний сквозь окно. Слой виден в рамках ограничений системы для приложений и защищённых окон.
+**Screen Out TOP** displays a texture over other apps. Connect an input and tap **Show over other apps**. This requires Android 8.0 or later and separate permission to display over other apps. The inspector shows 0–100% opacity and JSON stores 0–1. Changes update the current window’s alpha. Zero hides the layer until the value changes. The maximum observes Android touch pass-through limits. System restrictions apply to apps and protected windows.
 
-Для графа Screen In → Screen Out на API 37 и новее системный выбор ограничивается захватом одного приложения, если Android предоставляет соответствующий API. На Android 14 QPR2–16 пользователь выбирает одно приложение, возвращается в полноэкранный TouchSensor и снова открывает выбранное приложение. `ScreenOutScope` ждёт последовательность изменения видимости источника при включённом и разблокированном дисплее. `ScreenSessionService` включает слой после получения кадра и скрывает его, когда источник уходит с экрана. Неподтверждённый режим оставляет изображение в панели вывода. Окно редактора тогда скрывается из захвата, чтобы его изображение не возвращалось на вход. Слой занимает доступную область дисплея. «Показать обработанный снимок» работает с Android 8.0. После разрешения есть три секунды, чтобы открыть экран для снимка. Захват останавливается до вывода слоя. Статичный граф рисуется для текущего размера экрана, а анимированные операции продолжают работу. «Проверить слой» запускает на семь секунд плавающую карточку без графа и без системного захвата.
+On API 37+ the Screen In → Screen Out route requests single-app capture when the platform supports it. On Android 14 QPR2 through 16, select one app, return to full-screen TouchSensor and reopen that app. `ScreenOutScope` waits for the source visibility sequence while the display is on and unlocked. `ScreenSessionService` shows the overlay after receiving a frame and hides it when the source disappears. If scope cannot be confirmed, output stays in the preview panel. The editor window is excluded from capture to avoid feedback. The overlay covers the available display. **Show processed screenshot** works from Android 8.0. After permission you have three seconds to switch screens. Capture stops before the overlay appears. The static graph renders at display size and animated operations keep running. **Test overlay** shows a floating card for seven seconds without a graph or screen capture.
 
-Для экранной цепи различай системный отказ, отзыв разрешения, остановку из уведомления, смену размера и выход из приложения. Источник стоит заменить сообщением о состоянии до появления кадра. Сохраняй прежнее поведение экспорта, который требует источников, пригодных для вычисления кадра по позиции таймлайна. Проверяй системные разрешения и наложение на физическом устройстве, а в отчёте о сборке отдельно отмечай, если такой проверки не было.
+Distinguish denial, revoked permission, notification stop, resize and app exit. Show a status message until the source has a frame. Preserve the export requirement for sources that can render by timeline position. Verify system permissions and overlays on a physical device and state explicitly when those tests were skipped.
 
-## 3. Сценарий A. Напиши проект в JSON
+## 3. Create a Nodes project in JSON
 
-Сохрани файл в UTF-8 с расширением `.touchsensor.json` и выбери «Проекты» → «Открыть проект JSON…». Через «Сохранить пример JSON…» можно получить готовый файл в системную папку. Пример ниже показывает синюю текстуру и ноду Transform, масштаб которой меняется от LFO. Для этой сцены разрешения на медиафайлы не нужны.
+Save UTF-8 text as `.touchsensor.json` and choose **Projects → Open project JSON**. **Save sample JSON** writes a ready-made example to a system folder. In this scene an LFO changes the scale of a blue texture through Transform. It requires no media permissions.
 
 ```json
 {
   "format": "TouchSensorProject",
   "version": 2,
-  "name": "Пульсирующая текстура",
+  "name": "Pulsing texture",
   "settings": {
     "width": 1280,
     "height": 720,
@@ -371,74 +382,74 @@ TouchSensor — Android-редактор, в котором ноды обраб�
 }
 ```
 
-1. Импортируй файл и проверь связи `Blue` → `Pulse` → `Output`. Выбери вывод и включи таймлайн.
-2. Измени первые три числа `values` у `Blue`, чтобы поменять цвет. Измени `0.18`, чтобы поменять глубину пульсации.
-3. Сохрани проект через меню приложения, открой сохранённый файл в редакторе и импортируй его повторно. Сравни связи, значения, формулу, позиции и выбранный выход.
+1. Import the file and verify `Blue` → `Pulse` → `Output`. Select the output and start the timeline.
+2. Change the first three `values` entries on `Blue` to edit color. Change `0.18` to adjust pulse depth.
+3. Save from the app menu, inspect the file in a text editor and reimport it. Compare wires, values, expression, positions and selected output.
 
-### Правила формата
+### Format rules
 
-| Поле | Как использовать |
+| Field | Usage |
 | --- | --- |
-| `format`, `version` | `TouchSensorProject` и версия оболочки `2`. |
-| `settings` | `width`, `height`, `fps`, `durationUnit` со значением `FRAMES` или `SECONDS`, `durationFrames` либо `durationSeconds`. Для десятичных секунд можно использовать строку, например `"2.375"`. |
-| `graph.version` | Версия внутренней схемы, отдельная от версии файла. Для старых проектов она определяет миграции параметров. |
-| `graph.nodes` | `id` — уникальный ключ для проводов. `type` — константа `GraphDocument.Type`. `name` — уникальная подпись, которую используют формулы. `x`, `y` — координаты на холсте графа. |
-| `graph.connections` | Провод `{from, to, input}`. `from`, `to` — ID нод, `input` — индекс порта назначения начиная с 0. Один провод на вход. |
-| `values`, `text`, `plugin` | `values` хранит значения по индексам как в `Type.parameters()`. `text` хранит текст или шейдер. Нода `PLUGIN` включает манифест плагина в поле `plugin`. |
-| Transform | У Transform именованные поля, например `scale`, `rotation`, `offsetX`, `offsetY`. Индексы его привязок определяет `GraphDocument.Step`. |
-| `bindings`, `bindingAdjustments` | Карта, где ключ — строковое представление индекса. Значение привязки — формула. В настройках привязки можно хранить `[gain, offset]`, например `"0": [0.6, 0.8]`. |
-| `referenceId` | ID целевой ноды в `Select` или `Feedback`, когда оператор поддерживает ссылку. |
-| `previewId`, `outputId`, `audioOutputId` | ID ноды для предпросмотра и выбранных выходов. Для `outputId` используй обычную ноду `OUTPUT`, для `audioOutputId` — `AUDIO_OUT`. |
-| `uri`, `label` | Ссылка Android и отображаемая подпись внешнего медиафайла. Файл проекта хранит ссылку. После переноса, если ссылка недоступна, открой ноду и выбери исходник заново. |
+| `format`, `version` | Use `TouchSensorProject` with outer version `2`. |
+| `settings` | Supply `width`, `height`, `fps`, `durationUnit` (`FRAMES` or `SECONDS`) and `durationFrames` or `durationSeconds`. Fractional seconds can be a string such as `"2.375"`. |
+| `graph.version` | The inner schema version determines parameter migrations for older projects. It is independent of the file version. |
+| `graph.nodes` | `id` is the unique wiring key. `type` is a `GraphDocument.Type` constant. `name` is a unique label used in expressions. `x` and `y` position the node on the graph canvas. |
+| `graph.connections` | Each wire is `{from, to, input}`. `from` and `to` are node IDs. `input` is the zero-based destination port. Use one wire per input. |
+| `values`, `text`, `plugin` | `values` follows `Type.parameters()` order. `text` holds text or shader source. A `PLUGIN` node embeds its manifest in `plugin`. |
+| Transform | Use named fields such as `scale`, `rotation`, `offsetX` and `offsetY`. `GraphDocument.Step` defines binding indices. |
+| `bindings`, `bindingAdjustments` | Both maps use stringified parameter indices as keys. Bindings contain formulas. Adjustments store `[gain, offset]`, for example `"0": [0.6, 0.8]`. |
+| `referenceId` | Target node ID for Select or Feedback where references are supported. |
+| `previewId`, `outputId`, `audioOutputId` | IDs for the preview and selected outputs. Use an `OUTPUT` node for `outputId` and `AUDIO_OUT` for `audioOutputId`. |
+| `uri`, `label` | Android URI and display label for external media. The project stores a reference. If it stops working after transfer, select the original file again in that node. |
 
-В документах ранних версий провод к порту 0 записывался как `inputId`, остальные порты хранились в `extraInputs`. При ручной правке выбери одно представление для каждого порта. Для ручных проектов используй примеры [градиента с кругом](examples/gradient-composite.touchsensor.json) и [движения от AUDIO LFO](examples/audio-reactive-touchsensor.touchsensor.json).
+Older documents store port 0 as `inputId` and other ports in `extraInputs`. Use one representation per port. For hand-written projects, see [gradient and circle](examples/gradient-composite.touchsensor.json) and [AUDIO LFO motion](examples/audio-reactive-touchsensor.touchsensor.json).
 
-В новом файле можно опустить `graph.version`, тогда применяется текущая схема. Имя ноды уникально без учёта регистра. Формат принимает проекты без внешних файлов, так что при переносе примера лучше использовать процедурные ноды или попросить пользователя связать файлы через Android. `durationUnit` выбирает способ отображения времени в редакторе. Если указано `durationSeconds`, приложение вычисляет `durationFrames` по FPS, даже если в файле записаны оба поля. Например, `"durationSeconds": "2.375", "fps": 60` даёт 143 кадра. Для точного количества кадров укажи только `durationFrames`.
+Omit `graph.version` in a new file to use the current schema. Names are unique ignoring case. For portable projects use procedural nodes or let the user link files through Android. `durationUnit` selects how the editor displays time. If `durationSeconds` is present, the app computes `durationFrames` from FPS even when both fields are supplied. With `"durationSeconds": "2.375", "fps": 60` the result is 143 frames. For an exact count specify only `durationFrames`.
 
-При открытии проекта координаты нод ограничиваются диапазоном от −1 000 000 до 1 000 000. Используй обычные координаты в сотнях или тысячах единиц, чтобы граф оставался удобным для навигации. Редактор отклоняет переименование, если оно активирует несовместимую ссылку в формуле или увеличивает выражение сверх лимита.
+On import, coordinates are limited to ±1,000,000. Prefer positions in the hundreds or thousands for easy navigation. The editor rejects renames that activate an incompatible expression reference or make a formula too long.
 
-| Ошибка импорта | Что проверить |
+| Import issue | What to check |
 | --- | --- |
-| `graph.connections[2].from` | ID источника в третьей связи должен существовать в `graph.nodes`. |
-| `graph.connections[2].input` | Используй индекс входа из таблицы нужной ноды. В JSON входы Composite имеют номера 0–3, в редакторе 1–4. |
-| `Нода «spin».bindings.1` | Проверь формулу, имена каналов и номер параметра. Для названий с пробелами попробуй `op('Имя ноды')['chan1']`. |
-| `settings.width` | Используй чётное целое значение от 2. |
-| Файл открывается, но вход без изображения | Открой медиа-ноду и выбери оригинальный файл через системный диалог. При переносе проекта ссылка старого Android может потерять доступ. |
+| `graph.connections[2].from` | The source ID of the third wire must exist in `graph.nodes`. |
+| `graph.connections[2].input` | Check the destination port table. Composite uses inputs 0–3 in JSON and 1–4 in the UI. |
+| `spin.bindings.1` | Check the formula, channel names and parameter index. For names containing spaces use `op('Node Name')['chan1']`. |
+| `settings.width` | Use an even integer of at least 2. |
+| Project opens with an empty media input | Select the original file in the media node via Android’s picker. Previous access may be unavailable after transfer. |
 
-Выражение исполняется арифметическим парсером. Примеры `0.5 + AudioAnalyze1.rms * 2`, `max(0, Wave.chan1)` и `op('Нода со звуком')['bass']`. Доступны `+`, `-`, `*`, `/`, `%`, `^`, скобки, `pi` и функции `sin`, `cos`, `abs`, `sqrt`, `floor`, `round`, `min`, `max`, `pow`. Длина выражения ограничена 1024 символами. Формула ссылается на канал по **имени ноды**, провод — по **ID**. Результат с поправкой вычисляется как `gain × значение_формулы + offset`. При отсутствующем канале или неконечном результате используй сохранённое значение как резерв. Вмешательство программы пользователя ограничивается вычислением числового значения параметра.
+The arithmetic parser accepts expressions such as `0.5 + AudioAnalyze1.rms * 2`, `max(0, Wave.chan1)` and `op('Audio Source')['bass']`. Use `+`, `-`, `*`, `/`, `%`, `^`, parentheses, `pi`, `sin`, `cos`, `abs`, `sqrt`, `floor`, `round`, `min`, `max` and `pow`. The limit is 1024 characters. Formulas address channels by **node name**. Wires use **ID**. The adjusted value is `gain × expression result + offset`. Fall back to the stored value for a missing channel or nonfinite result. Expressions evaluate numeric parameters only.
 
-Например, у Transform `offsetX: 0.1`, формула в `bindings["2"]` равна `Wave.chan1`, а `bindingAdjustments["2"]` равно `[0.2, 0.4]`. При значении канала `-1` рендер использует смещение `0.2`, при `1` смещение `0.6`. Без валидного канала остаётся `0.1`. При написании проекта сверяй доступность канала по каталогу и проверяй новое имя после переименования ноды.
+For a Transform with `offsetX: 0.1`, set `bindings["2"]` to `Wave.chan1` and `bindingAdjustments["2"]` to `[0.2, 0.4]`. A channel value of `-1` produces `0.2` and `1` produces `0.6`. An unavailable channel leaves the offset at `0.1`. Check the catalog for available channels and verify references after renaming.
 
-### Параметры Transform
+### Transform parameters
 
-Задавай значения именованными полями объекта ноды. В `bindings` и `bindingAdjustments` используй индекс из первой колонки.
+Store values in named node fields. Use the first column for `bindings` and `bindingAdjustments`.
 
-| Индекс | Поле JSON | По умолчанию | Единицы, диапазон интерфейса или значения enum |
+| Index | JSON field | Default | Units, UI range or enum values |
 | ---: | --- | ---: | --- |
-| 0 | `scale` | 1 | Множитель обеих осей, 0…3, шаг 0.01 |
-| 1 | `rotation` | 0 | Градусы, −180…180, шаг 1 |
-| 2 | `offsetX` | 0 | Смещение вправо по X, −1…1, шаг 0.01. Единицы из `translateUnit` |
-| 3 | `offsetY` | 0 | Смещение вниз по Y, −1…1, шаг 0.01. Единицы из `translateUnit` |
-| 4 | `scaleX` | 1 | Множитель X, −3…3, шаг 0.01 |
-| 5 | `scaleY` | 1 | Множитель Y, −3…3, шаг 0.01 |
-| 6 | `pivotX` | 0.5 | X опорной точки от левого края, 0…1, шаг 0.01. Единицы из `pivotUnit` |
-| 7 | `pivotY` | 0.5 | Y опорной точки от верхнего края, 0…1, шаг 0.01. Единицы из `pivotUnit` |
+| 0 | `scale` | 1 | Both axes, 0…3, step 0.01 |
+| 1 | `rotation` | 0 | Degrees, −180…180, step 1 |
+| 2 | `offsetX` | 0 | Positive right, −1…1, step 0.01 in `translateUnit` |
+| 3 | `offsetY` | 0 | Positive down, −1…1, step 0.01 in `translateUnit` |
+| 4 | `scaleX` | 1 | X multiplier, −3…3, step 0.01 |
+| 5 | `scaleY` | 1 | Y multiplier, −3…3, step 0.01 |
+| 6 | `pivotX` | 0.5 | From left, 0…1, step 0.01 in `pivotUnit` |
+| 7 | `pivotY` | 0.5 | From top, 0…1, step 0.01 in `pivotUnit` |
 | 8 | `sampling` | 1 | 0 = Nearest, 1 = Linear |
 | 9 | `transformOrder` | 0 | 0 = Scale Rotate Translate, 1 = Scale Translate Rotate, 2 = Rotate Scale Translate, 3 = Rotate Translate Scale, 4 = Translate Scale Rotate, 5 = Translate Rotate Scale |
-| 10 | `translateUnit` | 0 | 0 = доля размера изображения, 1 = пиксели |
-| 11 | `pivotUnit` | 0 | 0 = доля размера изображения, 1 = пиксели |
-| 12 | `growPixels` | 0 | Увеличение или уменьшение в пикселях, −256…256, шаг 1 |
+| 10 | `translateUnit` | 0 | 0 = fraction of image size, 1 = pixels |
+| 11 | `pivotUnit` | 0 | 0 = fraction of image size, 1 = pixels |
+| 12 | `growPixels` | 0 | Grow or shrink by pixels, −256…256, step 1 |
 | 13 | `transformExtend` | 0 | 0 = Zero, 1 = Hold, 2 = Repeat, 3 = Mirror |
-| 14 | `backgroundR` | 0 | Доля красного, 0…1, шаг 0.01 |
-| 15 | `backgroundG` | 0 | Доля зелёного, 0…1, шаг 0.01 |
-| 16 | `backgroundB` | 0 | Доля синего, 0…1, шаг 0.01 |
-| 17 | `backgroundA` | 0 | Непрозрачность фона, 0…1, шаг 0.01 |
+| 14 | `backgroundR` | 0 | Red, 0…1, step 0.01 |
+| 15 | `backgroundG` | 0 | Green, 0…1, step 0.01 |
+| 16 | `backgroundB` | 0 | Blue, 0…1, step 0.01 |
+| 17 | `backgroundA` | 0 | Background opacity, 0…1, step 0.01 |
 
-Общий масштаб умножается на масштаб каждой оси. JSON может использовать пиксельные значения больше диапазона ползунка. Например, `translateUnit: 1, offsetX: 120` означает 120 пикселей вправо.
+Overall scale multiplies each axis scale. JSON can supply pixel distances outside the slider range. For example, `translateUnit: 1, offsetX: 120` moves 120 pixels to the right.
 
-## 4. Сценарий B. Создай ноду-плагин JSON + GLSL
+## 4. Create a JSON and GLSL plugin
 
-Открой [`examples/luma-tint.plugin.json`](examples/luma-tint.plugin.json). Это готовая нода **Luma Tint**. Она окрашивает текстуру по её яркости, сохраняет альфу источника и позволяет выбрать силу и оттенок.
+Open [`examples/luma-tint.plugin.json`](examples/luma-tint.plugin.json). **Luma Tint** colors a texture by brightness, retains source alpha and lets you choose intensity and tint.
 
 ```glsl
 precision mediump float;
@@ -459,77 +470,79 @@ void main() {
 }
 ```
 
-1. Открой «Плагины», выбери импорт JSON и укажи файл.
-2. Добавь **Luma Tint** в граф, подключи текстуру к первому входу и выбери предпросмотр результата.
-3. При `uAmount = 0` результат соответствует исходному изображению. При `uAmount = 1` виден окрашенный результат. Переключатель `uCool` проверяет передачу булевого uniform. Привяжи `uAmount` к LFO, чтобы проверить вычисление параметра по таймлайну.
-4. Чтобы сделать свою ноду, задай новый `id`, понятное `name`, нужные входы, параметры и собственный GLSL. Если импортируешь папку вместо одного JSON, можно указать в манифесте `fragmentFile` с именем файла шейдера в той же папке.
+1. Open **Plugins → Import JSON** and choose the file.
+2. Add **Luma Tint**, wire a texture to its first input and preview its output.
+3. At `uAmount = 0` the image should match the original. At `uAmount = 1` expect the full tint. Toggle `uCool` to test a boolean uniform. Bind `uAmount` to an LFO to test timeline evaluation.
+4. To create a variant, assign a new `id`, descriptive `name`, inputs, parameters and GLSL. If importing a folder, `fragmentFile` can name a shader file in that same folder.
 
-**Контракт.** Плагин принимает от 0 до 4 текстур и выдаёт одну текстуру. `uTexture0`–`uTexture3` соответствуют индексам входов. `vUv` — координаты выборки, `uResolution` — размер, `uTime` — время в секундах. `float`, `int`, `bool` и `choice` — типы параметров манифеста. Для `choice` GLSL получает индекс как `int`. Имена uniform должны быть уникальными. Префикс `gl_` и встроенные имена текстур, размера и времени зарезервированы. Манифест поддерживает до 16 параметров, фрагмент — до 24 000 символов.
+**Plugin contract**
 
-| Поле | Что записать для нового плагина |
+A plugin accepts 0–4 textures and returns one. `uTexture0`–`uTexture3` match input indices. `vUv` gives sampling coordinates, `uResolution` gives dimensions and `uTime` is in seconds. Supported manifest types are `float`, `int`, `bool` and `choice`. GLSL receives a choice index as an `int`. Uniform names must be unique. The `gl_` prefix and built-in texture, resolution and time names are reserved. Limits are 16 parameters and 24,000 fragment characters.
+
+| Field | What to supply |
 | --- | --- |
-| `id` | От 1 до 64 латинских букв, цифр, точек, дефисов и подчёркиваний. Первый символ — буква или цифра. |
-| `name` | Понятное имя длиной до 96 символов. |
-| `inputs` | Массив `{"name":"Имя порта","type":"texture"}` в порядке подключения. Для генератора используй пустой массив. |
-| `outputs` | Массив с одним портом формата `{"name":"Результат","type":"texture"}`. |
-| `parameters` | У каждого элемента есть `name`, `uniform`, `type`, `default`. Для чисел укажи `min`, `max` и `step`. Для `choice` добавь `choices` с вариантами в порядке индексов. Для `bool` значение по умолчанию `true` или `false`. |
-| `fragment` | Встроенная строка GLSL с экранированными переносами. Для импорта папки допустим отдельный файл через `fragmentFile`. |
+| `id` | 1–64 ASCII letters, digits, dots, hyphens or underscores. Start with a letter or digit. |
+| `name` | A clear name up to 96 characters. |
+| `inputs` | An ordered array of ports like `{"name":"Source","type":"texture"}`. Use an empty array for a generator. |
+| `outputs` | An array with one port such as `{"name":"Result","type":"texture"}`. |
+| `parameters` | Each entry needs `name`, `uniform`, `type` and `default`. For numbers add `min`, `max` and `step`. For `choice` supply `choices` in index order. A `bool` defaults to `true` or `false`. |
+| `fragment` | Inline GLSL with escaped newlines. Folder imports can specify a separate file via `fragmentFile`. |
 
-Отличай значение по умолчанию манифеста от значения экземпляра в проекте. Например, если `plugin.parameters[0]` описывает `uAmount` с default 0.6, то `values:[0.2]` в конкретной ноде задаёт 0.2. Плагин сохраняется в самой ноде проекта, поэтому открывай исправленный `.touchsensor.json` и проверяй именно его манифест. Схема параметров внутри `plugin` должна соответствовать uniform-функциям и типам в GLSL. Для проверки смешивания начни с одной почти прозрачной текстуры и второй непрозрачной. Для генератора проверь крайние координаты и разные пропорции холста.
+Instance values override manifest defaults. If `plugin.parameters[0]` defines `uAmount` with a default of 0.6, `values:[0.2]` makes that instance use 0.2. The node embeds its own manifest, so inspect it in the actual `.touchsensor.json` after editing. Match parameter types and uniform declarations in GLSL. Test mixers with a nearly transparent texture and an opaque one. For generators test extreme coordinates and several canvas aspect ratios.
 
-Используй GLSL ES 1.00 как базовый вариант. Мобильный рендерер умеет адаптировать некоторые конструкции GLSL TOP, включая `vUV`, `sTD2DInputs` и `TDOutputSwizzle`. При переносе проверяй граф и компиляцию шейдера по отдельности. Для работы с локальными файлами, экраном и микрофоном используй существующие входные ноды приложения.
+Start with GLSL ES 1.00. The mobile renderer adapts some GLSL TOP constructs, including `vUV`, `sTD2DInputs` and `TDOutputSwizzle`. Verify graph import and shader compilation separately. Use existing input nodes for local files, screen and microphone access.
 
-## 5. Сценарий C. Добавь встроенную Java-ноду
+## 5. Add a built-in Java node
 
-Ниже описан порядок добавления новой ноды на примере уже реализованного **Clamp**. Используй `MATH_CLAMP` как ориентир. Для нового оператора выбери уникальный идентификатор. Текущий Clamp обрабатывает шесть каналов.
+Follow the existing **Clamp** implementation in `MATH_CLAMP`. Choose a unique ID for the new operator. The current Clamp handles six channels.
 
-1. **Модель.** Для аналога объяви константу по образцу `MATH_CLAMP` в `GraphDocument.Type` с одним входом и двумя параметрами, например Min = 0 и Max = 1. В `category()` назначь `MATH`. Реши отдельно, сколько каналов выдаёт оператор. Для одного `chan1` переиспользуй существующие правила доступности каналов.
-2. **Вычисление.** Добавь ветку по образцу `case MATH_CLAMP:` в `ValueSignals`. Считай вход `chan1`, при пустом входе используй 0. Нормализуй переставленные границы через `min` и `max`, затем верни число существующим методом `one(...)`. Проверь значения ниже границы, на ней, внутри диапазона и выше.
-3. **Интерфейс.** Убедись, что тип появился в категории MATH и его параметры показываются в инспекторе. Проверь подключение к другой числовой ноде и назначение `chan1` параметру Transform. Если подходящая документация есть у ноды Math, добавь ветку в `NodeReference`.
-4. **Хранение.** Сохраняй старые имена `Type` и порядок параметров. Новый параметр существующей ноды добавляй в конец и подбирай значение по умолчанию для старого файла. Меняй версию и миграцию вместе, если контракт старых сохранений уже не описывает новую структуру.
-5. **Проверка.** Напиши небольшой JSON с входным `MATH_CONSTANT` и `MATH_CLAMP`. Проверь импорт, результат, повторное сохранение, возврат к старому проекту и поведение при ошибке связи. Собери APK.
+1. **Model** — Declare a constant in `GraphDocument.Type` following `MATH_CLAMP` with one input and two controls such as Min = 0 and Max = 1. Return `MATH` from `category()`. Decide the output channel count. For a single `chan1` reuse the existing channel availability rules.
+2. **Evaluation** — Add a branch in `ValueSignals` modeled on `case MATH_CLAMP:`. For a one-channel version read `chan1`, default to 0 if disconnected, normalize reversed limits with `min` and `max` and return the result through `one(...)`. Test below, at, inside and above the limits.
+3. **UI** — Verify that MATH lists the type and the inspector shows its controls. Connect a numeric node and bind `chan1` to Transform. Add a `NodeReference` entry where relevant Math documentation exists.
+4. **Storage** — Preserve existing `Type` names and parameter order. Append parameters with backward-compatible defaults. Update the schema version and migration together if older saves need conversion.
+5. **Verification** — Make a small JSON project with `MATH_CONSTANT` feeding `MATH_CLAMP`. Check import, output, resaving, reopening a previous project and invalid connections. Build the APK.
 
-Для нового **TOP** используй аналогичную последовательность. Добавь полную реализацию в нужную ветку `TopRaster` или другой поддерживаемый путь вычисления. Для источника, эффекта с несколькими входами или операции с историей проверь достижимость всех входов из плана рендера. Если операция реализована и в растровом, и в GPU-пути, проверяй одинаковую семантику параметров и альфы. Для **AUDIO** отдельно определи, что выдаётся в формулы, можно ли прослушать сигнал и кто владеет захватом или декодером.
+For a **TOP**, implement the operation in `TopRaster` or another supported evaluation path. For sources, multiple inputs and temporal operations, verify the render plan reaches every dependency. Compare parameter and alpha behavior across raster and GPU implementations. For **AUDIO**, define expression channels, playback support and capture or decoder ownership.
 
-### Когда менять только плагин
+### When to use a plugin
 
-Если задача целиком выражается фрагментным шейдером, начни с JSON-плагина. Для эффекта достаточно существующих текстурных входов и параметров, поэтому редактор и механизм сохранения проекта остаются общими. Java нужна, когда требуются правки поведения Android, собственное долгоживущее состояние, передача числовых каналов или другой контракт выполнения.
+If a fragment shader can implement the operation, start with a JSON plugin. Existing texture inputs and parameters let it share the editor and project storage. Use Java for Android behavior, persistent runtime state, numeric channels or a different execution contract.
 
-## 6. Сборка, проверка и выдача
+## 6. Build, verify and deliver
 
-Проект собирается из корня через Gradle Wrapper. Используй JDK 17, Android SDK Platform 35 и Build Tools 35.0.0. При первой сборке потребуются Gradle и зависимости, указанные в проекте.
+Run the Gradle Wrapper from the project root with JDK 17, Android SDK Platform 35 and Build Tools 35.0.0. The first build requires Gradle and the declared dependencies.
 
 ```sh
 ./gradlew assembleDebug lintDebug
 ```
 
-Путь debug APK — `app/build/outputs/apk/debug/app-debug.apk`. Для Windows PowerShell используй `.\gradlew.bat assembleDebug lintDebug`. При сборке без Android Studio задай `ANDROID_HOME` на установленный SDK. При наличии локального кэша Gradle можно использовать `--offline`.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. In Windows PowerShell run `.\gradlew.bat assembleDebug lintDebug`. Without Android Studio, point `ANDROID_HOME` to the installed SDK. Use `--offline` with a populated Gradle cache.
 
-| Что изменилось | Минимальная проверка |
+| Change | Minimum checks |
 | --- | --- |
-| Формат проекта | Открытие всех примеров, экспорт и повторный импорт, открытие старого JSON, понятная ошибка для неверного типа, порта, ссылки и формулы. Список проектов при неудачном импорте должен остаться прежним. |
-| Ритм и частицы | Запусти `tools/export-check/run.sh`. В `RhythmCheck` проверяются частоты таймлайна, шаги, шаблоны, дублирование, альфа, перемотка и сравнение кадров обычной и ускоренной сессий. |
-| Нода | Проверка модели, проводов, сериализации, отсутствующего входа, границ параметров и привязок. Для текстур также проверить RGB и альфу на разных размерах входов. |
-| Временная операция | Одинаковая позиция кадра, переход назад, сброс, независимые экземпляры и согласованный порядок кадров. |
-| Плагин | Прочитать JSON через `NodePlugin.fromJson`, проверить арность и параметры, скомпилировать фрагмент и отрисовать ожидаемый результат при значениях по умолчанию. |
-| Экранный доступ | Отдельно проверить отказ в каждом разрешении, остановку, отзыв захвата, смену конфигурации и сценарий Screen In → Screen Out. Поведение поверх приложений проверять на телефоне. |
-| Релиз | Собрать debug APK, проверить версию и подпись, затем повторить `assembleDebug` из распакованного исходного архива. |
+| Project format | Open every example, export and reimport, load legacy JSON and check clear errors for invalid types, ports, references and expressions. Failed imports must leave the project list intact. |
+| Rhythm and particles | Run `bash tools/export-check/run.sh`. `RhythmCheck` covers timeline rates, steps, templates, duplication, alpha, seeking and normal versus optimized frame output. |
+| Node | Check model, wiring, serialization, missing inputs, parameter limits and bindings. For textures test RGB and alpha at different input sizes. |
+| Temporal operation | Repeat the same frame, seek backward, reset, test independent instances and verify frame order. |
+| Plugin | Read JSON with `NodePlugin.fromJson`, verify input count and parameters, compile the fragment and check the default image. |
+| Screen access | Test each permission denial, stop, capture revocation, configuration changes and Screen In → Screen Out. Check overlays on a phone. |
+| Release | Build the debug APK, verify version and signature and repeat `assembleDebug` from the extracted source archive. |
 
-Эмулятор не запускай. Для модели и формул доступны проверки на JVM, для GLSL — проверка компиляции шейдера подходящим инструментом, для проекта — сборка и lint. Об успешной работе на устройстве сообщай только после проверки на физическом телефоне.
+Follow the user’s device or emulator preference for Android tests. Use JVM checks for models and expressions, a shader compiler for GLSL and Gradle build and lint for the project. Only report physical phone results after testing on a real phone.
 
-К каждому итоговому APK приложи ZIP с исходниками той же версии. Включи `SKILL.md`, `examples/`, манифест, ресурсы и Gradle Wrapper. Кэш, локальный путь к SDK, ключ подписи и промежуточные APK в исходный архив не нужны. Если пользователь попросил выгрузку чата, приложи её отдельными файлами.
+Pair each delivered APK with a source ZIP of the same version. Include `SKILL.md`, `examples/`, manifest, resources and Gradle Wrapper. Exclude caches, local SDK paths, signing keys and intermediate APKs. If a chat export is requested, keep it separate.
 
-## 7. Сценарии с файлами, аудио и экраном
+## 7. Files, audio and screen workflows
 
-### Обработка файла и воспроизводимый MP4
+### Process a file and export a repeatable MP4
 
-В этом примере одна и та же дорожка может и управлять поворотом, и звучать на выходе. Подбери видеоклип с аудиодорожкой. После импорта открой `Movie` и `Song` по очереди и выбери файл. В `Song` можно выбрать и отдельный аудиофайл.
+Here the same soundtrack drives rotation and plays through the output. Pick a video with audio. After importing, select the file in both `Movie` and `Song`. You can also select a separate audio file in `Song`.
 
 ```json
 {
   "format": "TouchSensorProject",
   "version": 2,
-  "name": "Поворот от уровня звука",
+  "name": "Audio-driven rotation",
   "settings": {"width": 1080, "height": 1080, "fps": 30, "durationUnit": "SECONDS", "durationSeconds": "8.5"},
   "graph": {
     "previewId": "out",
@@ -554,15 +567,15 @@ void main() {
 }
 ```
 
-Числовая цепочка `Song → Analysis` обрабатывает признаки звука. Отдельная цепочка `Song → Speakers` задаёт слышимую дорожку. Файловый экспорт читает клип по времени проекта и включает выбранную дорожку, когда разрешён звук в настройках экспорта. Проверь холст 1080×1080 и 255 кадров при 30 FPS. Если граф выглядит статичным или аудио тихое, проверь сам файл, уровень `rms`, переключатель воспроизведения у `AUDIO_FILE`, громкость и `Active` у `AUDIO_OUT`.
+The numeric route `Song → Analysis` extracts features. `Song → Speakers` supplies the audible track. File export samples video on project time and includes the selected track when audio is enabled. Expect 1080×1080 and 255 frames at 30 FPS. If motion is absent or audio is quiet, check the file, `rms`, playback on `AUDIO_FILE`, volume and `Active` on `AUDIO_OUT`.
 
-### Живой экран и запись
+### Live screen and recording
 
 ```json
 {
   "format": "TouchSensorProject",
   "version": 2,
-  "name": "Инверсия экрана",
+  "name": "Screen inversion",
   "settings": {"width": 1280, "height": 720, "fps": 30, "durationUnit": "FRAMES", "durationFrames": 300},
   "graph": {
     "previewId": "effect",
@@ -579,32 +592,32 @@ void main() {
 }
 ```
 
-- Для просмотра в редакторе открой `PhoneScreen` и запусти захват через системный диалог. `previewId: "effect"` показывает обработанную текстуру.
-- Для вывода поверх приложения используй доступное действие в `DisplayEffect`. Приложение само запрашивает нужный режим системного захвата. Действие «Показать обработанный снимок» подходит для кадра всего экрана.
-- Чтобы записать живой результат в MP4, запусти захват и открой «Запись вывода» в редакторе. Живая запись заканчивается по кнопке «Стоп». Обычный экспорт MP4 отклоняет граф, если для результата требуются экран, камера или микрофон. Это относится и к микрофону, который влияет на картинку только через формулу.
-- Нажми «Остановить экранную сессию» в инспекторе или останови её через уведомление. Смена источника, размера, блокировка и отзыв разрешения проверяются на физическом телефоне.
+- Open `PhoneScreen` and approve capture in Android’s dialog. `previewId: "effect"` previews the processed texture.
+- For an overlay use the available action in `DisplayEffect`. The app requests the appropriate capture mode. Choose **Show processed screenshot** for a full-screen still.
+- To record live output to MP4, start capture and open **Record output** in the editor. Tap **Stop** to finish. Regular MP4 export rejects graphs that depend on the screen, camera or microphone, even if the microphone drives an image only through an expression.
+- Tap **Stop screen session** in the inspector or stop via the notification. Check source changes, resize, locking and permission revocation on a physical phone.
 
-### Сцена GEO и анимация
+### GEO scenes and animation
 
-В меню **+ → GEO** добавь Box, Transform 3D и Color. Соедини их в этом порядке, затем подключи Color к `Render 3D` из TOP. Выход Render 3D можно отправить в Output, Composite или любой другой текстурный вход.
+In **+ → GEO** add Box, Transform 3D and Color. Connect them in order, then wire Color to `Render 3D` under TOP. Send Render 3D to Output, Composite or another texture input.
 
-Ноды GEO передают модели в координатах XYZ. У Transform 3D сначала применяется масштаб, затем повороты по осям X, Y и Z, затем смещение. Операция влияет на все модели входной группы. Merge объединяет ветки и сохраняет цвет каждой. Чтобы повернуть всю сцену, поставь Transform 3D после Merge.
+GEO nodes pass XYZ models. Transform 3D applies scale, then rotations around X, Y and Z, then translation to every model in the input group. Merge combines branches and retains their colors. Place Transform 3D after Merge to rotate the whole scene.
 
-Подключать MATH и AUDIO к портам GEO не требуется. Чтобы поворачивать модель вокруг Y, добавь `MATH_TIMELINE` с именем `Clock` и запиши `"bindings": {"4": "Clock.seconds * 60"}` у `GEO_TRANSFORM`. Номер 4 относится к параметру поворота Y. Для камеры можно аналогично анимировать позицию или цель. [Geometry Studio](examples/geometry-scene.touchsensor.json) содержит полный пример с тором, сферой и плоскостью.
+Drive GEO parameters through MATH or AUDIO bindings. For Y rotation, name a `MATH_TIMELINE` node `Clock` and add `"bindings": {"4": "Clock.seconds * 60"}` to `GEO_TRANSFORM`. Index 4 is Y rotation. Animate camera position or target similarly. [Geometry Studio](examples/geometry-scene.touchsensor.json) includes a torus, a sphere and a plane.
 
-Рендерер использует глубину, направленный свет и фоновое освещение. Модели окрашиваются сплошным RGB; альфа Render 3D относится к фону. Для наложения 3D на изображение оставь альфу фона равной нулю и отправь Render 3D на передний вход Composite. Для MP4 сначала собери нужный фон в графе. Покадровый 3D-рендер выполняется на CPU, поэтому для тяжёлой сцены можно снизить детализацию моделей или разрешение предпросмотра.
+Rendering uses depth, directional light and ambient light. Models use solid RGB. Render 3D alpha controls the background. For an overlay set background alpha to zero and feed Render 3D into Composite’s foreground input. Build the intended background in the graph before MP4 export. Per-frame 3D rendering runs on the CPU. Reduce mesh detail or preview resolution for heavy scenes.
 
-В каркасном режиме линии скрываются за ближайшей поверхностью. Когда модель пересекает край кадра или ближнюю плоскость камеры, рендерер обрезает существующие линии по границе и сохраняет глубину. Для регрессии проверь две перекрывающиеся плоскости с разными цветами и поменяй их местами на входах Merge.
+In wireframe mode the nearest surface hides lines behind it. At the viewport or near plane, the renderer clips existing edges and preserves depth. Test overlapping planes with different colors and swap their order on Merge.
 
-### Процедурный узор с анимацией от таймлайна
+### Animate a procedural pattern from project time
 
-Создай `Checkerboard` и подключи его к `Kaleidoscope`, а `Kaleidoscope` — к `Output`. Добавь `Timeline` из раздела MATH, назови его `Clock` и привяжи угол поворота калейдоскопа формулой `Clock.seconds * 45`. При перемотке поворот рассчитывается по выбранному кадру. Провод между `Timeline` и TOP не нужен.
+Connect `Checkerboard` → `Kaleidoscope` → `Output`. Add `Timeline` under MATH, name it `Clock` and bind the kaleidoscope rotation to `Clock.seconds * 45`. Seeking recomputes rotation from the selected frame. The expression supplies the signal without a wire to the TOP.
 
-В JSON для калейдоскопа это `"type": "KALEIDOSCOPE", "bindings": {"1": "Clock.seconds * 45"}`. Если нужны резкие скачки угла, подай `Clock` на вход `Quantize`, оставь шаг `0.25` и замени формулу на `Quantize1.chan1 * 45`. Привяжи число секторов к `Random1.chan1` формулой `3 + Random1.chan1 * 9`, чтобы узор менялся по воспроизводимой последовательности.
+The kaleidoscope uses `"type": "KALEIDOSCOPE", "bindings": {"1": "Clock.seconds * 45"}`. For stepped motion connect `Clock` to `Quantize` with step `0.25` and use `Quantize1.chan1 * 45`. To vary the sector count predictably bind it to `3 + Random1.chan1 * 9`.
 
-### Ритм, секвенсор и частицы
+### Rhythm, sequencer and particles
 
-Доступны с 0.8.8. Открой **Проекты → Примеры → Pulse Garden · частицы** или прочти [исходный JSON](examples/pulse-garden.touchsensor.json). Для простого проекта используй следующую цепочку. Сохрани этот блок как UTF-8 с расширением `.touchsensor.json`.
+Available since 0.8.8. Open **Projects → Examples → Pulse Garden · particles** or inspect the [source JSON](examples/pulse-garden.touchsensor.json). For a smaller example save this block as UTF-8 with the extension `.touchsensor.json`.
 
 ```json
 {
@@ -632,1036 +645,1522 @@ void main() {
 }
 ```
 
-Первый провод передаёт прошедшие доли. Второй управляет энергией частиц. В двух выражениях меняются радиус кольца и размер точек. Для реакции на музыку замени второй провод сигналом `AUDIO_ANALYZE`. Для слышимого трека подключи исходный `AUDIO_FILE` также к `AUDIO_OUT`. Beat не определяет автоматически темп по записи. Его можно настучать вручную. MP4 с обычным фоном получишь, если положишь частицы на `RAMP` через `TOP_OVER` с частицами на входе 0.
+The first wire carries elapsed beats. The second controls particle energy. Two expressions change ring radius and dot size. For music reaction replace the second wire with `AUDIO_ANALYZE`. For playback also connect the original `AUDIO_FILE` to `AUDIO_OUT`. Set Beat manually or tap the tempo. It does not detect tempo from a recording. For a background in MP4, use `TOP_OVER` with particles on input 0 and `RAMP` on input 1.
 
-Длина одного прохода в секундах при прямом ходе равна `число шагов × 60 / (BPM × шагов на долю)`. В примере это 2 секунды. За 120 кадров при 30 FPS проходят два цикла. Для бесшовного повтора подбирай длительность, где укладываются целые циклы секвенсора, тактов и жизни частиц. Проверь также, что формулы параметров периодичны. Для плавного перехода от конца в начало не добавляй копию первого кадра.
+A forward pass lasts `steps × 60 / (BPM × steps per beat)` seconds. Here it takes two seconds, so 120 frames at 30 FPS contain two passes. For a seamless loop fit whole sequencer cycles, bars and particle lifetimes into the duration. Keep parameter expressions periodic. Omit the repeated first frame at the end.
 
-**Дублирование ноды.** Внизу инспектора выбери **Дублировать ноду**. У копии будут уникальные `id` и имя. Копируются все входные порты, ссылки Select и Feedback, настройка плагина, текст, URI и подпись файла, ключи, формулы, усиления, смещения и общие параметры. Копия читает прежние источники. Если нужен независимый управляющий сигнал, продублируй и его, затем замени привязку. Текущий вывод и потребители остаются у оригинала. Отмена удаляет всю копию за одно действие. Копирование не включает захват, микрофон, экспорт или сервер и не дублирует данные файлов.
+**Duplicate a node**
 
-### Каналы AUDIO и MATH
+Choose **Duplicate node** at the bottom of the inspector. The copy gets a unique `id` and name. It retains incoming wires, Select and Feedback references, plugin settings, text, URI, file label, keys, expressions, gains, offsets and common parameters. It reads the same sources. Duplicate a controller and update the binding for independent motion. Output selection and downstream wires stay with the original. One undo removes the copy. Duplication does not start capture, microphone, export or a server, or copy file contents.
 
-| Какие ноды дают каналы | Доступные имена и назначение |
+### AUDIO and MATH channels
+
+| Source nodes | Channel names and meaning |
 | --- | --- |
-| `MATH_CONSTANT`, `MATH_NULL`, `MATH_OP`, `MATH_RANGE` | `chan1`–`chan6` в порядке индексов. `value` — псевдоним `chan1`. |
-| `MATH_CLAMP`, `MATH_QUANTIZE`, `MATH_LOGIC`, `MATH_COMPARE`, `MATH_TRIG`, `MATH_MIX` | `chan1`–`chan6`. Каждая пара одноимённых входных каналов обрабатывается отдельно. Доля смешивания у Mix берётся из `chan1` третьего входа. |
-| `MATH_RANDOM` | `chan1` или `value`. Результат определяется seed и временем. При нулевой частоте значение постоянно. |
+| `MATH_CONSTANT`, `MATH_NULL`, `MATH_OP`, `MATH_RANGE` | `chan1`–`chan6` in index order. `value` aliases `chan1`. |
+| `MATH_CLAMP`, `MATH_QUANTIZE`, `MATH_LOGIC`, `MATH_COMPARE`, `MATH_TRIG`, `MATH_MIX` | `chan1`–`chan6`. Each matching channel pair is evaluated separately. Mix reads the mixing fraction from `chan1` on input 2. |
+| `MATH_RANDOM` | `chan1` or `value` depends on seed and time. Zero frequency produces a constant. |
 | `MATH_BEAT` | `beats`, `phase`, `pulse`, `count`, `bar`, `accent` |
 | `MATH_SEQUENCER` | `value`, `index`, `phase`, `gate`, `raw`, `cycle` |
-| `MATH_ANIMATION` | `chan1` / `value` — интерполяция ключевых кадров. Позицию задаёт таймлайн или первый входной канал. |
-| `MATH_TIMELINE` | `seconds` / `chan1` — секунды, `frame` / `chan2` — кадр с нуля, `phase` / `chan3` — дробная часть секунды, `milliseconds` / `chan4` — миллисекунды. |
-| `LFO`, `AUDIO_LFO` | `chan1` или `value`. Частота задаётся в герцах, фаза — в оборотах. Октава на порту 0 умножает частоту на `2^октава`, порт 1 сбрасывает фазу. |
-| `AUDIO_COUNT` | `chan1`, `value` и `count`. Событие определяется пересечением порога. Сигнал сброса подключай к порту 1, изменяемый шаг — к порту 2. |
-| `AUDIO_IN`, `AUDIO_FILE`, `AUDIO_ANALYZE`, `AUDIO_NULL` | `chan1` — основной канал. `rms` / `level` / `chan2` — среднеквадратический уровень. `peak` / `chan3` — пик. `bass` / `low` / `chan4`, `mid` / `middle` / `chan5`, `treble` / `high` / `chan6` — полосы частот. `AUDIO_ANALYZE.values[0]` выбирает, что копируется в `chan1`. |
-| `AUDIO_OUT` | Конечная нода маршрута воспроизведения. Формулы берут каналы у источника или анализатора. |
+| `MATH_ANIMATION` | `chan1` or `value` interpolates keys at the timeline position or first input channel. |
+| `MATH_TIMELINE` | `seconds` / `chan1` in seconds, `frame` / `chan2` zero-based frame, `phase` / `chan3` fractional second, `milliseconds` / `chan4` in milliseconds. |
+| `LFO`, `AUDIO_LFO` | `chan1` or `value`. Frequency is in hertz, phase in turns. Input 0 multiplies frequency by `2^octaves` and input 1 resets phase. |
+| `AUDIO_COUNT` | `chan1`, `value` and `count`. Threshold crossings trigger events. Connect reset to input 1 and a variable step to input 2. |
+| `AUDIO_IN`, `AUDIO_FILE`, `AUDIO_ANALYZE`, `AUDIO_NULL` | `chan1` is the primary channel. `rms` / `level` / `chan2` is root mean square. `peak` / `chan3` gives peak level. `bass` / `low` / `chan4`, `mid` / `middle` / `chan5` and `treble` / `high` / `chan6` give frequency bands. `AUDIO_ANALYZE.values[0]` selects the feature copied to `chan1`. |
+| `AUDIO_OUT` | Playback endpoint. Read expression channels from the source or analyzer. |
 
-`AUDIO_IN` снимает уровни с микрофона после системного разрешения. `AUDIO_LFO`, `AUDIO_COUNT` и MATH дают управляющие числа. Для слышимого сигнала используй `AUDIO_FILE → AUDIO_OUT`. Между ними допустимы прозрачные для маршрутизации `AUDIO_NULL`, `MATH_NULL` и `AUDIO_ANALYZE`. Громкость воспроизведения вычисляется из сохранённых параметров файла и выхода, с ограничением от 0 до 1. Эффекты над числовыми признаками отдельно влияют на формулы. Для параметров звукового выхода, захвата и других системных функций проверяй вызовы в `MainActivity` и `GraphDocument.resolveAudioRoute`: числовой результат формулы внутри графа и сохранённое значение, переданное Android, могут отличаться.
+`AUDIO_IN` measures microphone levels after system permission. `AUDIO_LFO`, `AUDIO_COUNT` and MATH produce control values. For audible playback use `AUDIO_FILE → AUDIO_OUT`. `AUDIO_NULL`, `MATH_NULL` and `AUDIO_ANALYZE` can pass this route through. Playback volume uses stored file and output settings clamped to 0–1. Processing numeric features affects expressions separately. For playback, capture and other system functions check `MainActivity` and `GraphDocument.resolveAudioRoute`. An evaluated graph value can differ from the stored value sent to Android.
 
-## 8. Каталог нод и параметров
+## 8. Node and parameter catalog
 
-Таблицы ниже описывают схему создания проектов, включая все ID типов и порядок полей. Индексация начинается с **нуля**. Когда редактируешь `values`, можно оставить хвост массива отсутствующим. Для пропуска отдельного промежуточного значения используй `null`, тогда применяется значение по умолчанию. В параметрах с выбором записывай число из таблицы, переключатели записывай как 0 или 1. Имена в таблицах — подписи для человека.
+These tables give type IDs and field order. Indices start at **zero**. Omit trailing `values` entries to use defaults. Insert `null` to skip a middle entry. Store enum indices as numbers and toggles as 0 or 1. Parameter labels are for display.
 
-**Диапазон интерфейса** описывает ползунок и рекомендуемые значения. Числовые JSON-значения могут быть шире диапазона интерфейса, если они конечны. В вычислениях применяются пределы самой операции. Например, `TEXTURE_3D` обрезает глубину и шаг до 1…120, `BLUR` ограничивает радиус, а `AUDIO_FILE` использует скорость в пределах 0.05…8. Большое число в JSON не повышает лимиты Android, доступную память, пропускную способность кодека или разрешение захвата. Для точных пределов читай `GraphDocument.Step.safeValue` и код конкретной ноды.
+**UI ranges** describe sliders and recommended values. JSON can contain finite numbers outside these ranges. Each operation enforces its own limits. `TEXTURE_3D` clamps depth and step to 1…120, `BLUR` caps radius and `AUDIO_FILE` uses speeds from 0.05 to 8. Android, available memory, codec throughput and capture resolution still impose limits. Check `GraphDocument.Step.safeValue` and the node implementation.
 
-У `common` есть свой порядок индексов, отдельный от параметров ноды. Пример `"common": [0, 640, 360, 0, 1, 0.7]` даёт подгонку TOP в холст 640×360 через Contain с линейным фильтром и непрозрачностью 0.7. Размер итогового MP4 по-прежнему берётся из настроек проекта. Для `SCREEN_OUT` системная непрозрачность слоя задаётся `values[0]`; общие параметры ноды описывают текстуру. Этот системный параметр в `bindings` недоступен.
+`common` has an independent index order. `"common": [0, 640, 360, 0, 1, 0.7]` fits the TOP to 640×360 using Contain, linear filtering and opacity 0.7. The final MP4 still uses project dimensions. On `SCREEN_OUT`, `values[0]` sets system window opacity and common settings affect the texture. The system control is unavailable in `bindings`.
 
-У `COMPOSITE` параметр 12 отвечает за совместимость старых проектов. Используй значение по умолчанию для нового графа. При `Over` передний слой подключай на индекс 0, фон — на 1. При воспроизведении перенесённого проекта сохрани исходный режим и порядок входов. У `GLSL` исходный фрагмент хранится в `text`, у `PLUGIN` типы uniform и значения по умолчанию находятся в `plugin.parameters`. Тип `PLUGIN` в каталоге использует динамические поля из манифеста.
+`COMPOSITE` parameter 12 preserves older behavior. Keep its default for new graphs. In Over mode use input 0 for foreground and 1 for background. Preserve mode and input order in migrated projects. `GLSL` keeps its fragment in `text`. `PLUGIN` reads uniform types and defaults dynamically from `plugin.parameters`.
 
-**Генерация JSON перед отправкой.** Сверь ID типов, прочитай таблицы единиц и портов, выбери выход, проверь все ссылки и формулы. Импортируй оба примера и новый проект через тот же парсер `TextProject.read`. Сравни исходный граф после повторного экспорта и импорта. Если используешь плагин, отдельно проверь манифест и компиляцию шейдера там, где это доступно. Сообщай, какой этап проверен.
+**Before delivering JSON**, check type IDs, units, ports, output, references and expressions. Run the examples and the new Nodes project through `TextProject.read`. For Timeline use `Timeline(String)`. Compare the graph after export and reimport. For plugins check the manifest and shader compilation separately where available. Report which checks ran.
 
-### Общие параметры `common`
+### Common parameters `common`
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Обход ноды | `0` | 0 = Выкл., 1 = Вкл. |
-| `1` | Ширина выхода, px (0 = авто) | `0` | `0…1920`, шаг `1` |
-| `2` | Высота выхода, px (0 = авто) | `0` | `0…1080`, шаг `1` |
-| `3` | Подгонка выхода | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
-| `4` | Фильтр выхода | `1` | 0 = Nearest, 1 = Linear |
-| `5` | Непрозрачность выхода | `1` | `0…1`, шаг `0.01` |
+| `0` | Bypass | `0` | 0 = Off, 1 = On |
+| `1` | Output width, px (0 = auto) | `0` | `0…1920`, step `1` |
+| `2` | Output height, px (0 = auto) | `0` | `0…1080`, step `1` |
+| `3` | Output fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `4` | Output filter | `1` | 0 = Nearest, 1 = Linear |
+| `5` | Output opacity | `1` | `0…1`, step `0.01` |
 
-### TOP · 102 типа
+### TOP · 102 types
 
-| ID типа | Название | Входы и назначение | Выход |
+| Type ID | Name | Inputs and purpose | Output |
 | --- | --- | --- | --- |
-| [`TOP_REGION`](#top_region) | Region FX | 0 = текстура | RGBA-текстура |
-| [`TOP_BALANCE`](#top_balance) | Image Balance | 0 = текстура | RGBA-текстура |
-| [`TOP_CLEANUP`](#top_cleanup) | Detail Repair | 0 = текстура | RGBA-текстура |
-| [`TOP_HUE_RANGE`](#top_hue_range) | Hue Range | 0 = текстура | RGBA-текстура |
-| [`TOP_MOTION_BLUR`](#top_motion_blur) | Lens Blur | 0 = текстура | RGBA-текстура |
-| [`TOP_CARD`](#top_card) | Picture Frame | 0 = текстура | RGBA-текстура |
-| [`TOP_MATTE_BARS`](#top_matte_bars) | Frame Matte | 0 = текстура | RGBA-текстура |
-| [`TOP_CAMERA_MOVE`](#top_camera_move) | Camera Move | 0 = текстура | RGBA-текстура |
-| [`TOP_MONTAGE`](#top_montage) | Montage | 0–5 = ветки TOP, порты A–F | RGBA-текстура |
-| [`TOP_PARTICLES`](#top_particles) | Particles | 0 = энергия (MATH или AUDIO, опционально) | RGBA-текстура |
-| [`VIDEO`](#video) | Movie File In | Без входов | RGBA-текстура |
-| [`IMAGE`](#image) | Image | Без входов | RGBA-текстура |
-| [`TRANSFORM`](#transform) | Transform | 0 = текстура | RGBA-текстура |
-| [`OUTPUT`](#output) | Output | 0 = текстура | Терминальный, исходящий провод недоступен |
-| [`BLOB_TRACK`](#blob_track) | Blob Track | 0 = текстура | RGBA-текстура |
-| [`CHROMA_KEY`](#chroma_key) | Chroma Key | 0 = текстура | RGBA-текстура |
-| [`BLUR`](#blur) | Blur | 0 = текстура | RGBA-текстура |
-| [`LEVEL`](#level) | Level | 0 = текстура | RGBA-текстура |
-| [`HSV_ADJUST`](#hsv_adjust) | HSV Adjust | 0 = текстура | RGBA-текстура |
-| [`INVERT`](#invert) | Invert | 0 = текстура | RGBA-текстура |
-| [`EDGE_DETECT`](#edge_detect) | Edge Detect | 0 = текстура | RGBA-текстура |
-| [`PIXELATE`](#pixelate) | Pixelate | 0 = текстура | RGBA-текстура |
-| [`MIRROR`](#mirror) | Mirror | 0 = текстура | RGBA-текстура |
-| [`THRESHOLD`](#threshold) | Threshold | 0 = текстура | RGBA-текстура |
-| [`NULL`](#null) | Null | 0 = текстура | RGBA-текстура |
-| [`COMPOSITE`](#composite) | Composite | 0–3 = визуальные входы 1–4, по умолчанию первый присоединённый слой поверх следующего | RGBA-текстура |
-| [`SWITCH`](#switch) | Switch | 0–3 = кандидаты, индекс переключения интерпретируется по параметрам ноды | RGBA-текстура |
-| [`SELECT`](#select) | Select | 0 проводных входов, источник задаёт referenceId | RGBA-текстура |
-| [`CACHE`](#cache) | Cache | 0 = текстура | RGBA-текстура |
-| [`FEEDBACK`](#feedback) | Feedback | 0 = источник и запасной начальный кадр, 1 = начальный кадр. `referenceId` задаёт цель для воспроизведения предыдущего результата. | RGBA-текстура |
-| [`TIME_MACHINE`](#time_machine) | Time Machine | 0 = кадр или Texture 3D, 1 = карта задержки | RGBA-текстура |
-| [`DISPLACE`](#displace) | Displace | 0 = изображение, 1 = карта смещения | RGBA-текстура |
-| [`NOISE`](#noise) | Noise | Без входов | RGBA-текстура |
-| [`RAMP`](#ramp) | Ramp | Без входов | RGBA-текстура |
-| [`CONSTANT`](#constant) | Constant | Без входов | RGBA-текстура |
-| [`CIRCLE`](#circle) | Circle | Без входов | RGBA-текстура |
-| [`RECTANGLE`](#rectangle) | Rectangle | Без входов | RGBA-текстура |
-| [`TEXT`](#text) | Text | Без входов | RGBA-текстура |
-| [`CROP`](#crop) | Crop | 0 = текстура | RGBA-текстура |
-| [`FIT`](#fit) | Fit | 0 = текстура | RGBA-текстура |
-| [`FLIP`](#flip) | Flip | 0 = текстура | RGBA-текстура |
-| [`RESOLUTION`](#resolution) | Resolution | 0 = текстура | RGBA-текстура |
-| [`TILE`](#tile) | Tile | 0 = текстура | RGBA-текстура |
-| [`CORNER_PIN`](#corner_pin) | Corner Pin | 0 = текстура | RGBA-текстура |
-| [`LENS_DISTORT`](#lens_distort) | Lens Distort | 0 = текстура | RGBA-текстура |
-| [`BLOOM`](#bloom) | Bloom | 0 = текстура | RGBA-текстура |
-| [`LUMA_BLUR`](#luma_blur) | Luma Blur | 0 = изображение, 1 = карта размытия | RGBA-текстура |
-| [`MONOCHROME`](#monochrome) | Monochrome | 0 = текстура | RGBA-текстура |
-| [`RGB_KEY`](#rgb_key) | RGB Key | 0 = текстура | RGBA-текстура |
-| [`MATTE`](#matte) | Matte | 0 = передний план, 1 = фон, 2 = маска. Если третьего входа нет, второй используется как маска | RGBA-текстура |
-| [`LOOKUP`](#lookup) | Lookup | 0 = изображение с индексами, 1 = таблица цвета | RGBA-текстура |
-| [`OPTICAL_FLOW`](#optical_flow) | Optical Flow | 0 = текстура | RGBA-текстура |
-| [`SLOPE`](#slope) | Slope | 0 = текстура | RGBA-текстура |
-| [`GLSL`](#glsl) | GLSL | 0–3 = текстуры uTexture0–uTexture3 | RGBA-текстура |
-| [`TEXTURE_3D`](#texture_3d) | Texture 3D | 0 = текстура | RGBA-текстура |
-| [`DEVICE_IN`](#device_in) | Device In | Без входов | RGBA-текстура |
-| [`CHECKERBOARD`](#checkerboard) | Checkerboard | Без входов | RGBA-текстура |
-| [`GRID`](#grid) | Grid | Без входов | RGBA-текстура |
-| [`KALEIDOSCOPE`](#kaleidoscope) | Kaleidoscope | 0 = текстура | RGBA-текстура |
-| [`SHARPEN`](#sharpen) | Sharpen | 0 = текстура | RGBA-текстура |
-| [`CHANNEL_SHUFFLE`](#channel_shuffle) | Channel Shuffle | 0 = основная текстура, 1 = дополнительная | RGBA-текстура |
-| [`POSTERIZE`](#posterize) | Posterize | 0 = текстура | RGBA-текстура |
-| [`ALPHA_LEVELS`](#alpha_levels) | Alpha Levels | 0 = текстура | RGBA-текстура |
-| [`GEO_RENDER`](#geo_render) | Render 3D | 0 = сцена GEO | RGBA-текстура |
-| [`PLUGIN`](#plugin) | Плагин | по манифесту, от 0 до 4 текстур в порядке inputs | RGBA-текстура |
-| [`SCREEN_IN`](#screen_in) | Screen In | Без входов | RGBA-текстура |
-| [`SCREEN_OUT`](#screen_out) | Screen Out | 0 = текстура | Терминальный, исходящий провод недоступен |
+| [`TOP_REGION`](#top_region) | Region FX | 0 = texture | RGBA texture |
+| [`TOP_BALANCE`](#top_balance) | Image Balance | 0 = texture | RGBA texture |
+| [`TOP_CLEANUP`](#top_cleanup) | Detail Repair | 0 = texture | RGBA texture |
+| [`TOP_HUE_RANGE`](#top_hue_range) | Hue Range | 0 = texture | RGBA texture |
+| [`TOP_MOTION_BLUR`](#top_motion_blur) | Lens Blur | 0 = texture | RGBA texture |
+| [`TOP_CARD`](#top_card) | Picture Frame | 0 = texture | RGBA texture |
+| [`TOP_MATTE_BARS`](#top_matte_bars) | Frame Matte | 0 = texture | RGBA texture |
+| [`TOP_CAMERA_MOVE`](#top_camera_move) | Camera Move | 0 = texture | RGBA texture |
+| [`TOP_MONTAGE`](#top_montage) | Montage | 0–5 = TOP branches on ports A–F | RGBA texture |
+| [`TOP_PARTICLES`](#top_particles) | Particles | 0 = energy (optional MATH or AUDIO) | RGBA texture |
+| [`VIDEO`](#video) | Movie File In | No inputs | RGBA texture |
+| [`IMAGE`](#image) | Image | No inputs | RGBA texture |
+| [`TRANSFORM`](#transform) | Transform | 0 = texture | RGBA texture |
+| [`OUTPUT`](#output) | Output | 0 = texture | Terminal node, no output wire |
+| [`BLOB_TRACK`](#blob_track) | Blob Track | 0 = texture | RGBA texture |
+| [`CHROMA_KEY`](#chroma_key) | Chroma Key | 0 = texture | RGBA texture |
+| [`BLUR`](#blur) | Blur | 0 = texture | RGBA texture |
+| [`LEVEL`](#level) | Level | 0 = texture | RGBA texture |
+| [`HSV_ADJUST`](#hsv_adjust) | HSV Adjust | 0 = texture | RGBA texture |
+| [`INVERT`](#invert) | Invert | 0 = texture | RGBA texture |
+| [`EDGE_DETECT`](#edge_detect) | Edge Detect | 0 = texture | RGBA texture |
+| [`PIXELATE`](#pixelate) | Pixelate | 0 = texture | RGBA texture |
+| [`MIRROR`](#mirror) | Mirror | 0 = texture | RGBA texture |
+| [`THRESHOLD`](#threshold) | Threshold | 0 = texture | RGBA texture |
+| [`NULL`](#null) | Null | 0 = texture | RGBA texture |
+| [`COMPOSITE`](#composite) | Composite | 0–3 = layers 1–4. By default the first connected layer is on top. | RGBA texture |
+| [`SWITCH`](#switch) | Switch | 0–3 = candidate inputs. The node settings determine how to interpret the index. | RGBA texture |
+| [`SELECT`](#select) | Select | No wired inputs. `referenceId` selects the source. | RGBA texture |
+| [`CACHE`](#cache) | Cache | 0 = texture | RGBA texture |
+| [`FEEDBACK`](#feedback) | Feedback | 0 = source and fallback initial frame, 1 = initial frame. `referenceId` selects the node whose previous output to read. | RGBA texture |
+| [`TIME_MACHINE`](#time_machine) | Time Machine | 0 = frame or Texture 3D, 1 = delay map | RGBA texture |
+| [`DISPLACE`](#displace) | Displace | 0 = image, 1 = displacement map | RGBA texture |
+| [`NOISE`](#noise) | Noise | No inputs | RGBA texture |
+| [`RAMP`](#ramp) | Ramp | No inputs | RGBA texture |
+| [`CONSTANT`](#constant) | Constant | No inputs | RGBA texture |
+| [`CIRCLE`](#circle) | Circle | No inputs | RGBA texture |
+| [`RECTANGLE`](#rectangle) | Rectangle | No inputs | RGBA texture |
+| [`TEXT`](#text) | Text | No inputs | RGBA texture |
+| [`CROP`](#crop) | Crop | 0 = texture | RGBA texture |
+| [`FIT`](#fit) | Fit | 0 = texture | RGBA texture |
+| [`FLIP`](#flip) | Flip | 0 = texture | RGBA texture |
+| [`RESOLUTION`](#resolution) | Resolution | 0 = texture | RGBA texture |
+| [`TILE`](#tile) | Tile | 0 = texture | RGBA texture |
+| [`CORNER_PIN`](#corner_pin) | Corner Pin | 0 = texture | RGBA texture |
+| [`LENS_DISTORT`](#lens_distort) | Lens Distort | 0 = texture | RGBA texture |
+| [`BLOOM`](#bloom) | Bloom | 0 = texture | RGBA texture |
+| [`LUMA_BLUR`](#luma_blur) | Luma Blur | 0 = image, 1 = blur map | RGBA texture |
+| [`MONOCHROME`](#monochrome) | Monochrome | 0 = texture | RGBA texture |
+| [`RGB_KEY`](#rgb_key) | RGB Key | 0 = texture | RGBA texture |
+| [`MATTE`](#matte) | Matte | 0 = foreground, 1 = background, 2 = mask. With two inputs, the second serves as the mask. | RGBA texture |
+| [`LOOKUP`](#lookup) | Lookup | 0 = index image, 1 = color lookup table | RGBA texture |
+| [`OPTICAL_FLOW`](#optical_flow) | Optical Flow | 0 = texture | RGBA texture |
+| [`SLOPE`](#slope) | Slope | 0 = texture | RGBA texture |
+| [`GLSL`](#glsl) | GLSL | 0–3 = textures uTexture0–uTexture3 | RGBA texture |
+| [`TEXTURE_3D`](#texture_3d) | Texture 3D | 0 = texture | RGBA texture |
+| [`DEVICE_IN`](#device_in) | Device In | No inputs | RGBA texture |
+| [`CHECKERBOARD`](#checkerboard) | Checkerboard | No inputs | RGBA texture |
+| [`GRID`](#grid) | Grid | No inputs | RGBA texture |
+| [`KALEIDOSCOPE`](#kaleidoscope) | Kaleidoscope | 0 = texture | RGBA texture |
+| [`SHARPEN`](#sharpen) | Sharpen | 0 = texture | RGBA texture |
+| [`CHANNEL_SHUFFLE`](#channel_shuffle) | Channel Shuffle | 0 = main texture, 1 = secondary texture | RGBA texture |
+| [`POSTERIZE`](#posterize) | Posterize | 0 = texture | RGBA texture |
+| [`ALPHA_LEVELS`](#alpha_levels) | Alpha Levels | 0 = texture | RGBA texture |
+| [`GEO_RENDER`](#geo_render) | Render 3D | 0 = GEO scene | RGBA texture |
+| [`PLUGIN`](#plugin) | Plugin | Manifest determines the order of 0–4 textures in `inputs` | RGBA texture |
+| [`SCREEN_IN`](#screen_in) | Screen In | No inputs | RGBA texture |
+| [`SCREEN_OUT`](#screen_out) | Screen Out | 0 = texture | Terminal node, no output wire |
 
-Остальные 35 TOP перечислены в [таблицах 0.8.4](#top--новые-типы-в-084).
+See the [other 35 TOPs](#top--additions-in-084) for their ports, behavior and parameter tables.
 
 #### VIDEO
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reads frames from a video file using the timeline, playback controls, or a fixed position.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Режим воспроизведения | `0` | 0 = Timeline, 1 = Sequential, 2 = Specify Index |
-| `1` | Воспроизведение | `1` | 0 = Выкл., 1 = Вкл. |
-| `2` | Скорость | `1` | `-16…16`, шаг `0.01` |
-| `3` | Позиция | `0` | `-1000000…1000000`, шаг `0.01` |
-| `4` | Единицы позиции | `0` | 0 = Movie Frames, 1 = Seconds, 2 = Fraction |
-| `5` | Cue | `0` | 0 = Выкл., 1 = Вкл. |
-| `6` | Cue, с | `0` | `0…2147483`, шаг `0.01` |
-| `7` | Обрезка | `0` | 0 = Выкл., 1 = Вкл. |
-| `8` | Начало, с | `0` | `0…2147483`, шаг `0.01` |
-| `9` | Конец, с (0 = конец файла) | `0` | `0…2147483`, шаг `0.01` |
-| `10` | До начала | `1` | 0 = Hold, 1 = Cycle, 2 = Mirror, 3 = Zero |
-| `11` | После конца | `1` | 0 = Hold, 1 = Cycle, 2 = Mirror, 3 = Zero |
-| `12` | Интерполяция кадров | `0` | 0 = Выкл., 1 = Вкл. |
-| `13` | Альфа в нижней половине | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Playback mode | `0` | 0 = Timeline, 1 = Sequential, 2 = Specify Index |
+| `1` | Playback | `1` | 0 = Off, 1 = On |
+| `2` | Speed | `1` | `-16…16`, step `0.01` |
+| `3` | Position | `0` | `-1000000…1000000`, step `0.01` |
+| `4` | Position units | `0` | 0 = Movie Frames, 1 = Seconds, 2 = Fraction |
+| `5` | Cue | `0` | 0 = Off, 1 = On |
+| `6` | Cue, s | `0` | `0…2147483`, step `0.01` |
+| `7` | Trim | `0` | 0 = Off, 1 = On |
+| `8` | Start, s | `0` | `0…2147483`, step `0.01` |
+| `9` | End, s (0 = end of file) | `0` | `0…2147483`, step `0.01` |
+| `10` | Before start | `1` | 0 = Hold, 1 = Cycle, 2 = Mirror, 3 = Zero |
+| `11` | After end | `1` | 0 = Hold, 1 = Cycle, 2 = Mirror, 3 = Zero |
+| `12` | Frame interpolation | `0` | 0 = Off, 1 = On |
+| `13` | Alpha in bottom half | `0` | 0 = Off, 1 = On |
 
 #### IMAGE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Loads a still image as a texture.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Альфа в нижней половине | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Alpha in bottom half | `0` | 0 = Off, 1 = On |
 
 #### TRANSFORM
 
-Используй отдельную таблицу [Transform](#параметры-transform) с именами полей и индексами привязок.
+Moves, scales, and rotates an image around an adjustable pivot.
+
+Use the separate [Transform parameters](#transform-parameters) table for named fields and binding indices.
 
 #### OUTPUT
 
-Собственных параметров в `values` нет.
+Marks the final image in a graph for preview or export.
+
+This node has no `values` parameters.
 
 #### BLOB_TRACK
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Tracks bright or dark regions across frames and marks them with boxes or center points.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Порог яркости | `0.6` | `0…1`, шаг `0.01` |
-| `1` | Мин. доля площади | `0.004` | `0…1`, шаг `0.001` |
-| `2` | Толщина рамки, px | `2` | `0…100`, шаг `0.1` |
-| `3` | Объединение при зазоре, px | `0` | `0…720`, шаг `0.1` |
-| `4` | Макс. дистанция движения, px | `154` | `0…1280`, шаг `0.1` |
-| `5` | Красный | `0.345` | `0…1`, шаг `0.01` |
-| `6` | Зелёный | `0.969` | `0…1`, шаг `0.01` |
-| `7` | Синий | `0.682` | `0…1`, шаг `0.01` |
-| `8` | Отступ рамки, px | `0` | `0…720`, шаг `0.1` |
-| `9` | Вес новой позиции | `0.55` | `0…1`, шаг `0.01` |
+| `0` | Brightness threshold | `0.6` | `0…1`, step `0.01` |
+| `1` | Min area fraction | `0.004` | `0…1`, step `0.001` |
+| `2` | Box width, px | `2` | `0…100`, step `0.1` |
+| `3` | Merge within gap, px | `0` | `0…720`, step `0.1` |
+| `4` | Max movement, px | `154` | `0…1280`, step `0.1` |
+| `5` | Red | `0.345` | `0…1`, step `0.01` |
+| `6` | Green | `0.969` | `0…1`, step `0.01` |
+| `7` | Blue | `0.682` | `0…1`, step `0.01` |
+| `8` | Box padding, px | `0` | `0…720`, step `0.1` |
+| `9` | New position weight | `0.55` | `0…1`, step `0.01` |
 | `10` | Mono Source | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB, 6 = RGBA |
-| `11` | Макс. доля площади | `1` | `0…1`, шаг `0.001` |
-| `12` | Delete Nearby Blobs | `0` | 0 = Выкл., 1 = Вкл. |
-| `13` | Макс. число областей | `24` | `1…128`, шаг `1` |
-| `14` | Интервал трекинга, мс | `66.67` | `0…500`, шаг `1` |
-| `15` | Непрозрачность рамки | `1` | `0…1`, шаг `0.01` |
-| `16` | Полярность | `0` | 0 = Bright, 1 = Dark |
-| `17` | Показывать | `0` | 0 = Box, 1 = Center, 2 = Both |
+| `11` | Max area fraction | `1` | `0…1`, step `0.001` |
+| `12` | Delete Nearby Blobs | `0` | 0 = Off, 1 = On |
+| `13` | Max regions | `24` | `1…128`, step `1` |
+| `14` | Tracking interval, ms | `66.67` | `0…500`, step `1` |
+| `15` | Box opacity | `1` | `0…1`, step `0.01` |
+| `16` | Polarity | `0` | 0 = Bright, 1 = Dark |
+| `17` | Display | `0` | 0 = Box, 1 = Center, 2 = Both |
 
 #### CHROMA_KEY
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Makes pixels near a selected hue transparent to remove a colored background.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Красный | `0` | `0…1`, шаг `0.01` |
-| `1` | Зелёный | `1` | `0…1`, шаг `0.01` |
-| `2` | Синий | `0` | `0…1`, шаг `0.01` |
-| `3` | Допуск | `0.35` | `0…1`, шаг `0.01` |
-| `4` | Мягкость | `0.12` | `0…1`, шаг `0.01` |
-| `5` | Метод | `0` | 0 = RGB distance, 1 = HSV range |
-| `6` | Оттенок от, ° | `80` | `0…360`, шаг `1` |
-| `7` | Оттенок до, ° | `160` | `0…360`, шаг `1` |
-| `8` | Насыщенность от | `0.3` | `0…1`, шаг `0.01` |
-| `9` | Насыщенность до | `1` | `0…1`, шаг `0.01` |
-| `10` | Яркость от | `0.2` | `0…1`, шаг `0.01` |
-| `11` | Яркость до | `1` | `0…1`, шаг `0.01` |
-| `12` | Вывод | `0` | 0 = Keyed image, 1 = Matte |
+| `0` | Red | `0` | `0…1`, step `0.01` |
+| `1` | Green | `1` | `0…1`, step `0.01` |
+| `2` | Blue | `0` | `0…1`, step `0.01` |
+| `3` | Tolerance | `0.35` | `0…1`, step `0.01` |
+| `4` | Softness | `0.12` | `0…1`, step `0.01` |
+| `5` | Method | `0` | 0 = RGB distance, 1 = HSV range |
+| `6` | Minimum hue, ° | `80` | `0…360`, step `1` |
+| `7` | Maximum hue, ° | `160` | `0…360`, step `1` |
+| `8` | Minimum saturation | `0.3` | `0…1`, step `0.01` |
+| `9` | Maximum saturation | `1` | `0…1`, step `0.01` |
+| `10` | Minimum brightness | `0.2` | `0…1`, step `0.01` |
+| `11` | Maximum brightness | `1` | `0…1`, step `0.01` |
+| `12` | Output | `0` | 0 = Keyed image, 1 = Matte |
 
 #### BLUR
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Softens an image by blurring neighboring pixels.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Радиус X, px | `6` | `0…32`, шаг `1` |
-| `1` | Радиус Y, px (−1 = X) | `-1` | `-1…1280`, шаг `1` |
-| `2` | Фильтр | `0` | 0 = Box, 1 = Gaussian, 2 = Triangle |
-| `3` | Границы | `0` | 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent |
+| `0` | X radius, px | `6` | `0…32`, step `1` |
+| `1` | Y radius, px (−1 = X) | `-1` | `-1…1280`, step `1` |
+| `2` | Filter | `0` | 0 = Box, 1 = Gaussian, 2 = Triangle |
+| `3` | Extend mode | `0` | 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent |
 
 #### LEVEL
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Remaps brightness and adjusts black and white levels, gamma, and contrast.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Яркость | `0` | `-1…1`, шаг `0.01` |
-| `1` | Контраст | `1` | `0…3`, шаг `0.01` |
-| `2` | Гамма | `1` | `0.1…4`, шаг `0.01` |
-| `3` | Непрозрачность | `1` | `0…1`, шаг `0.01` |
-| `4` | Чёрный на входе | `0` | `0…1`, шаг `0.01` |
-| `5` | Белый на входе | `1` | `0…1`, шаг `0.01` |
-| `6` | Чёрный на выходе | `0` | `0…1`, шаг `0.01` |
-| `7` | Белый на выходе | `1` | `0…1`, шаг `0.01` |
-| `8` | Инверсия | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Brightness | `0` | `-1…1`, step `0.01` |
+| `1` | Contrast | `1` | `0…3`, step `0.01` |
+| `2` | Gamma | `1` | `0.1…4`, step `0.01` |
+| `3` | Opacity | `1` | `0…1`, step `0.01` |
+| `4` | Input black point | `0` | `0…1`, step `0.01` |
+| `5` | Input white point | `1` | `0…1`, step `0.01` |
+| `6` | Output black point | `0` | `0…1`, step `0.01` |
+| `7` | Output white point | `1` | `0…1`, step `0.01` |
+| `8` | Invert | `0` | 0 = Off, 1 = On |
 
 #### HSV_ADJUST
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Adjusts the hue, saturation, and value of the input colors.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Оттенок, ° | `0` | `-180…180`, шаг `1` |
-| `1` | Насыщенность | `1` | `0…2`, шаг `0.01` |
-| `2` | Яркость | `1` | `0…2`, шаг `0.01` |
-| `3` | Центр оттенка, ° | `120` | `0…360`, шаг `1` |
-| `4` | Ширина оттенка, ° | `360` | `0…360`, шаг `1` |
-| `5` | Мягкость, ° | `0` | `0…180`, шаг `1` |
+| `0` | Hue, ° | `0` | `-180…180`, step `1` |
+| `1` | Saturation | `1` | `0…2`, step `0.01` |
+| `2` | Brightness | `1` | `0…2`, step `0.01` |
+| `3` | Hue center, ° | `120` | `0…360`, step `1` |
+| `4` | Hue width, ° | `360` | `0…360`, step `1` |
+| `5` | Softness, ° | `0` | `0…180`, step `1` |
 
 #### INVERT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Inverts selected color or alpha channels.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Сила инверсии | `1` | `0…1`, шаг `0.01` |
-| `1` | Red | `1` | 0 = Выкл., 1 = Вкл. |
-| `2` | Green | `1` | 0 = Выкл., 1 = Вкл. |
-| `3` | Blue | `1` | 0 = Выкл., 1 = Вкл. |
-| `4` | Alpha | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Invert strength | `1` | `0…1`, step `0.01` |
+| `1` | Red | `1` | 0 = Off, 1 = On |
+| `2` | Green | `1` | 0 = Off, 1 = On |
+| `3` | Blue | `1` | 0 = Off, 1 = On |
+| `4` | Alpha | `0` | 0 = Off, 1 = On |
 
 #### EDGE_DETECT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Draws edges where neighboring pixels differ in brightness.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Сила контуров | `1` | `0…4`, шаг `0.01` |
-| `1` | Канал | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
-| `2` | Шаг, px | `1` | `1…24`, шаг `1` |
-| `3` | Вывод | `0` | 0 = Edges, 1 = Overlay |
-| `4` | Красный | `1` | `0…1`, шаг `0.01` |
-| `5` | Зелёный | `1` | `0…1`, шаг `0.01` |
-| `6` | Синий | `1` | `0…1`, шаг `0.01` |
+| `0` | Edge strength | `1` | `0…4`, step `0.01` |
+| `1` | Channel | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
+| `2` | Step, px | `1` | `1…24`, step `1` |
+| `3` | Output | `0` | 0 = Edges, 1 = Overlay |
+| `4` | Red | `1` | `0…1`, step `0.01` |
+| `5` | Green | `1` | `0…1`, step `0.01` |
+| `6` | Blue | `1` | `0…1`, step `0.01` |
 
 #### PIXELATE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Makes an image look blocky using adjustable pixel blocks.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Ширина блока, px | `10` | `1…64`, шаг `1` |
-| `1` | Высота блока, px (−1 = ширина) | `-1` | `-1…2560`, шаг `1` |
-| `2` | Смешивание | `1` | `0…1`, шаг `0.01` |
+| `0` | Block width, px | `10` | `1…64`, step `1` |
+| `1` | Block height, px (−1 = width) | `-1` | `-1…2560`, step `1` |
+| `2` | Blend | `1` | `0…1`, step `0.01` |
 
 #### MIRROR
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reflects parts of the image across adjustable axes to create symmetry.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | По горизонтали | `1` | `0…1`, шаг `1` |
-| `1` | По вертикали | `0` | `0…1`, шаг `1` |
-| `2` | Ось X | `0.5` | `0…1`, шаг `0.01` |
-| `3` | Ось Y | `0.5` | `0…1`, шаг `0.01` |
-| `4` | Угол, ° | `0` | `-180…180`, шаг `1` |
-| `5` | Границы | `0` | 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent |
+| `0` | Horizontal | `1` | `0…1`, step `1` |
+| `1` | Vertical | `0` | `0…1`, step `1` |
+| `2` | X axis | `0.5` | `0…1`, step `0.01` |
+| `3` | Y axis | `0.5` | `0…1`, step `0.01` |
+| `4` | Angle, ° | `0` | `-180…180`, step `1` |
+| `5` | Extend mode | `0` | 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent |
 
 #### THRESHOLD
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Compares a channel against a threshold to build a mask or update transparency.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Порог яркости | `0.5` | `0…1`, шаг `0.01` |
-| `1` | Канал | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB Average |
-| `2` | Условие | `0` | 0 = ≥, 1 = <, 2 = >, 3 = ≤ |
-| `3` | Вывод | `0` | 0 = Matte, 1 = Source alpha |
+| `0` | Brightness threshold | `0.5` | `0…1`, step `0.01` |
+| `1` | Channel | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB Average |
+| `2` | Condition | `0` | 0 = ≥, 1 = <, 2 = >, 3 = ≤ |
+| `3` | Output | `0` | 0 = Matte, 1 = Source alpha |
 
 #### NULL
 
-Собственных параметров в `values` нет.
+Passes its input texture through as a named point in the graph.
+
+This node has no `values` parameters.
 
 #### COMPOSITE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Combines up to four textures using blend modes such as Over, Add, or Multiply.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Режим | `0` | 0 = Over, 1 = Add, 2 = Multiply, 3 = Screen, 4 = Difference, 5 = Subtract, 6 = Min, 7 = Max, 8 = Overlay, 9 = Hard Light, 10 = Soft Light, 11 = Dodge, 12 = Burn, 13 = Exclusion, 14 = Under, 15 = Atop, 16 = Inside, 17 = Outside, 18 = Xor, 19 = Average, 20 = Divide |
-| `1` | Смешивание | `1` | `0…1`, шаг `0.01` |
-| `2` | Подгонка слоя | `0` | 0 = Fit, 1 = Fill, 2 = Stretch, 3 = Fit Horizontal, 4 = Fit Vertical, 5 = Native |
-| `3` | Фильтр слоя | `1` | 0 = Nearest, 1 = Linear |
-| `4` | Обратный порядок слоёв | `0` | 0 = Выкл., 1 = Вкл. |
-| `5` | Неподвижный слой | `0` | 0 = Input 1, 1 = Input 2, 2 = Input 3, 3 = Input 4 |
-| `6` | Выбрать вход | `0` | 0 = Выкл., 1 = Вкл. |
-| `7` | Индекс входа | `0` | `0…3`, шаг `1` |
-| `8` | Смещение слоя X | `0` | `-1…1`, шаг `0.01` |
-| `9` | Смещение слоя Y | `0` | `-1…1`, шаг `0.01` |
-| `10` | Масштаб слоя | `1` | `0…4`, шаг `0.01` |
-| `11` | Поворот слоя, ° | `0` | `-180…180`, шаг `1` |
-| `12` | Смешивание старых проектов | `0` | 0 = Выкл., 1 = Вкл. |
-| `13` | Выравнивание по X | `0` | 0 = Center, 1 = Left, 2 = Right |
-| `14` | Выравнивание по Y | `0` | 0 = Center, 1 = Top, 2 = Bottom |
+| `0` | Mode | `0` | 0 = Over, 1 = Add, 2 = Multiply, 3 = Screen, 4 = Difference, 5 = Subtract, 6 = Min, 7 = Max, 8 = Overlay, 9 = Hard Light, 10 = Soft Light, 11 = Dodge, 12 = Burn, 13 = Exclusion, 14 = Under, 15 = Atop, 16 = Inside, 17 = Outside, 18 = Xor, 19 = Average, 20 = Divide |
+| `1` | Blend | `1` | `0…1`, step `0.01` |
+| `2` | Layer fit | `0` | 0 = Fit, 1 = Fill, 2 = Stretch, 3 = Fit Horizontal, 4 = Fit Vertical, 5 = Native |
+| `3` | Layer filter | `1` | 0 = Nearest, 1 = Linear |
+| `4` | Reverse layer order | `0` | 0 = Off, 1 = On |
+| `5` | Fixed layer | `0` | 0 = Input 1, 1 = Input 2, 2 = Input 3, 3 = Input 4 |
+| `6` | Select input | `0` | 0 = Off, 1 = On |
+| `7` | Input index | `0` | `0…3`, step `1` |
+| `8` | Layer X offset | `0` | `-1…1`, step `0.01` |
+| `9` | Layer Y offset | `0` | `-1…1`, step `0.01` |
+| `10` | Layer scale | `1` | `0…4`, step `0.01` |
+| `11` | Layer rotation, ° | `0` | `-180…180`, step `1` |
+| `12` | Legacy blend | `0` | 0 = Off, 1 = On |
+| `13` | Horizontal alignment | `0` | 0 = Center, 1 = Left, 2 = Right |
+| `14` | Vertical alignment | `0` | 0 = Center, 1 = Top, 2 = Bottom |
 
 #### SWITCH
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Selects one of up to four inputs by index, with optional interpolation between inputs.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Индекс входа | `0` | `-128…128`, шаг `0.01` |
-| `1` | Плавное переключение | `0` | 0 = Выкл., 1 = Вкл. |
-| `2` | За пределами | `0` | 0 = Clamp, 1 = Loop, 2 = ZigZag |
+| `0` | Input index | `0` | `-128…128`, step `0.01` |
+| `1` | Smooth switching | `0` | 0 = Off, 1 = On |
+| `2` | Outside range | `0` | 0 = Clamp, 1 = Loop, 2 = ZigZag |
 
 #### SELECT
 
-Собственных параметров в `values` нет.
+Reads a texture from a named TOP node without drawing a wire to it.
+
+This node has no `values` parameters.
 
 #### CACHE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Stores recent input frames so you can retrieve older frames by index.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Кадров в памяти | `16` | `1…120`, шаг `1` |
-| `1` | Кадров назад | `0` | `-119…119`, шаг `0.01` |
-| `2` | Заморозить кеш | `0` | 0 = Выкл., 1 = Вкл. |
-| `3` | Шаг, кадры | `1` | `1…120`, шаг `1` |
-| `4` | Интерполяция | `0` | 0 = Выкл., 1 = Вкл. |
-| `5` | Сброс | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Frames in memory | `16` | `1…120`, step `1` |
+| `1` | Frames back | `0` | `-119…119`, step `0.01` |
+| `2` | Freeze cache | `0` | 0 = Off, 1 = On |
+| `3` | Step, frames | `1` | `1…120`, step `1` |
+| `4` | Interpolation | `0` | 0 = Off, 1 = On |
+| `5` | Reset | `0` | 0 = Off, 1 = On |
 
 #### FEEDBACK
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reuses and transforms a previous frame to create trails or feedback loops.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Остаток прошлого кадра | `0.82` | `0…1`, шаг `0.01` |
-| `1` | Масштаб прошлого кадра | `1.02` | `0.7…1.3`, шаг `0.01` |
-| `2` | Поворот за кадр, ° | `0` | `-30…30`, шаг `0.1` |
-| `3` | Смещение X | `0` | `-0.2…0.2`, шаг `0.001` |
-| `4` | Смещение Y | `0` | `-0.2…0.2`, шаг `0.001` |
-| `5` | Сброс истории | `0` | 0 = Нет, 1 = Да |
+| `0` | Previous frame amount | `0.82` | `0…1`, step `0.01` |
+| `1` | Previous frame scale | `1.02` | `0.7…1.3`, step `0.01` |
+| `2` | Rotation per frame, ° | `0` | `-30…30`, step `0.1` |
+| `3` | X offset | `0` | `-0.2…0.2`, step `0.001` |
+| `4` | Y offset | `0` | `-0.2…0.2`, step `0.001` |
+| `5` | Reset history | `0` | 0 = No, 1 = Yes |
 
 #### TIME_MACHINE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Uses a delay map to sample different parts of an image from different points in its frame history.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Кадров в памяти | `24` | `1…120`, шаг `1` |
-| `1` | Задержка, кадры | `8` | `0…119`, шаг `1` |
-| `2` | Карта задержки | `0` | 0 = Светлое позже, 1 = Тёмное позже |
-| `3` | Кадр для чёрного | `-119` | `-119…0`, шаг `1` |
-| `4` | Кадр для белого | `0` | `-119…0`, шаг `1` |
+| `0` | Frames in memory | `24` | `1…120`, step `1` |
+| `1` | Delay, frames | `8` | `0…119`, step `1` |
+| `2` | Delay map | `0` | 0 = Bright delays more, 1 = Dark delays more |
+| `3` | Frame at black | `-119` | `-119…0`, step `1` |
+| `4` | Frame at white | `0` | `-119…0`, step `1` |
 
 #### DISPLACE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Warps an image by shifting pixels according to a second texture.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Смещение X | `0.08` | `-1…1`, шаг `0.01` |
-| `1` | Смещение Y | `0.08` | `-1…1`, шаг `0.01` |
-| `2` | Каналы карты | `0` | 0 = Red / Green, 1 = Luminance, 2 = Red / Blue, 3 = Custom |
-| `3` | Края | `0` | 0 = Clamp, 1 = Repeat, 2 = Transparent |
-| `4` | Середина X | `0.5` | `0…1`, шаг `0.01` |
-| `5` | Середина Y | `0.5` | `0…1`, шаг `0.01` |
-| `6` | Учитывать пропорции | `0` | 0 = Выкл., 1 = Вкл. |
-| `7` | Сдвиг карты X | `0` | `-1…1`, шаг `0.01` |
-| `8` | Сдвиг карты Y | `0` | `-1…1`, шаг `0.01` |
-| `9` | Канал X | `1` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
-| `10` | Канал Y | `2` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
-| `11` | Ось Y вверх | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | X offset | `0.08` | `-1…1`, step `0.01` |
+| `1` | Y offset | `0.08` | `-1…1`, step `0.01` |
+| `2` | Map channels | `0` | 0 = Red / Green, 1 = Luminance, 2 = Red / Blue, 3 = Custom |
+| `3` | Extend mode | `0` | 0 = Clamp, 1 = Repeat, 2 = Transparent |
+| `4` | X midpoint | `0.5` | `0…1`, step `0.01` |
+| `5` | Y midpoint | `0.5` | `0…1`, step `0.01` |
+| `6` | Respect aspect ratio | `0` | 0 = Off, 1 = On |
+| `7` | Map X offset | `0` | `-1…1`, step `0.01` |
+| `8` | Map Y offset | `0` | `-1…1`, step `0.01` |
+| `9` | X channel | `1` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
+| `10` | Y channel | `2` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
+| `11` | Y axis points up | `0` | 0 = Off, 1 = On |
 
 #### NOISE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Generates procedural noise with adjustable scale, detail, and animation.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Масштаб | `6` | `1…100`, шаг `0.1` |
-| `1` | Seed | `0` | `-100…100`, шаг `1` |
-| `2` | Скорость | `0.5` | `-4…4`, шаг `0.01` |
-| `3` | Октавы | `3` | `1…8`, шаг `1` |
-| `4` | Яркость | `1` | `0…2`, шаг `0.01` |
-| `5` | Режим | `0` | 0 = Mono, 1 = RGB |
-| `6` | Контраст | `1` | `0…4`, шаг `0.01` |
-| `7` | Смещение X | `0` | `-4…4`, шаг `0.01` |
-| `8` | Смещение Y | `0` | `-4…4`, шаг `0.01` |
-| `9` | Алгоритм | `0` | 0 = Smooth Value, 1 = Perlin, 2 = White, 3 = Cell |
-| `10` | Усиление гармоник | `0.5` | `0…1`, шаг `0.01` |
-| `11` | Степень | `1` | `0.1…8`, шаг `0.01` |
-| `12` | Учитывать пропорции | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Scale | `6` | `1…100`, step `0.1` |
+| `1` | Seed | `0` | `-100…100`, step `1` |
+| `2` | Speed | `0.5` | `-4…4`, step `0.01` |
+| `3` | Octaves | `3` | `1…8`, step `1` |
+| `4` | Brightness | `1` | `0…2`, step `0.01` |
+| `5` | Mode | `0` | 0 = Mono, 1 = RGB |
+| `6` | Contrast | `1` | `0…4`, step `0.01` |
+| `7` | X offset | `0` | `-4…4`, step `0.01` |
+| `8` | Y offset | `0` | `-4…4`, step `0.01` |
+| `9` | Algorithm | `0` | 0 = Smooth Value, 1 = Perlin, 2 = White, 3 = Cell |
+| `10` | Harmonic gain | `0.5` | `0…1`, step `0.01` |
+| `11` | Exponent | `1` | `0.1…8`, step `0.01` |
+| `12` | Respect aspect ratio | `0` | 0 = Off, 1 = On |
 
 #### RAMP
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Generates a color gradient in a linear, radial, angular, or diamond shape.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Форма | `0` | 0 = Linear, 1 = Radial, 2 = Angular, 3 = Diamond |
-| `1` | Угол, ° | `0` | `0…360`, шаг `1` |
-| `2` | Повтор | `1` | `0.1…12`, шаг `0.01` |
-| `3` | Фаза | `0` | `-1…1`, шаг `0.01` |
-| `4` | За краем | `0` | 0 = Clamp, 1 = Repeat, 2 = Mirror |
-| `5` | Центр X | `0.5` | `0…1`, шаг `0.01` |
-| `6` | Центр Y | `0.5` | `0…1`, шаг `0.01` |
-| `7` | Начало R | `0` | `0…1`, шаг `0.01` |
-| `8` | Начало G | `0` | `0…1`, шаг `0.01` |
-| `9` | Начало B | `0` | `0…1`, шаг `0.01` |
-| `10` | Конец R | `1` | `0…1`, шаг `0.01` |
-| `11` | Конец G | `1` | `0…1`, шаг `0.01` |
-| `12` | Конец B | `1` | `0…1`, шаг `0.01` |
-| `13` | Начало A | `1` | `0…1`, шаг `0.01` |
-| `14` | Конец A | `1` | `0…1`, шаг `0.01` |
-| `15` | Интерполяция | `0` | 0 = Linear, 1 = Smooth, 2 = Step |
+| `0` | Shape | `0` | 0 = Linear, 1 = Radial, 2 = Angular, 3 = Diamond |
+| `1` | Angle, ° | `0` | `0…360`, step `1` |
+| `2` | Repeat | `1` | `0.1…12`, step `0.01` |
+| `3` | Phase | `0` | `-1…1`, step `0.01` |
+| `4` | Outside bounds | `0` | 0 = Clamp, 1 = Repeat, 2 = Mirror |
+| `5` | X center | `0.5` | `0…1`, step `0.01` |
+| `6` | Y center | `0.5` | `0…1`, step `0.01` |
+| `7` | R start | `0` | `0…1`, step `0.01` |
+| `8` | G start | `0` | `0…1`, step `0.01` |
+| `9` | B start | `0` | `0…1`, step `0.01` |
+| `10` | R end | `1` | `0…1`, step `0.01` |
+| `11` | G end | `1` | `0…1`, step `0.01` |
+| `12` | B end | `1` | `0…1`, step `0.01` |
+| `13` | A start | `1` | `0…1`, step `0.01` |
+| `14` | A end | `1` | `0…1`, step `0.01` |
+| `15` | Interpolation | `0` | 0 = Linear, 1 = Smooth, 2 = Step |
 
 #### CONSTANT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Fills an entire texture with one color and alpha value.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Красный | `0.2` | `0…1`, шаг `0.01` |
-| `1` | Зелёный | `0.4` | `0…1`, шаг `0.01` |
-| `2` | Синий | `0.9` | `0…1`, шаг `0.01` |
-| `3` | Альфа | `1` | `0…1`, шаг `0.01` |
-| `4` | Единицы RGBA | `0` | 0 = Unit, 1 = 8 bit, 2 = 16 bit |
-| `5` | Умножить RGB на альфу | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Red | `0.2` | `0…1`, step `0.01` |
+| `1` | Green | `0.4` | `0…1`, step `0.01` |
+| `2` | Blue | `0.9` | `0…1`, step `0.01` |
+| `3` | Alpha | `1` | `0…1`, step `0.01` |
+| `4` | RGBA units | `0` | 0 = Unit, 1 = 8 bit, 2 = 16 bit |
+| `5` | Premultiply RGB by alpha | `0` | 0 = Off, 1 = On |
 
 #### CIRCLE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Draws a circle or ellipse with adjustable position, size, and color.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Центр X | `0.5` | `0…1`, шаг `0.01` |
-| `1` | Центр Y | `0.5` | `0…1`, шаг `0.01` |
-| `2` | Радиус X | `0.22` | `0…1`, шаг `0.01` |
-| `3` | Радиус Y | `0.22` | `0…1`, шаг `0.01` |
-| `4` | Толщина контура (0 = заливка) | `0` | `0…0.3`, шаг `0.005` |
-| `5` | Угол, ° | `0` | `-180…180`, шаг `1` |
-| `6` | Красный | `1` | `0…1`, шаг `0.01` |
-| `7` | Зелёный | `1` | `0…1`, шаг `0.01` |
-| `8` | Синий | `1` | `0…1`, шаг `0.01` |
-| `9` | Альфа | `1` | `0…1`, шаг `0.01` |
-| `10` | Стороны (0 = эллипс) | `0` | `0…128`, шаг `1` |
-| `11` | Начало дуги, ° | `0` | `-360…360`, шаг `1` |
-| `12` | Длина дуги, ° | `360` | `-360…360`, шаг `1` |
-| `13` | Сглаживание | `1` | 0 = Выкл., 1 = Вкл. |
-| `14` | Единицы радиуса | `0` | 0 = Fraction Aspect, 1 = Fraction, 2 = Pixels |
+| `0` | X center | `0.5` | `0…1`, step `0.01` |
+| `1` | Y center | `0.5` | `0…1`, step `0.01` |
+| `2` | X radius | `0.22` | `0…1`, step `0.01` |
+| `3` | Y radius | `0.22` | `0…1`, step `0.01` |
+| `4` | Stroke width (0 = fill) | `0` | `0…0.3`, step `0.005` |
+| `5` | Angle, ° | `0` | `-180…180`, step `1` |
+| `6` | Red | `1` | `0…1`, step `0.01` |
+| `7` | Green | `1` | `0…1`, step `0.01` |
+| `8` | Blue | `1` | `0…1`, step `0.01` |
+| `9` | Alpha | `1` | `0…1`, step `0.01` |
+| `10` | Sides (0 = ellipse) | `0` | `0…128`, step `1` |
+| `11` | Arc start, ° | `0` | `-360…360`, step `1` |
+| `12` | Arc length, ° | `360` | `-360…360`, step `1` |
+| `13` | Smoothing | `1` | 0 = Off, 1 = On |
+| `14` | Radius units | `0` | 0 = Fraction Aspect, 1 = Fraction, 2 = Pixels |
 
 #### RECTANGLE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Draws a rectangle with adjustable size, color, and corner rounding.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Центр X | `0.5` | `0…1`, шаг `0.01` |
-| `1` | Центр Y | `0.5` | `0…1`, шаг `0.01` |
-| `2` | Ширина | `0.5` | `0…1`, шаг `0.01` |
-| `3` | Высота | `0.5` | `0…1`, шаг `0.01` |
-| `4` | Скругление | `0` | `0…0.3`, шаг `0.005` |
-| `5` | Угол, ° | `0` | `-180…180`, шаг `1` |
-| `6` | Красный | `1` | `0…1`, шаг `0.01` |
-| `7` | Зелёный | `1` | `0…1`, шаг `0.01` |
-| `8` | Синий | `1` | `0…1`, шаг `0.01` |
-| `9` | Альфа | `1` | `0…1`, шаг `0.01` |
-| `10` | Толщина контура (0 = заливка) | `0` | `0…0.3`, шаг `0.005` |
-| `11` | Сглаживание | `1` | 0 = Выкл., 1 = Вкл. |
-| `12` | Единицы размера | `0` | 0 = Fraction, 1 = Pixels, 2 = Fraction Aspect |
+| `0` | X center | `0.5` | `0…1`, step `0.01` |
+| `1` | Y center | `0.5` | `0…1`, step `0.01` |
+| `2` | Width | `0.5` | `0…1`, step `0.01` |
+| `3` | Height | `0.5` | `0…1`, step `0.01` |
+| `4` | Corner radius | `0` | `0…0.3`, step `0.005` |
+| `5` | Angle, ° | `0` | `-180…180`, step `1` |
+| `6` | Red | `1` | `0…1`, step `0.01` |
+| `7` | Green | `1` | `0…1`, step `0.01` |
+| `8` | Blue | `1` | `0…1`, step `0.01` |
+| `9` | Alpha | `1` | `0…1`, step `0.01` |
+| `10` | Stroke width (0 = fill) | `0` | `0…0.3`, step `0.005` |
+| `11` | Smoothing | `1` | 0 = Off, 1 = On |
+| `12` | Size units | `0` | 0 = Fraction, 1 = Pixels, 2 = Fraction Aspect |
 
 #### TEXT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Draws text into a texture with adjustable layout and styling.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Позиция X | `0.5` | `0…1`, шаг `0.01` |
-| `1` | Позиция Y | `0.5` | `0…1`, шаг `0.01` |
-| `2` | Размер относительно высоты | `0.14` | `0.01…1`, шаг `0.01` |
-| `3` | Выравнивание | `1` | 0 = Left, 1 = Center, 2 = Right |
-| `4` | Межстрочный интервал | `1.2` | `0.5…3`, шаг `0.05` |
-| `5` | Шрифт | `0` | 0 = Sans, 1 = Serif, 2 = Mono |
-| `6` | Начертание | `0` | 0 = Normal, 1 = Bold, 2 = Italic, 3 = Bold Italic |
-| `7` | Красный | `1` | `0…1`, шаг `0.01` |
-| `8` | Зелёный | `1` | `0…1`, шаг `0.01` |
-| `9` | Синий | `1` | `0…1`, шаг `0.01` |
-| `10` | Альфа | `1` | `0…1`, шаг `0.01` |
-| `11` | Вертикаль | `0` | 0 = Center, 1 = Top, 2 = Bottom |
-| `12` | Макс. ширина | `1` | `0.01…1`, шаг `0.01` |
-| `13` | Перенос строк | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | X position | `0.5` | `0…1`, step `0.01` |
+| `1` | Y position | `0.5` | `0…1`, step `0.01` |
+| `2` | Size relative to height | `0.14` | `0.01…1`, step `0.01` |
+| `3` | Alignment | `1` | 0 = Left, 1 = Center, 2 = Right |
+| `4` | Line spacing | `1.2` | `0.5…3`, step `0.05` |
+| `5` | Font | `0` | 0 = Sans, 1 = Serif, 2 = Mono |
+| `6` | Font style | `0` | 0 = Normal, 1 = Bold, 2 = Italic, 3 = Bold Italic |
+| `7` | Red | `1` | `0…1`, step `0.01` |
+| `8` | Green | `1` | `0…1`, step `0.01` |
+| `9` | Blue | `1` | `0…1`, step `0.01` |
+| `10` | Alpha | `1` | `0…1`, step `0.01` |
+| `11` | Vertical | `0` | 0 = Center, 1 = Top, 2 = Bottom |
+| `12` | Max width | `1` | `0.01…1`, step `0.01` |
+| `13` | Wrap text | `0` | 0 = Off, 1 = On |
 
 #### CROP
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Cuts away parts of an image using adjustable margins on each side.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Слева | `0` | `-1…1`, шаг `0.01` |
-| `1` | Сверху | `0` | `-1…1`, шаг `0.01` |
-| `2` | Справа | `0` | `-1…1`, шаг `0.01` |
-| `3` | Снизу | `0` | `-1…1`, шаг `0.01` |
-| `4` | Размер | `0` | 0 = Обрезать, 1 = Оставить холст |
-| `5` | Границы | `2` | 0 = Hold, 1 = Repeat, 2 = Transparent, 3 = Mirror |
+| `0` | Left | `0` | `-1…1`, step `0.01` |
+| `1` | Top | `0` | `-1…1`, step `0.01` |
+| `2` | Right | `0` | `-1…1`, step `0.01` |
+| `3` | Bottom | `0` | `-1…1`, step `0.01` |
+| `4` | Size | `0` | 0 = Crop, 1 = Keep canvas |
+| `5` | Extend mode | `2` | 0 = Hold, 1 = Repeat, 2 = Transparent, 3 = Mirror |
 
 #### FIT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Fits an image inside a target canvas using modes such as Contain, Cover, or Stretch.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Режим | `0` | 0 = Contain, 1 = Cover, 2 = Stretch, 3 = Native, 4 = Fit Horizontal, 5 = Fit Vertical |
-| `1` | Смещение X | `0` | `-0.5…0.5`, шаг `0.01` |
-| `2` | Смещение Y | `0` | `-0.5…0.5`, шаг `0.01` |
-| `3` | Масштаб | `1` | `0…3`, шаг `0.01` |
-| `4` | Ширина | `1280` | `16…1920`, шаг `1` |
-| `5` | Высота | `720` | `16…1080`, шаг `1` |
-| `6` | Выровнять X | `1` | 0 = Left, 1 = Center, 2 = Right |
-| `7` | Выровнять Y | `1` | 0 = Top, 1 = Center, 2 = Bottom |
-| `8` | Фон R | `0` | `0…1`, шаг `0.01` |
-| `9` | Фон G | `0` | `0…1`, шаг `0.01` |
-| `10` | Фон B | `0` | `0…1`, шаг `0.01` |
-| `11` | Фон A | `0` | `0…1`, шаг `0.01` |
+| `0` | Mode | `0` | 0 = Contain, 1 = Cover, 2 = Stretch, 3 = Native, 4 = Fit Horizontal, 5 = Fit Vertical |
+| `1` | X offset | `0` | `-0.5…0.5`, step `0.01` |
+| `2` | Y offset | `0` | `-0.5…0.5`, step `0.01` |
+| `3` | Scale | `1` | `0…3`, step `0.01` |
+| `4` | Width | `1280` | `16…1920`, step `1` |
+| `5` | Height | `720` | `16…1080`, step `1` |
+| `6` | Horizontal alignment | `1` | 0 = Left, 1 = Center, 2 = Right |
+| `7` | Vertical alignment | `1` | 0 = Top, 1 = Center, 2 = Bottom |
+| `8` | R background | `0` | `0…1`, step `0.01` |
+| `9` | G background | `0` | `0…1`, step `0.01` |
+| `10` | B background | `0` | `0…1`, step `0.01` |
+| `11` | A background | `0` | `0…1`, step `0.01` |
 
 #### FLIP
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Flips the entire image horizontally, vertically, or both.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Горизонталь | `0` | 0 = Выкл., 1 = Вкл. |
-| `1` | Вертикаль | `0` | 0 = Выкл., 1 = Вкл. |
-| `2` | Переставить оси | `0` | 0 = Off, 1 = Transpose, 2 = Anti-transpose |
+| `0` | Horizontal | `0` | 0 = Off, 1 = On |
+| `1` | Vertical | `0` | 0 = Off, 1 = On |
+| `2` | Swap axes | `0` | 0 = Off, 1 = Transpose, 2 = Anti-transpose |
 
 #### RESOLUTION
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Changes the texture resolution using a selected scaling filter.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Ширина | `320` | `1…1920`, шаг `1` |
-| `1` | Высота | `180` | `1…1080`, шаг `1` |
-| `2` | Фильтр | `1` | 0 = Nearest, 1 = Linear |
-| `3` | Режим | `2` | 0 = Contain, 1 = Cover, 2 = Stretch |
-| `4` | Качественное уменьшение | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Width | `320` | `1…1920`, step `1` |
+| `1` | Height | `180` | `1…1080`, step `1` |
+| `2` | Filter | `1` | 0 = Nearest, 1 = Linear |
+| `3` | Mode | `2` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `4` | High-quality downsampling | `0` | 0 = Off, 1 = On |
 
 #### TILE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Repeats a texture across the canvas to make a pattern.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Повторы X | `2` | `0.1…16`, шаг `0.1` |
-| `1` | Повторы Y | `2` | `0.1…16`, шаг `0.1` |
-| `2` | Сдвиг X | `0` | `-1…1`, шаг `0.01` |
-| `3` | Сдвиг Y | `0` | `-1…1`, шаг `0.01` |
-| `4` | Границы | `0` | 0 = Repeat, 1 = Mirror, 2 = Clamp, 3 = Transparent |
-| `5` | Обрезка слева | `0` | `0…1`, шаг `0.01` |
-| `6` | Обрезка справа | `0` | `0…1`, шаг `0.01` |
-| `7` | Обрезка сверху | `0` | `0…1`, шаг `0.01` |
-| `8` | Обрезка снизу | `0` | `0…1`, шаг `0.01` |
+| `0` | X repeats | `2` | `0.1…16`, step `0.1` |
+| `1` | Y repeats | `2` | `0.1…16`, step `0.1` |
+| `2` | X shift | `0` | `-1…1`, step `0.01` |
+| `3` | Y shift | `0` | `-1…1`, step `0.01` |
+| `4` | Extend mode | `0` | 0 = Repeat, 1 = Mirror, 2 = Clamp, 3 = Transparent |
+| `5` | Crop left | `0` | `0…1`, step `0.01` |
+| `6` | Crop right | `0` | `0…1`, step `0.01` |
+| `7` | Crop top | `0` | `0…1`, step `0.01` |
+| `8` | Crop bottom | `0` | `0…1`, step `0.01` |
 
 #### CORNER_PIN
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Maps an image onto a quadrilateral by moving its four corners independently.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Верхний левый X | `0` | `-1…2`, шаг `0.01` |
-| `1` | Верхний левый Y | `0` | `-1…2`, шаг `0.01` |
-| `2` | Верхний правый X | `1` | `-1…2`, шаг `0.01` |
-| `3` | Верхний правый Y | `0` | `-1…2`, шаг `0.01` |
-| `4` | Нижний правый X | `1` | `-1…2`, шаг `0.01` |
-| `5` | Нижний правый Y | `1` | `-1…2`, шаг `0.01` |
-| `6` | Нижний левый X | `0` | `-1…2`, шаг `0.01` |
-| `7` | Нижний левый Y | `1` | `-1…2`, шаг `0.01` |
-| `8` | Фильтр | `1` | 0 = Nearest, 1 = Linear |
-| `9` | Режим | `0` | 0 = Pin, 1 = Extract |
+| `0` | Top left X | `0` | `-1…2`, step `0.01` |
+| `1` | Top left Y | `0` | `-1…2`, step `0.01` |
+| `2` | Top right X | `1` | `-1…2`, step `0.01` |
+| `3` | Top right Y | `0` | `-1…2`, step `0.01` |
+| `4` | Bottom right X | `1` | `-1…2`, step `0.01` |
+| `5` | Bottom right Y | `1` | `-1…2`, step `0.01` |
+| `6` | Bottom left X | `0` | `-1…2`, step `0.01` |
+| `7` | Bottom left Y | `1` | `-1…2`, step `0.01` |
+| `8` | Filter | `1` | 0 = Nearest, 1 = Linear |
+| `9` | Mode | `0` | 0 = Pin, 1 = Extract |
 
 #### LENS_DISTORT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Applies radial and tangential warping to mimic or correct lens distortion.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Радиальная дисторсия K1 | `0` | `-2…2`, шаг `0.01` |
-| `1` | Радиальная дисторсия K2 | `0` | `-2…2`, шаг `0.01` |
-| `2` | Центр X | `0.5` | `0…1`, шаг `0.01` |
-| `3` | Центр Y | `0.5` | `0…1`, шаг `0.01` |
-| `4` | Масштаб | `1` | `0.1…3`, шаг `0.01` |
-| `5` | Края | `0` | 0 = Transparent, 1 = Clamp, 2 = Repeat |
-| `6` | Радиальная K3 | `0` | `-2…2`, шаг `0.01` |
-| `7` | Тангенциальная P1 | `0` | `-2…2`, шаг `0.01` |
-| `8` | Тангенциальная P2 | `0` | `-2…2`, шаг `0.01` |
-| `9` | Обратная дисторсия | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Radial distortion K1 | `0` | `-2…2`, step `0.01` |
+| `1` | Radial distortion K2 | `0` | `-2…2`, step `0.01` |
+| `2` | X center | `0.5` | `0…1`, step `0.01` |
+| `3` | Y center | `0.5` | `0…1`, step `0.01` |
+| `4` | Scale | `1` | `0.1…3`, step `0.01` |
+| `5` | Extend mode | `0` | 0 = Transparent, 1 = Clamp, 2 = Repeat |
+| `6` | Radial K3 | `0` | `-2…2`, step `0.01` |
+| `7` | Tangential P1 | `0` | `-2…2`, step `0.01` |
+| `8` | Tangential P2 | `0` | `-2…2`, step `0.01` |
+| `9` | Inverse distortion | `0` | 0 = Off, 1 = On |
 
 #### BLOOM
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Spreads light from bright pixels to produce a soft glow.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Порог | `0.7` | `0…1`, шаг `0.01` |
-| `1` | Мягкость порога | `0.15` | `0…1`, шаг `0.01` |
-| `2` | Радиус, px | `30` | `0…160`, шаг `1` |
-| `3` | Интенсивность | `0.9` | `0…5`, шаг `0.01` |
-| `4` | Режим | `0` | 0 = Add, 1 = Screen, 2 = Glow with alpha, 3 = Input, 4 = Preprocess, 5 = Opaque glow |
-| `5` | Чёрный на входе | `0` | `0…1`, шаг `0.01` |
-| `6` | Гамма на входе | `1` | `0.05…10`, шаг `0.01` |
-| `7` | Яркость на входе | `1` | `0…10`, шаг `0.01` |
-| `8` | Мин. доля радиуса | `0.2` | `0…1`, шаг `0.01` |
-| `9` | Макс. доля радиуса | `1` | `0…1`, шаг `0.01` |
-| `10` | S-кривая | `0` | `0…1`, шаг `0.01` |
-| `11` | Заполнение | `0` | `0…1`, шаг `0.01` |
-| `12` | Усиление фона | `1` | `0…10`, шаг `0.01` |
+| `0` | Threshold | `0.7` | `0…1`, step `0.01` |
+| `1` | Threshold softness | `0.15` | `0…1`, step `0.01` |
+| `2` | Radius, px | `30` | `0…160`, step `1` |
+| `3` | Intensity | `0.9` | `0…5`, step `0.01` |
+| `4` | Mode | `0` | 0 = Add, 1 = Screen, 2 = Glow with alpha, 3 = Input, 4 = Preprocess, 5 = Opaque glow |
+| `5` | Input black point | `0` | `0…1`, step `0.01` |
+| `6` | Input gamma | `1` | `0.05…10`, step `0.01` |
+| `7` | Input brightness | `1` | `0…10`, step `0.01` |
+| `8` | Min radius fraction | `0.2` | `0…1`, step `0.01` |
+| `9` | Max radius fraction | `1` | `0…1`, step `0.01` |
+| `10` | S-curve | `0` | `0…1`, step `0.01` |
+| `11` | Fill | `0` | `0…1`, step `0.01` |
+| `12` | Background gain | `1` | `0…10`, step `0.01` |
 
 #### LUMA_BLUR
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Varies blur strength across the image using the brightness of a control texture.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Мин. радиус, px | `0` | `0…64`, шаг `1` |
-| `1` | Макс. радиус, px | `36` | `0…160`, шаг `1` |
-| `2` | Гамма карты | `1` | `0.05…5`, шаг `0.01` |
-| `3` | Инверсия карты | `0` | 0 = Выкл., 1 = Вкл. |
-| `4` | Канал карты | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB Average, 6 = RGBA Average |
-| `5` | Чёрный карты | `0` | `0…1`, шаг `0.01` |
-| `6` | Белый карты | `1` | `0…1`, шаг `0.01` |
+| `0` | Min radius, px | `0` | `0…64`, step `1` |
+| `1` | Max radius, px | `36` | `0…160`, step `1` |
+| `2` | Map gamma | `1` | `0.05…5`, step `0.01` |
+| `3` | Invert map | `0` | 0 = Off, 1 = On |
+| `4` | Map channel | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB Average, 6 = RGBA Average |
+| `5` | Map black point | `0` | `0…1`, step `0.01` |
+| `6` | Map white point | `1` | `0…1`, step `0.01` |
 
 #### MONOCHROME
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Converts an image to a single tone using a selected channel or channel mix.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Канал | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = Average, 6 = Custom, 7 = RGBA Average |
-| `1` | Смешивание | `1` | `0…1`, шаг `0.01` |
-| `2` | Вес R | `0.2126` | `0…1`, шаг `0.001` |
-| `3` | Вес G | `0.7152` | `0…1`, шаг `0.001` |
-| `4` | Вес B | `0.0722` | `0…1`, шаг `0.001` |
-| `5` | Оттенок R | `1` | `0…1`, шаг `0.01` |
-| `6` | Оттенок G | `1` | `0…1`, шаг `0.01` |
-| `7` | Оттенок B | `1` | `0…1`, шаг `0.01` |
-| `8` | Альфа | `0` | 0 = Preserve, 1 = Luminance, 2 = Red, 3 = Green, 4 = Blue, 5 = Alpha, 6 = RGB Average, 7 = RGBA Average |
+| `0` | Channel | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = Average, 6 = Custom, 7 = RGBA Average |
+| `1` | Blend | `1` | `0…1`, step `0.01` |
+| `2` | R weight | `0.2126` | `0…1`, step `0.001` |
+| `3` | G weight | `0.7152` | `0…1`, step `0.001` |
+| `4` | B weight | `0.0722` | `0…1`, step `0.001` |
+| `5` | R tint | `1` | `0…1`, step `0.01` |
+| `6` | G tint | `1` | `0…1`, step `0.01` |
+| `7` | B tint | `1` | `0…1`, step `0.01` |
+| `8` | Alpha | `0` | 0 = Preserve, 1 = Luminance, 2 = Red, 3 = Green, 4 = Blue, 5 = Alpha, 6 = RGB Average, 7 = RGBA Average |
 
 #### RGB_KEY
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Isolates pixels close to a target RGB color to create transparency or a mask.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Красный | `0` | `0…1`, шаг `0.01` |
-| `1` | Зелёный | `1` | `0…1`, шаг `0.01` |
-| `2` | Синий | `0` | `0…1`, шаг `0.01` |
-| `3` | Допуск | `0.22` | `0…1`, шаг `0.01` |
-| `4` | Мягкость | `0.1` | `0…1`, шаг `0.01` |
-| `5` | Сила удаления оттенка | `0` | `0…1`, шаг `0.01` |
-| `6` | Вывод | `0` | 0 = RGBA, 1 = Маска, 2 = Инвертированная маска |
-| `7` | Метод | `1` | 0 = RGB distance, 1 = Channel ranges |
-| `8` | R от | `0` | `0…1`, шаг `0.01` |
-| `9` | R до | `0.36` | `0…1`, шаг `0.01` |
-| `10` | R мягкость снизу | `0` | `0…1`, шаг `0.01` |
-| `11` | R мягкость сверху | `0.08` | `0…1`, шаг `0.01` |
-| `12` | G от | `0.45` | `0…1`, шаг `0.01` |
-| `13` | G до | `1` | `0…1`, шаг `0.01` |
-| `14` | G мягкость снизу | `0.08` | `0…1`, шаг `0.01` |
-| `15` | G мягкость сверху | `0` | `0…1`, шаг `0.01` |
-| `16` | B от | `0` | `0…1`, шаг `0.01` |
-| `17` | B до | `0.36` | `0…1`, шаг `0.01` |
-| `18` | B мягкость снизу | `0` | `0…1`, шаг `0.01` |
-| `19` | B мягкость сверху | `0.08` | `0…1`, шаг `0.01` |
-| `20` | Инвертировать новую альфу | `0` | 0 = Выкл., 1 = Вкл. |
-| `21` | Альфа | `0` | 0 = Source × New, 1 = New |
+| `0` | Red | `0` | `0…1`, step `0.01` |
+| `1` | Green | `1` | `0…1`, step `0.01` |
+| `2` | Blue | `0` | `0…1`, step `0.01` |
+| `3` | Tolerance | `0.22` | `0…1`, step `0.01` |
+| `4` | Softness | `0.1` | `0…1`, step `0.01` |
+| `5` | Despill strength | `0` | `0…1`, step `0.01` |
+| `6` | Output | `0` | 0 = RGBA, 1 = Mask, 2 = Inverted mask |
+| `7` | Method | `1` | 0 = RGB distance, 1 = Channel ranges |
+| `8` | R minimum | `0` | `0…1`, step `0.01` |
+| `9` | R maximum | `0.36` | `0…1`, step `0.01` |
+| `10` | R lower softness | `0` | `0…1`, step `0.01` |
+| `11` | R upper softness | `0.08` | `0…1`, step `0.01` |
+| `12` | G minimum | `0.45` | `0…1`, step `0.01` |
+| `13` | G maximum | `1` | `0…1`, step `0.01` |
+| `14` | G lower softness | `0.08` | `0…1`, step `0.01` |
+| `15` | G upper softness | `0` | `0…1`, step `0.01` |
+| `16` | B minimum | `0` | `0…1`, step `0.01` |
+| `17` | B maximum | `0.36` | `0…1`, step `0.01` |
+| `18` | B lower softness | `0` | `0…1`, step `0.01` |
+| `19` | B upper softness | `0.08` | `0…1`, step `0.01` |
+| `20` | Invert new alpha | `0` | 0 = Off, 1 = On |
+| `21` | Alpha | `0` | 0 = Source × New, 1 = New |
 
 #### MATTE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Uses a mask to control foreground transparency and optionally reveal a background.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Канал маски | `4` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB Average, 6 = RGBA Average, 7 = RGB Max, 8 = RGBA Max |
-| `1` | Комбинация | `0` | 0 = Multiply, 1 = Replace, 2 = Min, 3 = Max |
-| `2` | Инверсия | `0` | 0 = Выкл., 1 = Вкл. |
-| `3` | Сила | `1` | `0…1`, шаг `0.01` |
-| `4` | Уровень чёрного | `0` | `0…1`, шаг `0.01` |
-| `5` | Уровень белого | `1` | `0…1`, шаг `0.01` |
-| `6` | Поменять входы | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Mask channel | `4` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB Average, 6 = RGBA Average, 7 = RGB Max, 8 = RGBA Max |
+| `1` | Combine | `0` | 0 = Multiply, 1 = Replace, 2 = Min, 3 = Max |
+| `2` | Invert | `0` | 0 = Off, 1 = On |
+| `3` | Strength | `1` | `0…1`, step `0.01` |
+| `4` | Black level | `0` | `0…1`, step `0.01` |
+| `5` | White level | `1` | `0…1`, step `0.01` |
+| `6` | Swap inputs | `0` | 0 = Off, 1 = On |
 
 #### LOOKUP
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Remaps image channels by sampling colors from a lookup texture.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Индекс | `6` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = RGB отдельно, 6 = RGBA отдельно, 7 = RGBA Average |
-| `1` | Строка таблицы | `0.5` | `0…1`, шаг `0.01` |
-| `2` | Сдвиг индекса | `0` | `-1…1`, шаг `0.01` |
-| `3` | Масштаб индекса | `1` | `-2…2`, шаг `0.01` |
-| `4` | Смешивание | `1` | `0…1`, шаг `0.01` |
-| `5` | Линия UV | `0` | 0 = Выкл., 1 = Вкл. |
-| `6` | Тёмное U | `0` | `0…1`, шаг `0.01` |
-| `7` | Тёмное V | `0.5` | `0…1`, шаг `0.01` |
-| `8` | Светлое U | `1` | `0…1`, шаг `0.01` |
-| `9` | Светлое V | `0.5` | `0…1`, шаг `0.01` |
-| `10` | Минимум индекса | `0` | `0…1`, шаг `0.01` |
-| `11` | Максимум индекса | `1` | `0…1`, шаг `0.01` |
+| `0` | Index | `6` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha, 5 = Separate RGB, 6 = Separate RGBA, 7 = RGBA Average |
+| `1` | Lookup row | `0.5` | `0…1`, step `0.01` |
+| `2` | Index offset | `0` | `-1…1`, step `0.01` |
+| `3` | Index scale | `1` | `-2…2`, step `0.01` |
+| `4` | Blend | `1` | `0…1`, step `0.01` |
+| `5` | UV line | `0` | 0 = Off, 1 = On |
+| `6` | Dark U | `0` | `0…1`, step `0.01` |
+| `7` | Dark V | `0.5` | `0…1`, step `0.01` |
+| `8` | Light U | `1` | `0…1`, step `0.01` |
+| `9` | Light V | `0.5` | `0…1`, step `0.01` |
+| `10` | Minimum index | `0` | `0…1`, step `0.01` |
+| `11` | Maximum index | `1` | `0…1`, step `0.01` |
 
 #### OPTICAL_FLOW
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Estimates pixel movement between frames and shows its direction or strength.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Радиус поиска, px | `8` | `1…24`, шаг `1` |
-| `1` | Размер блока, px | `8` | `3…32`, шаг `1` |
-| `2` | Чувствительность | `0.04` | `0…0.5`, шаг `0.01` |
-| `3` | Усиление | `1` | `0…8`, шаг `0.01` |
-| `4` | Вывод | `0` | 0 = Vectors RG, 1 = Magnitude, 2 = Направление в цвете |
-| `5` | Сетка | `0` | 0 = Legacy, 1 = 1×1, 2 = 2×2, 3 = 4×4 |
-| `6` | Качество | `1` | 0 = Low, 1 = Medium, 2 = High |
-| `7` | Ошибка в синем | `0` | 0 = Выкл., 1 = Вкл. |
-| `8` | Доп. усиление Y | `1` | `0…8`, шаг `0.01` |
-| `9` | Ручное время | `0` | 0 = Выкл., 1 = Вкл. |
-| `10` | Отметка времени, с | `0` | `0…300`, шаг `0.01` |
-| `11` | Единицы | `0` | 0 = Per frame (legacy), 1 = Screen widths/s |
+| `0` | Search radius, px | `8` | `1…24`, step `1` |
+| `1` | Block size, px | `8` | `3…32`, step `1` |
+| `2` | Sensitivity | `0.04` | `0…0.5`, step `0.01` |
+| `3` | Gain | `1` | `0…8`, step `0.01` |
+| `4` | Output | `0` | 0 = Vectors RG, 1 = Magnitude, 2 = Color-coded direction |
+| `5` | Grid | `0` | 0 = Legacy, 1 = 1×1, 2 = 2×2, 3 = 4×4 |
+| `6` | Quality | `1` | 0 = Low, 1 = Medium, 2 = High |
+| `7` | Error in blue channel | `0` | 0 = Off, 1 = On |
+| `8` | Additional Y gain | `1` | `0…8`, step `0.01` |
+| `9` | Manual time | `0` | 0 = Off, 1 = On |
+| `10` | Timestamp, s | `0` | `0…300`, step `0.01` |
+| `11` | Units | `0` | 0 = Per frame (legacy), 1 = Screen widths/s |
 
 #### SLOPE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Measures changes between neighboring pixels to produce gradients or a normal map.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Шаг, px | `1` | `1…16`, шаг `1` |
-| `1` | Усиление | `1` | `0…10`, шаг `0.01` |
-| `2` | Канал | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
-| `3` | Вывод | `0` | 0 = XY → RG, 1 = Magnitude, 2 = Normal map |
-| `4` | Нулевой уровень | `0.5` | `0…1`, шаг `0.01` |
-| `5` | Границы | `0` | 0 = Hold, 1 = Repeat, 2 = Transparent, 3 = Mirror |
-| `6` | Канал Y | `0` | 0 = Same, 1 = Luminance, 2 = Red, 3 = Green, 4 = Blue, 5 = Alpha, 6 = RGB Average, 7 = RGBA Average |
-| `7` | Ось Y вверх | `0` | 0 = Выкл., 1 = Вкл. |
-| `8` | Разность | `0` | 0 = Previous / Next, 1 = Previous / Current, 2 = Current / Next |
+| `0` | Step, px | `1` | `1…16`, step `1` |
+| `1` | Gain | `1` | `0…10`, step `0.01` |
+| `2` | Channel | `0` | 0 = Luminance, 1 = Red, 2 = Green, 3 = Blue, 4 = Alpha |
+| `3` | Output | `0` | 0 = XY → RG, 1 = Magnitude, 2 = Normal map |
+| `4` | Zero level | `0.5` | `0…1`, step `0.01` |
+| `5` | Extend mode | `0` | 0 = Hold, 1 = Repeat, 2 = Transparent, 3 = Mirror |
+| `6` | Y channel | `0` | 0 = Same, 1 = Luminance, 2 = Red, 3 = Green, 4 = Blue, 5 = Alpha, 6 = RGB Average, 7 = RGBA Average |
+| `7` | Y axis points up | `0` | 0 = Off, 1 = On |
+| `8` | Difference | `0` | 0 = Previous / Next, 1 = Previous / Current, 2 = Current / Next |
 
 #### GLSL
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Runs a custom fragment shader with up to four texture inputs.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Параметр uValue | `1` | `-10…10`, шаг `0.01` |
-| `1` | Скорость uTime | `1` | `-4…4`, шаг `0.01` |
-| `2` | Кадры с uTime | `1` | 0 = Выкл., 1 = Вкл. |
+| `0` | uValue parameter | `1` | `-10…10`, step `0.01` |
+| `1` | uTime speed | `1` | `-4…4`, step `0.01` |
+| `2` | Animate uTime | `1` | 0 = Off, 1 = On |
 
 #### TEXTURE_3D
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Stacks frames into a volume and shows a slice along one of its planes.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Глубина, кадры | `16` | `1…120`, шаг `1` |
-| `1` | Положение среза | `1` | `0…1`, шаг `0.01` |
-| `2` | Интерполяция | `0` | 0 = Nearest, 1 = Blend |
-| `3` | Плоскость среза | `0` | 0 = XY, 1 = XZ, 2 = YZ |
-| `4` | Тип | `0` | 0 = 3D Texture, 1 = 2D Texture Array |
-| `5` | Активно | `1` | 0 = Выкл., 1 = Вкл. |
-| `6` | Шаг, кадры | `1` | `1…120`, шаг `1` |
-| `7` | Сброс | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Depth, frames | `16` | `1…120`, step `1` |
+| `1` | Slice position | `1` | `0…1`, step `0.01` |
+| `2` | Interpolation | `0` | 0 = Nearest, 1 = Blend |
+| `3` | Slice plane | `0` | 0 = XY, 1 = XZ, 2 = YZ |
+| `4` | Type | `0` | 0 = 3D Texture, 1 = 2D Texture Array |
+| `5` | Active | `1` | 0 = Off, 1 = On |
+| `6` | Step, frames | `1` | `1…120`, step `1` |
+| `7` | Reset | `0` | 0 = Off, 1 = On |
 
 #### DEVICE_IN
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Supplies live video from the front or rear camera after permission is granted.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Камера | `0` | 0 = Задняя, 1 = Передняя |
-| `1` | Частота захвата | `24` | `5…60`, шаг `1` |
-| `2` | Зеркало | `0` | 0 = Выкл., 1 = Вкл. |
-| `3` | Дополнительный поворот, ° | `0` | `-180…180`, шаг `1` |
-| `4` | Активно | `1` | 0 = Выкл., 1 = Вкл. |
-| `5` | Захват | `1` | 0 = Выкл., 1 = Вкл. |
-| `6` | Экспокоррекция, EV | `0` | `-6…6`, шаг `0.1` |
+| `0` | Camera | `0` | 0 = Rear, 1 = Front |
+| `1` | Capture rate | `24` | `5…60`, step `1` |
+| `2` | Mirror | `0` | 0 = Off, 1 = On |
+| `3` | Extra rotation, ° | `0` | `-180…180`, step `1` |
+| `4` | Active | `1` | 0 = Off, 1 = On |
+| `5` | Capture | `1` | 0 = Off, 1 = On |
+| `6` | Exposure compensation, EV | `0` | `-6…6`, step `0.1` |
 
 #### CHECKERBOARD
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Generates alternating tiles with independent RGBA colors, rows, columns, and offsets.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Столбцы | `8` | `1…200`, шаг `1` |
-| `1` | Строки | `6` | `1…200`, шаг `1` |
-| `2` | Сдвиг X, клетки | `0` | `-8…8`, шаг `0.01` |
-| `3` | Сдвиг Y, клетки | `0` | `-8…8`, шаг `0.01` |
-| `4` | Светлый R | `0.85` | `0…1`, шаг `0.01` |
-| `5` | Светлый G | `0.85` | `0…1`, шаг `0.01` |
-| `6` | Светлый B | `0.85` | `0…1`, шаг `0.01` |
-| `7` | Светлый A | `1` | `0…1`, шаг `0.01` |
-| `8` | Тёмный R | `0.15` | `0…1`, шаг `0.01` |
-| `9` | Тёмный G | `0.15` | `0…1`, шаг `0.01` |
-| `10` | Тёмный B | `0.15` | `0…1`, шаг `0.01` |
-| `11` | Тёмный A | `1` | `0…1`, шаг `0.01` |
+| `0` | Columns | `8` | `1…200`, step `1` |
+| `1` | Rows | `6` | `1…200`, step `1` |
+| `2` | X offset, cells | `0` | `-8…8`, step `0.01` |
+| `3` | Y offset, cells | `0` | `-8…8`, step `0.01` |
+| `4` | Light R | `0.85` | `0…1`, step `0.01` |
+| `5` | Light G | `0.85` | `0…1`, step `0.01` |
+| `6` | Light B | `0.85` | `0…1`, step `0.01` |
+| `7` | Light A | `1` | `0…1`, step `0.01` |
+| `8` | Dark R | `0.15` | `0…1`, step `0.01` |
+| `9` | Dark G | `0.15` | `0…1`, step `0.01` |
+| `10` | Dark B | `0.15` | `0…1`, step `0.01` |
+| `11` | Dark A | `1` | `0…1`, step `0.01` |
 
 #### GRID
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Draws a grid with adjustable spacing, line width, and separate colors for the lines and background.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Столбцы | `8` | `1…200`, шаг `1` |
-| `1` | Строки | `6` | `1…200`, шаг `1` |
-| `2` | Сдвиг X, клетки | `0` | `-8…8`, шаг `0.01` |
-| `3` | Сдвиг Y, клетки | `0` | `-8…8`, шаг `0.01` |
-| `4` | Толщина линии, доля клетки | `0.08` | `0…1`, шаг `0.01` |
-| `5` | Линия R | `0.9` | `0…1`, шаг `0.01` |
-| `6` | Линия G | `0.95` | `0…1`, шаг `0.01` |
-| `7` | Линия B | `1` | `0…1`, шаг `0.01` |
-| `8` | Линия A | `1` | `0…1`, шаг `0.01` |
-| `9` | Фон R | `0` | `0…1`, шаг `0.01` |
-| `10` | Фон G | `0` | `0…1`, шаг `0.01` |
-| `11` | Фон B | `0` | `0…1`, шаг `0.01` |
-| `12` | Фон A | `0` | `0…1`, шаг `0.01` |
+| `0` | Columns | `8` | `1…200`, step `1` |
+| `1` | Rows | `6` | `1…200`, step `1` |
+| `2` | X offset, cells | `0` | `-8…8`, step `0.01` |
+| `3` | Y offset, cells | `0` | `-8…8`, step `0.01` |
+| `4` | Line width, fraction of cell | `0.08` | `0…1`, step `0.01` |
+| `5` | Line R | `0.9` | `0…1`, step `0.01` |
+| `6` | Line G | `0.95` | `0…1`, step `0.01` |
+| `7` | Line B | `1` | `0…1`, step `0.01` |
+| `8` | Line A | `1` | `0…1`, step `0.01` |
+| `9` | Background R | `0` | `0…1`, step `0.01` |
+| `10` | Background G | `0` | `0…1`, step `0.01` |
+| `11` | Background B | `0` | `0…1`, step `0.01` |
+| `12` | Background A | `0` | `0…1`, step `0.01` |
 
 #### KALEIDOSCOPE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reflects the input around a point to build a circular pattern with repeating sectors.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Секторы | `6` | `1…32`, шаг `1` |
-| `1` | Поворот, ° | `0` | `-180…180`, шаг `1` |
-| `2` | Приближение | `1` | `0.1…8`, шаг `0.01` |
-| `3` | Центр X | `0.5` | `0…1`, шаг `0.01` |
-| `4` | Центр Y | `0.5` | `0…1`, шаг `0.01` |
-| `5` | Границы | `0` | 0 = Hold, 1 = Repeat, 2 = Transparent, 3 = Mirror |
-| `6` | Фильтр | `1` | 0 = Nearest, 1 = Linear |
+| `0` | Sectors | `6` | `1…32`, step `1` |
+| `1` | Rotation, ° | `0` | `-180…180`, step `1` |
+| `2` | Zoom | `1` | `0.1…8`, step `0.01` |
+| `3` | Center X | `0.5` | `0…1`, step `0.01` |
+| `4` | Center Y | `0.5` | `0…1`, step `0.01` |
+| `5` | Extend mode | `0` | 0 = Hold, 1 = Repeat, 2 = Transparent, 3 = Mirror |
+| `6` | Filter | `1` | 0 = Nearest, 1 = Linear |
 
 #### SHARPEN
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Makes details more distinct while preserving the original transparency.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Сила | `1` | `0…4`, шаг `0.01` |
-| `1` | Радиус, px | `1` | `1…24`, шаг `1` |
-| `2` | Порог | `0` | `0…1`, шаг `0.01` |
+| `0` | Amount | `1` | `0…4`, step `0.01` |
+| `1` | Radius, px | `1` | `1…24`, step `1` |
+| `2` | Threshold | `0` | `0…1`, step `0.01` |
 
 #### CHANNEL_SHUFFLE
 
-Размер результата задаёт вход 0. Когда выбран канал из входа 1, его текстура при необходимости растягивается до размера входа 0. Без входа 0 используется размер выбранной текстуры или холста. Канал отсутствующего изображения даёт ноль. Константы работают и без проводов.
+Builds an RGBA texture by picking each output channel from either input or a constant.
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Input 0 sets output size. A channel from input 1 is stretched to that size if necessary. Without input 0, the selected texture or canvas sets the size. A missing image supplies zero. Constants work without wires.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Источник красного | `0` | 0–3 = RGBA входа 0, 4–7 = RGBA входа 1, 8 = ноль, 9 = единица |
-| `1` | Источник зелёного | `1` | 0–3 = RGBA входа 0, 4–7 = RGBA входа 1, 8 = ноль, 9 = единица |
-| `2` | Источник синего | `2` | 0–3 = RGBA входа 0, 4–7 = RGBA входа 1, 8 = ноль, 9 = единица |
-| `3` | Источник альфы | `3` | 0–3 = RGBA входа 0, 4–7 = RGBA входа 1, 8 = ноль, 9 = единица |
-| `4` | Фильтр второго входа | `1` | 0 = Nearest, 1 = Linear |
+| `0` | Red source | `0` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `1` | Green source | `1` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `2` | Blue source | `2` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `3` | Alpha source | `3` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `4` | Secondary filter | `1` | 0 = Nearest, 1 = Linear |
 
 #### POSTERIZE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reduces the number of color or brightness levels with adjustable blend, while preserving alpha.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Уровни | `8` | `2…256`, шаг `1` |
-| `1` | Режим | `0` | 0 = RGB, 1 = Luminance |
-| `2` | Смешивание | `1` | `0…1`, шаг `0.01` |
+| `0` | Levels | `8` | `2…256`, step `1` |
+| `1` | Mode | `0` | 0 = RGB, 1 = Luminance |
+| `2` | Blend | `1` | `0…1`, step `0.01` |
 
 #### ALPHA_LEVELS
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Adjusts gain and bias for alpha, optionally inverts it, or shows it as a grayscale matte.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Усиление альфы | `1` | `0…8`, шаг `0.01` |
-| `1` | Смещение альфы | `0` | `-1…1`, шаг `0.01` |
-| `2` | Инверсия | `0` | 0 = Выкл., 1 = Вкл. |
-| `3` | Вывод | `0` | 0 = RGBA, 1 = Маска |
+| `0` | Alpha gain | `1` | `0…8`, step `0.01` |
+| `1` | Alpha bias | `0` | `-1…1`, step `0.01` |
+| `2` | Invert | `0` | 0 = Off, 1 = On |
+| `3` | Output | `0` | 0 = RGBA, 1 = Mask |
 
 #### GEO_RENDER
 
-Принимает сцену GEO, выдаёт RGBA. Если вход пустой, выдаёт фон. Положение и цель камеры задаются в координатах сцены. Угол обзора относится к высоте кадра, ортографический размер задаёт видимую высоту в координатах сцены.
+Converts a GEO scene to RGBA. An empty input returns the background. Camera position and target use scene coordinates. Field of view is vertical. Orthographic size is the visible height in scene units.
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса или выбор |
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Проекция | `0` | 0 = перспективная, 1 = ортографическая |
-| `1`, `2`, `3` | Камера X, Y, Z | `4`, `3`, `6` | −20…20, шаг 0.01 |
-| `4`, `5`, `6` | Цель X, Y, Z | `0`, `0`, `0` | −20…20, шаг 0.01 |
-| `7` | Угол обзора, ° | `45` | 5…160, шаг 1 |
-| `8` | Высота ортографического вида | `6` | 0.01…30, шаг 0.01 |
-| `9` | Режим | `0` | 0 = с освещением, 1 = каркас |
-| `10` | Фоновое освещение | `0.25` | 0…1, шаг 0.01 |
-| `11` | Азимут направленного света, ° | `35` | −180…180, шаг 1 |
-| `12` | Высота света, ° | `50` | −90…90, шаг 1 |
-| `13`, `14`, `15`, `16` | Фон R, G, B, A | `0`, `0`, `0`, `0` | 0…1, шаг 0.01 |
+| `0` | Projection | `0` | 0 = Perspective, 1 = Orthographic |
+| `1` | Camera X | `4` | `-20…20`, step `0.01` |
+| `2` | Camera Y | `3` | `-20…20`, step `0.01` |
+| `3` | Camera Z | `6` | `-20…20`, step `0.01` |
+| `4` | Target X | `0` | `-20…20`, step `0.01` |
+| `5` | Target Y | `0` | `-20…20`, step `0.01` |
+| `6` | Target Z | `0` | `-20…20`, step `0.01` |
+| `7` | Field of view, ° | `45` | `5…160`, step `1` |
+| `8` | Orthographic height | `6` | `0.01…30`, step `0.01` |
+| `9` | Mode | `0` | 0 = Shaded, 1 = Wireframe |
+| `10` | Ambient light | `0.25` | `0…1`, step `0.01` |
+| `11` | Light azimuth, ° | `35` | `-180…180`, step `1` |
+| `12` | Light elevation, ° | `50` | `-90…90`, step `1` |
+| `13` | Background R | `0` | `0…1`, step `0.01` |
+| `14` | Background G | `0` | `0…1`, step `0.01` |
+| `15` | Background B | `0` | `0…1`, step `0.01` |
+| `16` | Background A | `0` | `0…1`, step `0.01` |
 
 #### PLUGIN
 
-Индексы параметров и портов определяет манифест экземпляра. Они следуют порядку элементов `plugin.parameters` и `plugin.inputs`. Смотри [сценарий B](#4-сценарий-b-создай-ноду-плагин-json--glsl).
+Runs a GLSL plugin with inputs and controls defined in its manifest.
+
+The instance manifest determines port and parameter indices in `plugin.inputs` and `plugin.parameters` order. See [Create a JSON and GLSL plugin](#4-create-a-json-and-glsl-plugin).
 
 #### SCREEN_IN
 
-Собственных параметров в `values` нет.
+Supplies screen frames after you approve capture in Android.
+
+This node has no `values` parameters.
 
 #### SCREEN_OUT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
-| ---: | --- | ---: | --- |
-| `0` | Непрозрачность слоя | `0.75` | `0…1`, шаг `0.01` |
+Shows the graph result over other apps with adjustable opacity.
 
-### TOP · Новые типы в 1.2
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Layer opacity | `0.75` | `0…1`, step `0.01` |
+
+### TOP · Additions in 1.2
 
 #### TOP_REGION
 
-Для выбранной области применяет размытие, мозаику, лупу, обводку или затемнение фона. Принимает один TOP и возвращает RGBA того же размера.
+Applies blur, mosaic, magnification, an outline or background dimming to a selected region. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Режим / Mode | 0 | 0 — Размыть область, 1 — Мозаика, 2 — Закрыть цветом, 3 — Затемнить фон, 4 — Лупа, 5 — Размыть фон, 6 — Обводка, 7 — Цвет в области |
-| 1 | Центр X / Center X | 0.5 | 0…1 |
-| 2 | Центр Y / Center Y | 0.5 | 0…1 |
-| 3 | Ширина / Width | 0.36 | 0.01…1.5 |
-| 4 | Высота / Height | 0.34 | 0.01…1.5 |
-| 5 | Скругление / Roundness | 0.27 | 0…1 |
-| 6 | Растушёвка / Feather | 0.09 | 0…1 |
-| 7 | Сила / Amount | 0.6 | 0…1 |
-| 8 | Красный / Red | 1 | 0…1 |
-| 9 | Зелёный / Green | 0.82 | 0…1 |
-| 10 | Синий / Blue | 0.17 | 0…1 |
+| `0` | Mode | `0` | 0 = Region blur, 1 = Mosaic, 2 = Cover, 3 = Spotlight, 4 = Magnifier, 5 = Defocus background, 6 = Outline, 7 = Color spotlight |
+| `1` | Center X | `0.5` | `0…1`, step `0.01` |
+| `2` | Center Y | `0.5` | `0…1`, step `0.01` |
+| `3` | Width | `0.36` | `0.01…1.5`, step `0.01` |
+| `4` | Height | `0.34` | `0.01…1.5`, step `0.01` |
+| `5` | Roundness | `0.27` | `0…1`, step `0.01` |
+| `6` | Feather | `0.09` | `0…1`, step `0.01` |
+| `7` | Amount | `0.6` | `0…1`, step `0.01` |
+| `8` | Red | `1` | `0…1`, step `0.01` |
+| `9` | Green | `0.82` | `0…1`, step `0.01` |
+| `10` | Blue | `0.17` | `0…1`, step `0.01` |
 
 #### TOP_BALANCE
 
-Корректирует экспозицию, баланс белого, тени и света. Автоматика измеряет каждый кадр. Принимает один TOP и возвращает RGBA того же размера.
+Corrects exposure, white balance, shadows and highlights. Automatic adjustments measure each frame. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Экспозиция, EV / Exposure, EV | 0 | -3…3 |
-| 1 | Тени / Shadows | 0.38 | -1…1 |
-| 2 | Света / Highlights | 0 | -1…1 |
-| 3 | Сочность / Vibrance | 0 | -1…1 |
-| 4 | Температура / Temperature | 0 | -1…1 |
-| 5 | Оттенок / Tint | 0 | -1…1 |
-| 6 | Автоконтраст / Auto contrast | 0 | 0…1 |
-| 7 | Автобаланс белого / Auto white balance | 0 | 0…1 |
-| 8 | Отсечение, % / Clip tails, % | 1 | 0…10 |
+| `0` | Exposure, EV | `0` | `-3…3`, step `0.01` |
+| `1` | Shadows | `0.38` | `-1…1`, step `0.01` |
+| `2` | Highlights | `0` | `-1…1`, step `0.01` |
+| `3` | Vibrance | `0` | `-1…1`, step `0.01` |
+| `4` | Temperature | `0` | `-1…1`, step `0.01` |
+| `5` | Tint | `0` | `-1…1`, step `0.01` |
+| `6` | Auto contrast | `0` | `0…1`, step `0.01` |
+| `7` | Auto white balance | `0` | `0…1`, step `0.01` |
+| `8` | Clip tails, % | `1` | `0…10`, step `0.1` |
 
 #### TOP_CLEANUP
 
-Снижает шум яркости и цвета с учётом границ или усиливает местный контраст. Принимает один TOP и возвращает RGBA того же размера.
+Reduces luma and color noise while preserving edges or enhances local contrast. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Шум яркости / Luma denoise | 0.7 | 0…1 |
-| 1 | Шум цвета / Chroma denoise | 0.58 | 0…1 |
-| 2 | Порог границ / Edge threshold | 0.16 | 0.01…1 |
-| 3 | Чёткость / Clarity | 0 | -1…1 |
-| 4 | Радиус / Radius | 0.35 | 0…1 |
+| `0` | Luma denoise | `0.7` | `0…1`, step `0.01` |
+| `1` | Chroma denoise | `0.58` | `0…1`, step `0.01` |
+| `2` | Edge threshold | `0.16` | `0.01…1`, step `0.01` |
+| `3` | Clarity | `0` | `-1…1`, step `0.01` |
+| `4` | Radius | `0.35` | `0…1`, step `0.01` |
 
 #### TOP_HUE_RANGE
 
-Оставляет только выбранный цвет или меняет его тон с мягкими границами диапазона. Принимает один TOP и возвращает RGBA того же размера.
+Isolates a color or shifts its hue with soft range boundaries. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Цвет, ° / Hue, ° | 0 | 0…360 |
-| 1 | Диапазон, ° / Width, ° | 22 | 0…180 |
-| 2 | Мягкость, ° / Falloff, ° | 20 | 0…180 |
-| 3 | Сдвиг тона, ° / Hue shift, ° | 0 | -180…180 |
-| 4 | Насыщенность внутри / Inside saturation | 1 | 0…2 |
-| 5 | Насыщенность снаружи / Outside saturation | 0 | 0…2 |
-| 6 | Мин. насыщенность / Min saturation | 0.1 | 0…1 |
+| `0` | Hue, ° | `0` | `0…360`, step `1` |
+| `1` | Width, ° | `22` | `0…180`, step `1` |
+| `2` | Falloff, ° | `20` | `0…180`, step `1` |
+| `3` | Hue shift, ° | `0` | `-180…180`, step `1` |
+| `4` | Inside saturation | `1` | `0…2`, step `0.01` |
+| `5` | Outside saturation | `0` | `0…2`, step `0.01` |
+| `6` | Min saturation | `0.1` | `0…1`, step `0.01` |
 
 #### TOP_MOTION_BLUR
 
-Имитирует направленное, радиальное, вращательное размытие или полоску резкости на одном кадре. Принимает один TOP и возвращает RGBA того же размера.
+Simulates directional, zoom, spin or tilt-shift blur on one frame. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Режим / Mode | 0 | 0 — По направлению, 1 — К центру, 2 — По окружности, 3 — Полоса резкости |
-| 1 | Длина / Length | 0.42 | 0…1 |
-| 2 | Угол, ° / Angle, ° | 0 | -180…180 |
-| 3 | Центр X / Center X | 0.5 | 0…1 |
-| 4 | Центр Y / Center Y | 0.5 | 0…1 |
-| 5 | В фокусе / In focus | 0.24 | 0…1 |
-| 6 | Растушёвка / Feather | 0.24 | 0…1 |
-| 7 | Выборки / Samples | 9 | 2…24 |
+| `0` | Mode | `0` | 0 = Directional, 1 = Zoom blur, 2 = Spin blur, 3 = Tilt shift |
+| `1` | Length | `0.42` | `0…1`, step `0.01` |
+| `2` | Angle, ° | `0` | `-180…180`, step `1` |
+| `3` | Center X | `0.5` | `0…1`, step `0.01` |
+| `4` | Center Y | `0.5` | `0…1`, step `0.01` |
+| `5` | In focus | `0.24` | `0…1`, step `0.01` |
+| `6` | Feather | `0.24` | `0…1`, step `0.01` |
+| `7` | Samples | `9` | `2…24`, step `1` |
 
 #### TOP_CARD
 
-Вписывает видео в рамку с прозрачным, однотонным или размытым фоном. Принимает один TOP и возвращает RGBA того же размера.
+Fits video inside a frame with a transparent, solid or blurred background. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Фон / Background | 0 | 0 — Размытая копия, 1 — Без фона, 2 — Цвет фона |
-| 1 | Масштаб / Scale | 0.87 | 0.05…1 |
-| 2 | Позиция X / Position X | 0.5 | 0…1 |
-| 3 | Позиция Y / Position Y | 0.5 | 0…1 |
-| 4 | Скругление / Roundness | 0.08 | 0…1 |
-| 5 | Толщина рамки / Border width | 0.01 | 0…0.15 |
-| 6 | Тень / Shadow | 0.5 | 0…1 |
-| 7 | Размытие фона / Backdrop blur | 0.7 | 0…1 |
-| 8 | Яркость фона / Backdrop brightness | 0.6 | 0…1.5 |
-| 9 | Красный / Red | 1 | 0…1 |
-| 10 | Зелёный / Green | 1 | 0…1 |
-| 11 | Синий / Blue | 1 | 0…1 |
+| `0` | Background | `0` | 0 = Blurred copy, 1 = Transparent, 2 = Solid color |
+| `1` | Scale | `0.87` | `0.05…1`, step `0.01` |
+| `2` | Position X | `0.5` | `0…1`, step `0.01` |
+| `3` | Position Y | `0.5` | `0…1`, step `0.01` |
+| `4` | Roundness | `0.08` | `0…1`, step `0.01` |
+| `5` | Border width | `0.01` | `0…0.15`, step `0.001` |
+| `6` | Shadow | `0.5` | `0…1`, step `0.01` |
+| `7` | Backdrop blur | `0.7` | `0…1`, step `0.01` |
+| `8` | Backdrop brightness | `0.6` | `0…1.5`, step `0.01` |
+| `9` | Red | `1` | `0…1`, step `0.01` |
+| `10` | Green | `1` | `0…1`, step `0.01` |
+| `11` | Blue | `1` | `0…1`, step `0.01` |
 
 #### TOP_MATTE_BARS
 
-Накладывает кинематографические полосы или плавное затемнение под титры. Принимает один TOP и возвращает RGBA того же размера.
+Adds cinematic bars or a soft gradient behind titles. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Режим / Mode | 0 | 0 — Киноформат, 1 — Градиент снизу, 2 — Градиент сверху |
-| 1 | Формат кадра / Aspect ratio | 2.39 | 0.3…4 |
-| 2 | Высота / Height | 0.38 | 0…1 |
-| 3 | Мягкость / Softness | 0.96 | 0…1 |
-| 4 | Плотность / Opacity | 1 | 0…1 |
-| 5 | Красный / Red | 0 | 0…1 |
-| 6 | Зелёный / Green | 0 | 0…1 |
-| 7 | Синий / Blue | 0 | 0…1 |
+| `0` | Mode | `0` | 0 = Cinema bars, 1 = Bottom gradient, 2 = Top gradient |
+| `1` | Aspect ratio | `2.39` | `0.3…4`, step `0.01` |
+| `2` | Height | `0.38` | `0…1`, step `0.01` |
+| `3` | Softness | `0.96` | `0…1`, step `0.01` |
+| `4` | Opacity | `1` | `0…1`, step `0.01` |
+| `5` | Red | `0` | `0…1`, step `0.01` |
+| `6` | Green | `0` | `0…1`, step `0.01` |
+| `7` | Blue | `0` | `0…1`, step `0.01` |
 
 #### TOP_CAMERA_MOVE
 
-Имитирует наезд, панораму и дрожание камеры. Автокадрирование убирает пустые края. Принимает один TOP и возвращает RGBA того же размера.
+Simulates camera zoom, pan and shake. Auto framing removes empty edges. Takes one TOP and returns RGBA at the same size.
 
-| Индекс | Параметр | По умолчанию | Значения в интерфейсе |
+| Index | Parameter | Default | UI range and step or enum values |
 | --- | --- | --- | --- |
-| 0 | Масштаб / Zoom | 1.04 | 1…3 |
-| 1 | Центр X / Center X | 0.5 | 0…1 |
-| 2 | Центр Y / Center Y | 0.5 | 0…1 |
-| 3 | Поворот, ° / Rotation, ° | 0 | -45…45 |
-| 4 | Дрожание / Shake | 0.23 | 0…1 |
-| 5 | Частота, Гц / Frequency, Hz | 1.6 | 0…18 |
-| 6 | Фаза / Phase | 0 | 0…1 |
-| 7 | Автокадрирование / Auto crop | 1 | 0 — Выкл., 1 — Вкл. |
+| `0` | Zoom | `1.04` | `1…3`, step `0.01` |
+| `1` | Center X | `0.5` | `0…1`, step `0.01` |
+| `2` | Center Y | `0.5` | `0…1`, step `0.01` |
+| `3` | Rotation, ° | `0` | `-45…45`, step `0.1` |
+| `4` | Shake | `0.23` | `0…1`, step `0.01` |
+| `5` | Frequency, Hz | `1.6` | `0…18`, step `0.1` |
+| `6` | Phase | `0` | `0…1`, step `0.01` |
+| `7` | Auto crop | `1` | 0 = Off, 1 = On |
 
-### TOP · Новые типы в 0.8.4
+### TOP · Additions in 0.8.4
 
-Порты и параметры начинаются с индекса 0. Значения в скобках перечислены в порядке `values`. Если порт помечен как TOP, он принимает текстуру. Все выходы ниже передают текстуру, кроме двух терминальных нод `TOP_MOVIE_FILE_OUT` и `TOP_VIDEO_STREAM_OUT`.
+Ports and `values` use zero-based indices. TOP ports accept textures. All nodes here return textures except the endpoints `TOP_MOVIE_FILE_OUT` and `TOP_VIDEO_STREAM_OUT`. Follow a type ID for its exact parameter order, defaults and enums.
 
-| ID в JSON | Название | Входы | Параметры по слотам, значения по умолчанию и поведение |
+| JSON type | Name | Inputs | Behavior |
 | --- | --- | --- | --- |
-| `TOP_ADD` | Add | 0 и 1 — TOP | Общие слоты наложения. Складывает цвета. |
-| `TOP_ANALYZE` | Analyze | 0 — TOP | `0` операция `0`: Average, Minimum, Maximum, Sum. `1` канал `0`: RGBA, Luminance, R, G, B, Alpha. Результат 1×1, одиночный канал показывается непрозрачным серым. Сумма ограничена диапазоном 8-битного канала. |
-| `TOP_ANTI_ALIAS` | Anti Alias | 0 — TOP | `0` порог `0.08`, `1` сила `0.8`. Смягчает ступени на контрастных диагоналях. |
-| `TOP_CHANNEL_MIX` | Channel Mix | 0 — TOP | `0…15` — матрица RGBA 4×4 по строкам R, G, B, A, в каждой строке веса R, G, B, A. По умолчанию единичная. `16…19` — смещения RGBA, все `0`. |
-| `TOP_CHOP_TO` | CHOP to | 0 — MATH или AUDIO | `0` формат `0`: Strip, Bars, RGB, RGBA. `1` минимум `0`, `2` максимум `1`. Strip создаёт по одному серому пикселю на доступный канал входной ноды. Например, у LFO один канал, у Timeline четыре. Bars выводит столбцы на холсте. RGB и RGBA упаковывают последовательные группы по три или четыре канала в пиксели строки. |
-| `TOP_CONVOLVE` | Convolve | 0 — TOP | `0…8` — ядро 3×3 по строкам, центр `1`, остальные `0`. `9` делитель `1`, `10` смещение RGB `0`, `11` границы `0`. Нулевой делитель заменяется на 1. Ядро с отрицательными весами сохраняет альфу центрального пикселя. |
-| `TOP_CUBE_MAP` | Cube Map | 0…5 — TOP, грани `+X, −X, +Y, −Y, +Z, −Z` | `0` размер стороны грани в px `0` для подбора по холсту. Собирает атлас 3×2 из центральных квадратов. Пустые грани прозрачны. |
-| `TOP_DEPTH` | Depth | 0 — GEO | `0` проекция `0` (перспектива) или `1` (ортографическая), `1…3` камера XYZ `(4, 3, 6)`, `4…6` цель XYZ `(0, 0, 0)`, `7` угол по вертикали `45°`, `8` высота ортографии `6`, `9` ближнее расстояние `0.01`, `10` дальнее `20`. |
-| `TOP_DIFFERENCE` | Difference | 0 и 1 — TOP | Общие слоты наложения. Показывает абсолютную разницу цветов. Альфа покрывает область, где виден любой из входов. |
-| `TOP_EMBOSS` | Emboss | 0 — TOP | `0` направление `45°`, `1` сила `1`, `2` радиус `1` px. Серый рельеф сохраняет альфу входа. |
-| `TOP_FUNCTION` | Function | 0 — TOP | `0` функция `0`: Sine, Cosine, Square Root, Absolute, Power, Exponential, Logarithm, Invert. `1` смешивание `1`, `2` аргумент `2`. |
-| `TOP_GLSL_MULTI` | GLSL Multi | 0…7 — TOP, `uTexture0…uTexture7` | `0` `uValue` = `1`, `1` скорость `uTime` = `1`, `2` время = `1` (вкл.). Фрагмент GLSL ES 1.00 хранится в поле `text`. Доступны `vUv`, `uResolution` и `uTexture` (первый вход). |
-| `TOP_HSV_TO_RGB` | HSV to RGB | 0 — TOP | Параметров нет. Читает H, S, V из каналов R, G, B соответственно. Сохраняет альфу. |
-| `TOP_LAYER_MIX` | Layer Mix | 0…3 — TOP | `0…3` непрозрачность слоёв `(1, 1, 1, 1)`. Вход 0 сверху. Первый подключённый слой задаёт размер, остальные центрируются с сохранением пропорций. |
-| `TOP_LAYOUT` | Layout | 0…3 — TOP | `0` столбцы `2`, `1` интервал `0` px, `2` подгонка `0`. Заполняет ячейки по строкам в порядке портов. Пустые ячейки прозрачны. |
-| `TOP_LIMIT` | Limit | 0 — TOP | `0` минимум `0`, `1` максимум `1`, `2` усиление `1`, `3` режим `0`: Clamp, Wrap, Mirror. Обрабатывает RGB, сохраняя альфу. |
-| `TOP_LUMA_LEVEL` | Luma Level | 0 — TOP | `0` яркость `0`, `1` контраст `1`, `2` гамма `1`. Вычисляет изменение яркости и масштабирует RGB единым коэффициентом, сохраняя соотношение каналов. |
-| `TOP_MATH` | Math | 0 — TOP A, 1 — TOP B | `0` операция `0`: Add, Subtract, Multiply, Divide, Minimum, Maximum. `1` константа B `1` при пустом втором входе, `2` усиление `1`, `3` смещение `0`. Деление на 0 даёт 0 до усиления и смещения. Альфа берётся из A. |
-| `TOP_MOVIE_FILE_OUT` | Movie File Out | 0 — TOP | Параметров нет. Кнопка **Экспорт MP4…** открывает обычный экспорт для этой ветки с настройками проекта. |
-| `TOP_MULTIPLY` | Multiply | 0 и 1 — TOP | Общие слоты наложения. Умножает цвета. |
-| `TOP_NORMAL_MAP` | Normal Map | 0 — TOP | `0` сила `2`, `1` радиус `1` px, `2` инверсия Y `0` (выкл.). Кодирует нормаль из перепадов яркости в RGB и сохраняет альфу. |
-| `TOP_OVER` | Over | 0 и 1 — TOP | Общие слоты наложения. Кладёт вход 0 поверх входа 1 с учётом альфы. |
-| `TOP_PROJECTION` | Projection | 0 — TOP | `0` режим `0`: панорама → Fisheye, кубический атлас → панорама. `1` поворот `0°`, `2` поле зрения Fisheye `180°` (1…360°). Вне круга Fisheye прозрачно. |
-| `TOP_REMAP` | Remap | 0 — изображение TOP, 1 — карта TOP | `0` сила `1`, `1` границы `0`. R карты задаёт X, G задаёт Y. Альфа карты меняет силу перехода к этим координатам. При пустой карте передаёт вход 0. |
-| `TOP_REORDER` | Reorder | 0 и 1 — TOP | `0…3` источники выходных RGBA с исходным порядком `(0, 1, 2, 3)`. `4` фильтр входа 1 `1` (Nearest = 0, Linear = 1). Источники `0…3` = RGBA входа 0, `4…7` = RGBA входа 1, `8` = константа 0, `9` = константа 1. |
-| `TOP_RGB_TO_HSV` | RGB to HSV | 0 — TOP | Параметров нет. Записывает H, S, V в R, G, B соответственно, альфу сохраняет. |
-| `TOP_SCREEN` | Screen | 0 и 1 — TOP | Общие слоты наложения. Осветляет по формуле Screen. |
-| `TOP_SCREEN_GRAB` | Screen Grab | Нет | Параметров нет. **Захватить один кадр…** открывает системный диалог Android. Снимок хранится в памяти текущей сессии проекта, его можно очистить в инспекторе. |
-| `TOP_SPECTRUM` | Spectrum | 0 — TOP | `0` сторона БПФ `64` px, ближайший размер из 32, 64, 128 и 256. `1` усиление `1`. Выдаёт двумерный спектр яркости с учётом альфы. |
-| `TOP_SSAO` | SSAO | 0 — карта глубины TOP | `0` радиус `4` px, `1` сила `1`, `2` смещение глубины `0.015`. Оценивает затенение по соседним пикселям глубины. Прозрачные пиксели не закрывают соседей. |
-| `TOP_SUBTRACT` | Subtract | 0 и 1 — TOP | Общие слоты наложения. Вычитает цвет входа 1 из входа 0. Результат сохраняет альфу входа 0. |
-| `TOP_TONE_MAP` | Tone Map | 0 — TOP | `0` кривая `0`: Reinhard, ACES, Hable. `1` экспозиция `0` EV, `2` точка белого `4`. Применяет кривую к RGB, сохраняя альфу. |
-| `TOP_VIDEO_STREAM_IN` | Video Stream In | Нет | Числовых параметров нет. В `text` укажи URL HTTP(S) для multipart MJPEG или регулярно обновляемого JPEG. Используй адрес без логина и пароля. |
-| `TOP_VIDEO_STREAM_OUT` | Video Stream Out | 0 — TOP | `0` порт `0` для автоматического выбора. Инспектор запускает локальную трансляцию MJPEG и показывает её URL. После правки графа нужно перезапустить трансляцию. |
-| `TOP_WEB_RENDER` | Web Render | Нет | `0` JavaScript `0` (выкл.). Укажи HTTPS-адрес в `text`, затем запусти захват страницы из инспектора. |
+| [`TOP_ADD`](#top_add) | Add | 0, 1 TOP | Adds colors using the shared blending controls. |
+| [`TOP_ANALYZE`](#top_analyze) | Analyze | 0 TOP | Reduces the texture to a 1×1 result. Single channels appear as opaque gray. Sum saturates at 8-bit limits. |
+| [`TOP_ANTI_ALIAS`](#top_anti_alias) | Anti Alias | 0 TOP | Softens jagged edges on high-contrast diagonals. |
+| [`TOP_CHANNEL_MIX`](#top_channel_mix) | Channel Mix | 0 TOP | Slots 0–15 are a row-major RGBA 4×4 matrix, with one RGBA weight vector per output channel. It defaults to identity. Slots 16–19 add RGBA offsets. |
+| [`TOP_CHOP_TO`](#top_chop_to) | CHOP to | 0 MATH or AUDIO | Strip gives one gray pixel per channel, e.g. one for LFO and four for Timeline. Bars draws bars on the canvas. RGB and RGBA pack successive groups of three or four channels into pixels in a row. |
+| [`TOP_CONVOLVE`](#top_convolve) | Convolve | 0 TOP | Slots 0–8 are a row-major 3×3 kernel. A zero divisor becomes 1. Negative weights preserve the center pixel’s alpha. |
+| [`TOP_CUBE_MAP`](#top_cube_map) | Cube Map | 0–5 TOP faces `+X, −X, +Y, −Y, +Z, −Z` | Builds a 3×2 atlas of centered squares. A size of 0 uses the canvas. Missing faces are transparent. |
+| [`TOP_DEPTH`](#top_depth) | Depth | 0 GEO | Projects geometry to linear depth with perspective or orthographic projection. Set camera, target, near and far distances to match the scene. |
+| [`TOP_DIFFERENCE`](#top_difference) | Difference | 0, 1 TOP | Absolute color difference using shared blending controls. Alpha covers areas visible in either input. |
+| [`TOP_EMBOSS`](#top_emboss) | Emboss | 0 TOP | Creates gray relief with source alpha. |
+| [`TOP_FUNCTION`](#top_function) | Function | 0 TOP | Applies a selectable math function with argument and mix controls. |
+| [`TOP_GLSL_MULTI`](#top_glsl_multi) | GLSL Multi | 0–7 TOP, `uTexture0…uTexture7` | Store a GLSL ES 1.00 fragment in `text`. Use `uValue`, `uTime`, `vUv`, `uResolution` and `uTexture` for input 0. |
+| [`TOP_HSV_TO_RGB`](#top_hsv_to_rgb) | HSV to RGB | 0 TOP | Reads H, S and V from R, G and B respectively and retains alpha. |
+| [`TOP_LAYER_MIX`](#top_layer_mix) | Layer Mix | 0–3 TOP | Input 0 is on top. The first connected layer sets size. Other layers are centered with their aspect ratios preserved. |
+| [`TOP_LAYOUT`](#top_layout) | Layout | 0–3 TOP | Fills cells row by row in port order. Empty cells are transparent. |
+| [`TOP_LIMIT`](#top_limit) | Limit | 0 TOP | Clamps, wraps or mirrors RGB while retaining alpha. |
+| [`TOP_LUMA_LEVEL`](#top_luma_level) | Luma Level | 0 TOP | Computes the change in luminance and scales all RGB channels together to retain their ratios. |
+| [`TOP_MATH`](#top_math) | Math | 0 TOP A, 1 TOP B | Uses a constant for a missing B. Division by zero yields zero before gain and offset. Alpha comes from A. |
+| [`TOP_MOVIE_FILE_OUT`](#top_movie_file_out) | Movie File Out | 0 TOP | **Export MP4** opens standard export for this branch with project settings. |
+| [`TOP_MULTIPLY`](#top_multiply) | Multiply | 0, 1 TOP | Multiplies colors using the shared blending controls. |
+| [`TOP_NORMAL_MAP`](#top_normal_map) | Normal Map | 0 TOP | Encodes a normal from luminance gradients in RGB and preserves alpha. |
+| [`TOP_OVER`](#top_over) | Over | 0, 1 TOP | Composites input 0 over input 1 using alpha and shared blending controls. |
+| [`TOP_PROJECTION`](#top_projection) | Projection | 0 TOP | Converts a panorama to fisheye or a cube atlas to panorama. Pixels outside the fisheye circle are transparent. |
+| [`TOP_REMAP`](#top_remap) | Remap | 0 TOP image, 1 TOP map | Map R supplies X and G supplies Y. Map alpha controls the blend toward those coordinates. An absent map passes input 0 through. |
+| [`TOP_REORDER`](#top_reorder) | Reorder | 0, 1 TOP | Select output RGBA from input 0 channels (0–3), input 1 channels (4–7), constant zero (8) or constant one (9). Slot 4 selects filtering for input 1. |
+| [`TOP_RGB_TO_HSV`](#top_rgb_to_hsv) | RGB to HSV | 0 TOP | Stores H, S and V in R, G and B respectively and retains alpha. |
+| [`TOP_SCREEN`](#top_screen) | Screen | 0, 1 TOP | Brightens with the Screen formula and shared blending controls. |
+| [`TOP_SCREEN_GRAB`](#top_screen_grab) | Screen Grab | None | **Capture one frame…** opens Android’s system dialog. The still stays in memory for the current session and can be cleared in the inspector. |
+| [`TOP_SPECTRUM`](#top_spectrum) | Spectrum | 0 TOP | Computes a 2D alpha-weighted luminance spectrum. FFT size rounds to the nearest of 32, 64, 128 and 256. |
+| [`TOP_SSAO`](#top_ssao) | SSAO | 0 TOP depth map | Estimates occlusion from neighboring depths. Transparent pixels do not occlude neighbors. |
+| [`TOP_SUBTRACT`](#top_subtract) | Subtract | 0, 1 TOP | Subtracts input 1 from input 0 using shared blending controls. Preserves input 0 alpha. |
+| [`TOP_TONE_MAP`](#top_tone_map) | Tone Map | 0 TOP | Applies Reinhard, ACES or Hable to RGB while preserving alpha. |
+| [`TOP_VIDEO_STREAM_IN`](#top_video_stream_in) | Video Stream In | None | Set `text` to an HTTP(S) URL for multipart MJPEG or a periodically updated JPEG. Keep credentials out of the URL. |
+| [`TOP_VIDEO_STREAM_OUT`](#top_video_stream_out) | Video Stream Out | 0 TOP | Port 0 selects automatically. Start local MJPEG in the inspector, which shows the URL. Restart after graph edits. |
+| [`TOP_WEB_RENDER`](#top_web_render) | Web Render | None | Put an HTTPS URL in `text` and start page capture from the inspector. JavaScript defaults to off. |
 
-**Общие слоты наложения.** `0` смешивание `1`, `1` подгонка `0`, `2` фильтр `1` (0 = Nearest, 1 = Linear). Подгонка: 0 = Contain, 1 = Cover, 2 = Stretch. Вход 0 задаёт размер при наличии обоих слоёв. Режимы границ `Convolve` и `Remap`: 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent.
+**Shared blending controls** use Mix at index 0 (default 1), Fit at 1 (default 0) and Filter at 2 (default 1). Fit uses 0 = Contain, 1 = Cover, 2 = Stretch. Filter uses 0 = Nearest, 1 = Linear. With both layers connected, input 0 sets the size. Convolve and Remap use border modes 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent.
 
-**Примеры графов.** Для эффекта от глубины используй `GEO_BOX → TOP_DEPTH → TOP_SSAO → OUTPUT`. Depth кодирует линейное расстояние до камеры от чёрного на ближней плоскости до белого на дальней. Установи в Depth те же проекцию, позицию и цель, что у Render 3D, если собираешь их вместе. Для панорамы подключи `TOP_CUBE_MAP → TOP_PROJECTION` и поставь `values[0] = 1`. Долгота в центре панорамы смотрит в +Z, положительный поворот переносит взгляд в сторону +X.
+**Depth and panorama examples**
 
-**Значения цвета.** RGB to HSV и HSV to RGB работают с 8-битными каналами графа, поэтому обратное преобразование может менять младшие разряды. Tone Map получает нормированный RGB текущей текстуры. Function применяет синус и косинус к `x × аргумент`, Power поднимает `x` в степень аргумента, экспонента и логарифм нормированы на 0…1. Абсолютное значение возвращает исходные неотрицательные каналы. Для покадровой проверки подавай тёмную, светлую и полупрозрачную текстуру.
+Connect `GEO_BOX → TOP_DEPTH → TOP_SSAO → OUTPUT`. Depth encodes linear camera distance from black at the near plane to white at the far plane. Match Render 3D projection, position and target when combining them. For a panorama connect `TOP_CUBE_MAP → TOP_PROJECTION` with `values[0] = 1`. Center longitude looks along +Z and positive rotation turns toward +X.
 
-**Сетевые источники.** Проект сохраняет URL, порт и переключатель JavaScript. Сетевое соединение запускается кнопкой **Запустить** в инспекторе. Video Stream Out доступен на том же устройстве по `127.0.0.1`, пока редактор видим. Ссылку можно открыть в другом приложении в режиме разделённого экрана. Web Render создаёт кадры страницы размером 960×540 с ограничениями Android WebView. Для живого источника используй запись предпросмотра MP4. NDI In и NDI Out требуют совместимой библиотеки NDI и пока не добавлены. Кадр Screen Grab можно провести через эффекты. При повторном открытии проекта захвати кадр заново. Экспорт MP4 фиксирует текущее изображение Screen Grab при запуске.
+**Color precision**
+
+RGB to HSV and HSV to RGB use 8-bit graph channels, so a round trip can change low bits. Tone Map takes normalized RGB. Function computes sine and cosine of `x × argument`. Power raises `x` to the argument. Exponential and logarithm are normalized to 0…1. Absolute preserves the original nonnegative channels. Test dark, bright and translucent textures.
+
+**Network sources and stills**
+
+Projects save URL, port and JavaScript state. Tap **Start** in the inspector to connect. Video Stream Out serves `127.0.0.1` on the same device while the editor is visible. Open the link in a second app in split screen. Web Render produces 960×540 frames subject to Android WebView limits. Use live MP4 recording for a live source. NDI In and NDI Out are unavailable because they require a compatible NDI library. Screen Grab can feed effects. Capture again when reopening the project. MP4 export freezes its current image at export start.
+
+#### TOP_ADD
+
+Adds the color values of two images.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Mix | `1` | `0…1`, step `0.01` |
+| `1` | Fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `2` | Filter | `1` | 0 = Nearest, 1 = Linear |
+
+#### TOP_ANALYZE
+
+Reduces the selected channel to one pixel with average, minimum, maximum, or sum.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Operation | `0` | 0 = Average, 1 = Minimum, 2 = Maximum, 3 = Sum |
+| `1` | Channel | `0` | 0 = RGBA, 1 = Luminance, 2 = Red, 3 = Green, 4 = Blue, 5 = Alpha |
+
+#### TOP_ANTI_ALIAS
+
+Softens visible stair-stepping along high-contrast edges.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Threshold | `0.08` | `0…1`, step `0.01` |
+| `1` | Strength | `0.8` | `0…1`, step `0.01` |
+
+#### TOP_CHANNEL_MIX
+
+Combines the RGBA channels using a 4 × 4 matrix and offsets.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | R ← R | `1` | `-4…4`, step `0.01` |
+| `1` | R ← G | `0` | `-4…4`, step `0.01` |
+| `2` | R ← B | `0` | `-4…4`, step `0.01` |
+| `3` | R ← A | `0` | `-4…4`, step `0.01` |
+| `4` | G ← R | `0` | `-4…4`, step `0.01` |
+| `5` | G ← G | `1` | `-4…4`, step `0.01` |
+| `6` | G ← B | `0` | `-4…4`, step `0.01` |
+| `7` | G ← A | `0` | `-4…4`, step `0.01` |
+| `8` | B ← R | `0` | `-4…4`, step `0.01` |
+| `9` | B ← G | `0` | `-4…4`, step `0.01` |
+| `10` | B ← B | `1` | `-4…4`, step `0.01` |
+| `11` | B ← A | `0` | `-4…4`, step `0.01` |
+| `12` | A ← R | `0` | `-4…4`, step `0.01` |
+| `13` | A ← G | `0` | `-4…4`, step `0.01` |
+| `14` | A ← B | `0` | `-4…4`, step `0.01` |
+| `15` | A ← A | `1` | `-4…4`, step `0.01` |
+| `16` | R bias | `0` | `-2…2`, step `0.01` |
+| `17` | G bias | `0` | `-2…2`, step `0.01` |
+| `18` | B bias | `0` | `-2…2`, step `0.01` |
+| `19` | A bias | `0` | `-2…2`, step `0.01` |
+
+#### TOP_CHOP_TO
+
+Turns MATH or AUDIO channel values into a grayscale strip, bars, or RGB/RGBA pixel groups.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Format | `0` | 0 = Strip, 1 = Bars, 2 = RGB, 3 = RGBA |
+| `1` | Minimum | `0` | `-10…10`, step `0.01` |
+| `2` | Maximum | `1` | `-10…10`, step `0.01` |
+
+#### TOP_CONVOLVE
+
+Applies an editable 3 × 3 kernel to neighboring pixels.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | K11 | `0` | `-16…16`, step `0.01` |
+| `1` | K12 | `0` | `-16…16`, step `0.01` |
+| `2` | K13 | `0` | `-16…16`, step `0.01` |
+| `3` | K21 | `0` | `-16…16`, step `0.01` |
+| `4` | K22 | `1` | `-16…16`, step `0.01` |
+| `5` | K23 | `0` | `-16…16`, step `0.01` |
+| `6` | K31 | `0` | `-16…16`, step `0.01` |
+| `7` | K32 | `0` | `-16…16`, step `0.01` |
+| `8` | K33 | `0` | `-16…16`, step `0.01` |
+| `9` | Divisor | `1` | `-16…16`, step `0.01` |
+| `10` | Bias | `0` | `-1…1`, step `0.01` |
+| `11` | Extend mode | `0` | 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent |
+
+#### TOP_CUBE_MAP
+
+Packs six picture inputs into a 3 × 2 atlas in signed axis order.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Face size, px (0 = Auto) | `0` | `0…1024`, step `1` |
+
+#### TOP_DEPTH
+
+Renders a GEO scene as linear grayscale camera depth.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Projection | `0` | 0 = Perspective, 1 = Orthographic |
+| `1` | Camera X | `4` | `-20…20`, step `0.01` |
+| `2` | Camera Y | `3` | `-20…20`, step `0.01` |
+| `3` | Camera Z | `6` | `-20…20`, step `0.01` |
+| `4` | Target X | `0` | `-20…20`, step `0.01` |
+| `5` | Target Y | `0` | `-20…20`, step `0.01` |
+| `6` | Target Z | `0` | `-20…20`, step `0.01` |
+| `7` | Field of view, ° | `45` | `5…160`, step `1` |
+| `8` | Orthographic height | `6` | `0.01…30`, step `0.01` |
+| `9` | Near distance | `0.01` | `0.01…20`, step `0.01` |
+| `10` | Far distance | `20` | `0.02…100`, step `0.01` |
+
+#### TOP_DIFFERENCE
+
+Displays absolute color differences while keeping areas uncovered by both inputs transparent.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Mix | `1` | `0…1`, step `0.01` |
+| `1` | Fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `2` | Filter | `1` | 0 = Nearest, 1 = Linear |
+
+#### TOP_EMBOSS
+
+Creates directional relief from local luminance differences.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Angle, ° | `45` | `-180…180`, step `1` |
+| `1` | Strength | `1` | `0…8`, step `0.01` |
+| `2` | Radius, px | `1` | `1…16`, step `1` |
+
+#### TOP_FUNCTION
+
+Evaluates a mathematical function independently on each RGB channel.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Function | `0` | 0 = Sine, 1 = Cosine, 2 = Square Root, 3 = Absolute, 4 = Power, 5 = Exponential, 6 = Logarithm, 7 = Invert |
+| `1` | Mix | `1` | `0…1`, step `0.01` |
+| `2` | Argument | `2` | `-10…10`, step `0.01` |
+
+#### TOP_GLSL_MULTI
+
+Runs a fragment shader with eight addressable texture inputs.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | uValue parameter | `1` | `-10…10`, step `0.01` |
+| `1` | Time speed | `1` | `-8…8`, step `0.01` |
+| `2` | Time | `1` | 0 = Off, 1 = On |
+
+#### TOP_HSV_TO_RGB
+
+Converts three channels encoded as HSV into RGB.
+
+This node has no `values` parameters.
+
+#### TOP_LAYER_MIX
+
+Stacks up to four inputs with independent opacities. Input 1 is in front.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Layer 1 opacity | `1` | `0…1`, step `0.01` |
+| `1` | Layer 2 opacity | `1` | `0…1`, step `0.01` |
+| `2` | Layer 3 opacity | `1` | `0…1`, step `0.01` |
+| `3` | Layer 4 opacity | `1` | `0…1`, step `0.01` |
+
+#### TOP_LAYOUT
+
+Places up to four inputs in fixed cells in the project frame.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Columns | `2` | `1…4`, step `1` |
+| `1` | Gap, px | `0` | `0…100`, step `1` |
+| `2` | Fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+
+#### TOP_LIMIT
+
+Limits or repeats color values within a chosen range.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Minimum | `0` | `0…1`, step `0.01` |
+| `1` | Maximum | `1` | `0…1`, step `0.01` |
+| `2` | Gain | `1` | `-4…4`, step `0.01` |
+| `3` | Mode | `0` | 0 = Clamp, 1 = Wrap, 2 = Mirror |
+
+#### TOP_LUMA_LEVEL
+
+Adjusts luminance brightness, contrast, and gamma.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Brightness | `0` | `-1…1`, step `0.01` |
+| `1` | Contrast | `1` | `0…4`, step `0.01` |
+| `2` | Gamma | `1` | `0.01…4`, step `0.01` |
+
+#### TOP_MATH
+
+Combines RGB values with a second image or a constant.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Operation | `0` | 0 = Add, 1 = Subtract, 2 = Multiply, 3 = Divide, 4 = Minimum, 5 = Maximum |
+| `1` | Constant B | `1` | `-8…8`, step `0.01` |
+| `2` | Gain | `1` | `-8…8`, step `0.01` |
+| `3` | Bias | `0` | `-8…8`, step `0.01` |
+
+#### TOP_MOVIE_FILE_OUT
+
+Sends its input to the project video exporter.
+
+This node has no `values` parameters.
+
+#### TOP_MULTIPLY
+
+Multiplies normalized color values from the two inputs.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Mix | `1` | `0…1`, step `0.01` |
+| `1` | Fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `2` | Filter | `1` | 0 = Nearest, 1 = Linear |
+
+#### TOP_NORMAL_MAP
+
+Creates RGB surface normals from changes in input luminance.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Strength | `2` | `0…16`, step `0.01` |
+| `1` | Radius, px | `1` | `1…16`, step `1` |
+| `2` | Invert Y | `0` | 0 = Off, 1 = On |
+
+#### TOP_OVER
+
+Composites the first image over the second with alpha.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Mix | `1` | `0…1`, step `0.01` |
+| `1` | Fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `2` | Filter | `1` | 0 = Nearest, 1 = Linear |
+
+#### TOP_PROJECTION
+
+Converts a panoramic image to fisheye, or a cube atlas to a panoramic image.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Projection | `0` | 0 = Equirectangular → Fisheye, 1 = Cube Atlas → Equirectangular |
+| `1` | Yaw, ° | `0` | `-180…180`, step `1` |
+| `2` | Field of view, ° | `180` | `1…360`, step `1` |
+
+#### TOP_REMAP
+
+Samples the first input using coordinates from red and green in the second.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Strength | `1` | `0…1`, step `0.01` |
+| `1` | Extend mode | `0` | 0 = Hold, 1 = Repeat, 2 = Mirror, 3 = Transparent |
+
+#### TOP_REORDER
+
+Picks each output channel from either input or a constant.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Red source | `0` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `1` | Green source | `1` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `2` | Blue source | `2` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `3` | Alpha source | `3` | 0 = In 0 R, 1 = In 0 G, 2 = In 0 B, 3 = In 0 A, 4 = In 1 R, 5 = In 1 G, 6 = In 1 B, 7 = In 1 A, 8 = 0, 9 = 1 |
+| `4` | Secondary filter | `1` | 0 = Nearest, 1 = Linear |
+
+#### TOP_RGB_TO_HSV
+
+Stores hue, saturation, and value in the output RGB channels.
+
+This node has no `values` parameters.
+
+#### TOP_SCREEN
+
+Applies the Screen blend mode to two images.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Mix | `1` | `0…1`, step `0.01` |
+| `1` | Fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `2` | Filter | `1` | 0 = Nearest, 1 = Linear |
+
+#### TOP_SCREEN_GRAB
+
+Captures one Android screen image after permission and a short delay.
+
+This node has no `values` parameters.
+
+#### TOP_SPECTRUM
+
+Shows centered 2D Fourier magnitude of image luminance.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | FFT size, px | `64` | `32…256`, step `32` |
+| `1` | Gain | `1` | `0…64`, step `0.01` |
+
+#### TOP_SSAO
+
+Estimates ambient occlusion from a grayscale depth input.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Radius, px | `4` | `1…32`, step `1` |
+| `1` | Strength | `1` | `0…8`, step `0.01` |
+| `2` | Bias | `0.015` | `0…1`, step `0.005` |
+
+#### TOP_SUBTRACT
+
+Subtracts the second image’s colors from the first while keeping the first image’s alpha.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Mix | `1` | `0…1`, step `0.01` |
+| `1` | Fit | `0` | 0 = Contain, 1 = Cover, 2 = Stretch |
+| `2` | Filter | `1` | 0 = Nearest, 1 = Linear |
+
+#### TOP_TONE_MAP
+
+Adjusts exposure and applies a tone mapping curve to RGB.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Curve | `0` | 0 = Reinhard, 1 = ACES, 2 = Hable |
+| `1` | Exposure, EV | `0` | `-8…8`, step `0.01` |
+| `2` | White point | `4` | `0.01…16`, step `0.01` |
+
+#### TOP_VIDEO_STREAM_IN
+
+Reads MJPEG frames from an HTTP or HTTPS address.
+
+This node has no `values` parameters.
+
+#### TOP_VIDEO_STREAM_OUT
+
+Publishes the input as an MJPEG stream on this device.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Port (0 = Auto) | `0` | `0…65535`, step `1` |
+
+#### TOP_WEB_RENDER
+
+Renders an HTTPS webpage as a TOP texture with optional JavaScript.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | JavaScript | `0` | 0 = Off, 1 = On |
 
 #### TOP_MONTAGE
 
-**Монтаж** чередует ветки графа с точностью до кадра. Каждый фрагмент ссылается на номер входа. Подключай разные источники к портам 0–5 через `graph.connections`. Один и тот же порт разрешено повторять в нескольких фрагментах. Для 3D сначала выведи сцену через `GEO_RENDER`. Внешнее аудио идёт по времени проекта через отдельный AUDIO-маршрут. Нода сохраняет альфа-канал, поэтому её результат подходит для последующего композитинга.
+**Montage** switches graph branches with frame precision. Reference inputs 0–5 via `graph.connections`. Several clips may use the same port. Render 3D content through `GEO_RENDER` first. External audio follows project time through a separate AUDIO route. Montage preserves alpha for downstream compositing.
 
-| Индекс values | Параметр | По умолчанию | Варианты |
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| 0 | После последнего кадра | 0 | 0 удержать, 1 повторить, 2 очистить до прозрачности |
-| 1 | Кривая переходов | 1 | 0 линейная, 1 плавная, 2 ускорение, 3 замедление |
-| 2 | Размер источника | 1 | 0 вписать, 1 заполнить с обрезкой краёв, 2 растянуть |
-| 3 | Время источника | 0 | 0 локальный отсчёт, 1 общий отсчёт проекта |
-| 4 | Мягкость границ | 0.035 | 0–1 для шторок и круга |
-| 5 | Сдвиг, кадры | 0 | Прибавляется к кадру проекта до выбора фрагмента. Можно привязать через `bindings` |
+| `0` | After last frame | `0` | 0 = Hold, 1 = Cycle, 2 = Transparent |
+| `1` | Transition easing | `1` | 0 = Linear, 1 = Smooth, 2 = Ease in, 3 = Ease out |
+| `2` | Source fit | `1` | 0 = Fit, 1 = Fill, 2 = Stretch |
+| `3` | Source clock | `0` | 0 = Clip, 1 = Project |
+| `4` | Edge softness | `0.035` | `0…1`, step `0.005` |
+| `5` | Frame offset | `0` | `-300…300`, step `1` |
 
-В ноде укажи массив `clips` из 1–128 элементов. Это пример одной ноды для включения в `graph.nodes`.
+Include 1–128 entries in the node’s `clips` array. Insert this example object into `graph.nodes`. Edge softness affects wipes and iris. The bindable frame offset is added to project time before clip selection.
 
 ```json
 {
@@ -1678,237 +2177,305 @@ void main() {
 }
 ```
 
-Для этого примера подключи два TOP к входам 0 и 1, а выход монтажа к `OUTPUT`. Установи `settings.durationFrames` в 150 при 30 FPS. Первый фрагмент занимает кадры 0–89. Второй начинается на 75-м и заканчивается на 149-м, плавно перекрывая последние 15 кадров первого. Его источник проходит от 74 до 0. В счётчике интерфейса кадры проекта показаны с единицы, а поле начальной позиции источника отсчитывается от нуля.
+Connect TOPs to inputs 0 and 1 and Montage to `OUTPUT`. Set `settings.durationFrames` to 150 at 30 FPS. The first clip spans frames 0–89. The second starts at 75 and ends at 149, dissolving across the last 15 frames of the first. Its source runs backward from 74 to 0. The UI project counter starts at 1 and the source start field at 0.
 
-- Обязательные поля `port` и `frames` принимают целые числа. Порты от 0 до 5, число кадров от 1. Длина всей последовательности не должна превышать 2 147 483 647 кадров.
-- Необязательные поля `inFrame` и `speed` имеют значения по умолчанию 0 и 1. Для локальных часов положение источника равно `max(0, inFrame + offset * speed)`, где `offset` отсчитывается от начала фрагмента. Дробная скорость поддерживается. Допустимый диапазон от −1000 до 1000. При скорости 0 источник заморожен. Для реверса задай достаточную начальную позицию. Используй режим Timeline в Movie File In. В режиме общих часов `inFrame` и `speed` не участвуют в расчёте.
-- Исходящий переход хранится на **предыдущем** фрагменте. Варианты `transition` — `CUT`, `DISSOLVE`, `BLACK`, `WHITE`, `WIPE`, `UP`, `PUSH`, `IRIS`. По умолчанию `CUT`. Пропущенный `overlap` равен нулю. Для видимого перехода укажи положительное целое число кадров.
-- Фактическое перекрытие равно минимуму из `overlap`, половины длины первого и половины длины второго фрагмента с округлением вниз. У последнего фрагмента и у `CUT` перекрытие равно нулю. Вычти сумму фактических перекрытий из суммы длин. Если длительность проекта меньше, экспорт обрежется. Если больше, сработает режим после последнего кадра.
-- Для файлов используй доступные текущему устройству `content://` URI. Не переноси разрешения с другого устройства. Изображения и файлы с видео можно перепривязать. Для полностью переносимого примера используй генераторы. Для захвата камеры или экрана требуется запись вывода в реальном времени.
+- Required integers are `port` from 0 to 5 and `frames` of at least 1. The entire sequence may span up to 2,147,483,647 frames.
+- `inFrame` and `speed` default to 0 and 1. With the clip clock, source position is `max(0, inFrame + offset * speed)` where `offset` counts from the clip start. Fractional speeds from −1000 to 1000 are valid. Zero freezes the source. Allow enough initial frames for reverse playback. Use Timeline mode in Movie File In. The project clock ignores `inFrame` and `speed`.
+- Store the outgoing transition on the **preceding** Montage clip. Choose `CUT` (default), `DISSOLVE`, `BLACK`, `WHITE`, `WIPE`, `UP`, `PUSH` or `IRIS`. Omitted `overlap` is zero. Set a positive integer overlap for a visible transition.
+- Actual overlap is the minimum of `overlap` and half of each clip length rounded down. It is zero on the final clip and on `CUT`. Subtract actual overlaps from the sum of clip lengths. A shorter project truncates the export. A longer one invokes the after-last-frame setting.
+- Use `content://` URIs accessible on this device. Permissions do not transfer. Relink images and videos when needed. Use generators for portable examples and live recording for camera or screen capture.
 
-**Работа над кодом.** `Montage` хранит неизменяемые фрагменты и вычисляет позиции, `MontagePixels` смешивает цвета с учётом прозрачности. `MontageDraft` изолирует правки графа до применения. `MontageEditor` и `MontageStrip` управляют монитором и перемоткой. `TopProgram.Session` разделяет часы наложенных фрагментов даже при одном источнике. При добавлении перехода обнови перечисление, расчёт смешивания, русское и английское названия и тест `MontageCheck`. Сравни кадры в начале, середине, на обеих границах и после перемотки. Пример `prism-cut.touchsensor.json` должен давать одинаковый результат в предпросмотре, обычном и Turbo-режимах.
+**Implementation**
+
+`Montage` stores immutable clips and computes positions. `MontagePixels` mixes colors with alpha. `MontageDraft` isolates pending edits. `MontageEditor` and `MontageStrip` manage monitoring and seeking. `TopProgram.Session` separates overlapping clocks even for a shared source. For a new transition update the enum, pixel mixing, English and Russian labels and `MontageCheck`. Compare the start, middle, both boundaries and frames after seeking. `prism-cut.touchsensor.json` should match across preview, normal export and Turbo.
 
 #### TOP_PARTICLES
 
-Встроенный генератор прозрачной 2D-текстуры. Вычисляет положение каждой частицы по возрасту, начальному направлению, скорости, сопротивлению, гравитации и вращению. При перемотке не требуется прогрев предыдущих кадров. Это программный рендерер TouchSensor. Геометрические коллизии и импорт симуляции из TouchDesigner не поддерживаются.
+A software generator for transparent 2D textures. It computes positions from age, initial direction, speed, drag, gravity and spin. Seeking needs no warm-up. Geometry collisions and TouchDesigner simulation imports are unsupported.
 
-| Индекс | Параметр | По умолчанию | Единицы и режимы |
+The UI offers up to 4096 particles and evaluation accepts 0…8192. Negative time scale reverses motion. At zero scale drive phase with `Beat1.phase`. Center uses fractions from the top left. Emitter radius uses the shorter frame side. Direction 0° points right and 90° points down. Initial speed is in short sides per second. Gravity accelerates downward. Particle radius uses pixels at a 1080 px short side. Trail length is in seconds. A fixed seed repeats particle placement.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | --- | --- |
-| 0 | Источник | 1 | 0 точка, 1 кольцо, 2 диск, 3 горизонтальная линия, 4 прямоугольник. |
-| 1 | Число частиц | 550 | Ползунок до 4096. В вычислениях 0…8192. |
-| 2 | Время жизни | 2 | Секунды. |
-| 3 | Появление | 0 | 0 непрерывный поток, 1 общая вспышка. |
-| 4, 5 | Скорость времени, сдвиг фазы | 1, 0 | Отрицательная скорость обращает время. При скорости 0 фазу можно задать формулой `Beat1.phase`. |
-| 6, 7 | Центр X, Y | 0.5, 0.5 | Доля ширины и высоты от левого верхнего угла. |
-| 8 | Радиус источника | 0.1 | Доля короткой стороны кадра. |
-| 9, 10 | Направление, разброс | 0, 360 | Градусы. 0 вправо, 90 вниз. |
-| 11, 12 | Начальная скорость, разброс скорости | 0.19, 0.55 | Коротких сторон в секунду и относительный разброс. |
-| 13, 14 | Гравитация, вращение | 0, 95 | Ускорение вниз и градусы в секунду. |
-| 15, 16 | Сопротивление, колебания | 0.45, 0.022 | Торможение и амплитуда отклонений траектории. |
-| 17, 18 | Радиус точек, разброс | 3.5, 0.65 | Пиксели при короткой стороне 1080 и относительный разброс. |
-| 19, 20 | След, свечение | 0.07, 0.65 | Длина следа в секундах и яркость ореола. |
-| 21, 22, 23 | Наложение, непрозрачность, зерно | 0, 1, 1 | 0 Add, 1 Over. Один seed повторяет расположение частиц. |
-| 24…26 | Начальный RGB | 0.28, 1, 0.87 | Каналы от 0 до 1. |
-| 27…29 | Конечный RGB | 0.41, 0.18, 1 | Каналы от 0 до 1. |
-| 30, 31 | Базовая энергия, усиление | 0.28, 1 | Только при подключённом сигнале. |
+| `0` | Emitter | `1` | 0 = Point, 1 = Ring, 2 = Disc, 3 = Line, 4 = Rectangle |
+| `1` | Particle count | `550` | `0…4096`, step `1` |
+| `2` | Lifetime, s | `2` | `0.05…10`, step `0.01` |
+| `3` | Emission | `0` | 0 = Stream, 1 = Burst |
+| `4` | Time scale | `1` | `-3…3`, step `0.01` |
+| `5` | Phase offset | `0` | `-1…1`, step `0.01` |
+| `6` | Center X | `0.5` | `0…1`, step `0.01` |
+| `7` | Center Y | `0.5` | `0…1`, step `0.01` |
+| `8` | Emitter radius | `0.1` | `0…1`, step `0.001` |
+| `9` | Direction, ° | `0` | `-180…180`, step `1` |
+| `10` | Spread, ° | `360` | `0…360`, step `1` |
+| `11` | Initial speed | `0.19` | `-1.5…1.5`, step `0.001` |
+| `12` | Speed variation | `0.55` | `0…1`, step `0.01` |
+| `13` | Gravity | `0` | `-2…2`, step `0.001` |
+| `14` | Spin, °/s | `95` | `-360…360`, step `1` |
+| `15` | Drag | `0.45` | `0…6`, step `0.01` |
+| `16` | Turbulence | `0.022` | `0…0.3`, step `0.001` |
+| `17` | Radius at 1080 px | `3.5` | `0.1…26`, step `0.1` |
+| `18` | Size variation | `0.65` | `0…1`, step `0.01` |
+| `19` | Trail, s | `0.07` | `0…0.8`, step `0.005` |
+| `20` | Glow | `0.65` | `0…2`, step `0.01` |
+| `21` | Blend | `0` | 0 = Add, 1 = Over |
+| `22` | Opacity | `1` | `0…1`, step `0.01` |
+| `23` | Seed | `1` | `-1000…1000`, step `1` |
+| `24` | Start R | `0.28` | `0…1`, step `0.01` |
+| `25` | Start G | `1` | `0…1`, step `0.01` |
+| `26` | Start B | `0.87` | `0…1`, step `0.01` |
+| `27` | End R | `0.41` | `0…1`, step `0.01` |
+| `28` | End G | `0.18` | `0…1`, step `0.01` |
+| `29` | End B | `1` | `0…1`, step `0.01` |
+| `30` | Drive floor | `0.28` | `0…2`, step `0.01` |
+| `31` | Drive gain | `1` | `-5…5`, step `0.01` |
 
-Вход 0 — необязательный числовой провод. При пустом входе энергия равна 1. При наличии входа она равна `clamp(база + chan1 × усиление, 0, 4)` и меняет размер и яркость. Для полного исчезновения в паузах установи базу 0. Большие значения количества, радиуса и свечения увеличивают нагрузку. Для плотных полей рендерер понижает внутреннее разрешение слоя и возвращает его к заданному размеру, поэтому мелкие детали могут смягчаться. Для повышения скорости начни с уменьшения числа частиц и длины следа.
+Input 0 is an optional numeric signal. With no input, energy is 1. Otherwise `clamp(base + chan1 × gain, 0, 4)` controls size and brightness. Set base to zero for darkness in silence. More particles, radius and glow increase load. Dense fields render internally at lower resolution before upscaling, which can soften details. Reduce particle count and trail length first.
 
-Шаблоны **Вихрь**, **Фейерверк**, **Снег** и **Фонтан** заменяют только свободные значения. Полный сброс параметров убирает также выражения. При генерации JSON записывай сами значения. Имя шаблона в проекте не хранится.
+**Vortex**, **Fireworks**, **Snow** and **Fountain** replace only unbound values. A full reset also removes expressions. Store actual values in JSON. The project does not save the preset name.
 
-### MATH · 16 типов
+### MATH · 16 types
 
-| ID типа | Название | Входы и назначение | Выход |
+| Type ID | Name | Inputs and purpose | Output |
 | --- | --- | --- | --- |
-| [`MATH_CONSTANT`](#math_constant) | Constant | Без входов | chan1–chan6 |
-| [`MATH_NULL`](#math_null) | Null | 0 = числовой сигнал | chan1–chan6 |
+| [`MATH_CONSTANT`](#math_constant) | Constant | No inputs | chan1–chan6 |
+| [`MATH_NULL`](#math_null) | Null | 0 = numeric signal | chan1–chan6 |
 | [`MATH_OP`](#math_op) | Math | 0 = A, 1 = B | chan1–chan6 |
-| [`LFO`](#lfo) | LFO | 0 = смещение частоты в октавах, 1 = сигнал сброса фазы | chan1 |
-| [`MATH_RANGE`](#math_range) | Range | 0 = числовой сигнал | chan1–chan6 |
-| [`MATH_CLAMP`](#math_clamp) | Clamp | 0 = значение | chan1–chan6 |
-| [`MATH_QUANTIZE`](#math_quantize) | Quantize | 0 = значение | chan1–chan6 |
+| [`LFO`](#lfo) | LFO | 0 = frequency offset in octaves, 1 = phase reset | chan1 |
+| [`MATH_RANGE`](#math_range) | Range | 0 = numeric signal | chan1–chan6 |
+| [`MATH_CLAMP`](#math_clamp) | Clamp | 0 = value | chan1–chan6 |
+| [`MATH_QUANTIZE`](#math_quantize) | Quantize | 0 = value | chan1–chan6 |
 | [`MATH_LOGIC`](#math_logic) | Logic | 0 = A, 1 = B | chan1–chan6 |
 | [`MATH_COMPARE`](#math_compare) | Compare | 0 = A, 1 = B | chan1–chan6 |
-| [`MATH_TRIG`](#math_trig) | Trig | 0 = значение | chan1–chan6 |
-| [`MATH_MIX`](#math_mix) | Mix | 0 = A, 1 = B, 2 = доля B | chan1–chan6 |
-| [`MATH_RANDOM`](#math_random) | Random | Без входов | chan1 |
-| [`MATH_BEAT`](#math_beat) | Beat | Без входов | beats, phase, pulse, count, bar, accent |
-| [`MATH_SEQUENCER`](#math_sequencer) | Step Sequencer | 0 = доли, опционально | value, index, phase, gate, raw, cycle |
-| [`MATH_TIMELINE`](#math_timeline) | Timeline | Без входов | seconds, frame, phase, milliseconds |
-| [`MATH_ANIMATION`](#math_animation) | Animation | 0 = позиция (опционально) | chan1 |
+| [`MATH_TRIG`](#math_trig) | Trig | 0 = value | chan1–chan6 |
+| [`MATH_MIX`](#math_mix) | Mix | 0 = A, 1 = B, 2 = weight of B | chan1–chan6 |
+| [`MATH_RANDOM`](#math_random) | Random | No inputs | chan1 |
+| [`MATH_BEAT`](#math_beat) | Beat | No inputs | beats, phase, pulse, count, bar, accent |
+| [`MATH_SEQUENCER`](#math_sequencer) | Step Sequencer | 0 = beats (optional) | value, index, phase, gate, raw, cycle |
+| [`MATH_TIMELINE`](#math_timeline) | Timeline | No inputs | seconds, frame, phase, milliseconds |
+| [`MATH_ANIMATION`](#math_animation) | Animation | 0 = position (optional) | chan1 |
 
 #### MATH_CONSTANT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Outputs fixed values on up to six numeric channels for use in expressions.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | chan1 | `1` | `-10…10`, шаг `0.01` |
-| `1` | chan2 | `0` | `-10…10`, шаг `0.01` |
-| `2` | chan3 | `0` | `-10…10`, шаг `0.01` |
-| `3` | chan4 | `0` | `-10…10`, шаг `0.01` |
-| `4` | chan5 | `0` | `-10…10`, шаг `0.01` |
-| `5` | chan6 | `0` | `-10…10`, шаг `0.01` |
+| `0` | chan1 | `1` | `-10…10`, step `0.01` |
+| `1` | chan2 | `0` | `-10…10`, step `0.01` |
+| `2` | chan3 | `0` | `-10…10`, step `0.01` |
+| `3` | chan4 | `0` | `-10…10`, step `0.01` |
+| `4` | chan5 | `0` | `-10…10`, step `0.01` |
+| `5` | chan6 | `0` | `-10…10`, step `0.01` |
 
 #### MATH_NULL
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Passes numeric channels through and supplies a fallback value when disconnected.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Резервное значение | `0` | `-10…10`, шаг `0.01` |
+| `0` | Fallback value | `0` | `-10…10`, step `0.01` |
 
 #### MATH_OP
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Combines or transforms numeric channels with operations such as addition and multiplication.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Операция | `0` | 0 = Add, 1 = Subtract, 2 = Multiply, 3 = Divide, 4 = Min, 5 = Max, 6 = Power, 7 = Modulo, 8 = Average, 9 = Length |
-| `1` | Резерв A | `0` | `-10…10`, шаг `0.01` |
-| `2` | Резерв B | `1` | `-10…10`, шаг `0.01` |
-| `3` | Прибавить до усиления | `0` | `-10…10`, шаг `0.01` |
-| `4` | Умножить на | `1` | `-10…10`, шаг `0.01` |
-| `5` | Прибавить после усиления | `0` | `-10…10`, шаг `0.01` |
-| `6` | Операция перед объединением | `0` | 0 = Off, 1 = Negate, 2 = Abs, 3 = Sqrt, 4 = Square, 5 = Reciprocal |
-| `7` | Операция после объединения | `0` | 0 = Off, 1 = Negate, 2 = Abs, 3 = Sqrt, 4 = Square, 5 = Reciprocal |
-| `8` | Округление | `0` | 0 = Off, 1 = Floor, 2 = Ceil, 3 = Round |
+| `0` | Operation | `0` | 0 = Add, 1 = Subtract, 2 = Multiply, 3 = Divide, 4 = Min, 5 = Max, 6 = Power, 7 = Modulo, 8 = Average, 9 = Length |
+| `1` | Fallback A | `0` | `-10…10`, step `0.01` |
+| `2` | Fallback B | `1` | `-10…10`, step `0.01` |
+| `3` | Pre-gain offset | `0` | `-10…10`, step `0.01` |
+| `4` | Multiply by | `1` | `-10…10`, step `0.01` |
+| `5` | Post-gain offset | `0` | `-10…10`, step `0.01` |
+| `6` | Pre-combine operation | `0` | 0 = Off, 1 = Negate, 2 = Abs, 3 = Sqrt, 4 = Square, 5 = Reciprocal |
+| `7` | Post-combine operation | `0` | 0 = Off, 1 = Negate, 2 = Abs, 3 = Sqrt, 4 = Square, 5 = Reciprocal |
+| `8` | Rounding | `0` | 0 = Off, 1 = Floor, 2 = Ceil, 3 = Round |
 
 #### LFO
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Generates a repeating control waveform to animate parameters over time.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Форма | `0` | 0 = Sine, 1 = Triangle, 2 = Saw, 3 = Square, 4 = Ramp, 5 = Gaussian |
-| `1` | Частота, Гц | `1` | `0…12`, шаг `0.01` |
-| `2` | Амплитуда | `1` | `-10…10`, шаг `0.01` |
-| `3` | Смещение | `0` | `-10…10`, шаг `0.01` |
-| `4` | Фаза, циклы | `0` | `-1…1`, шаг `0.01` |
-| `5` | Форма пика | `0` | `-1…1`, шаг `0.01` |
-| `6` | Условие сброса | `0` | 0 = Rising, 1 = While On, 2 = Falling, 3 = While Off |
-| `7` | Сброс | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Shape | `0` | 0 = Sine, 1 = Triangle, 2 = Saw, 3 = Square, 4 = Ramp, 5 = Gaussian |
+| `1` | Frequency, Hz | `1` | `0…12`, step `0.01` |
+| `2` | Amplitude | `1` | `-10…10`, step `0.01` |
+| `3` | Offset | `0` | `-10…10`, step `0.01` |
+| `4` | Phase, cycles | `0` | `-1…1`, step `0.01` |
+| `5` | Peak shape | `0` | `-1…1`, step `0.01` |
+| `6` | Reset condition | `0` | 0 = Rising, 1 = While On, 2 = Falling, 3 = While Off |
+| `7` | Reset | `0` | 0 = Off, 1 = On |
 
 #### MATH_RANGE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Maps numeric values from one configurable range into another.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Вход от | `0` | `-5…5`, шаг `0.01` |
-| `1` | Вход до | `1` | `-5…5`, шаг `0.01` |
-| `2` | Выход от | `0` | `-5…5`, шаг `0.01` |
-| `3` | Выход до | `1` | `-5…5`, шаг `0.01` |
-| `4` | За пределами | `1` | 0 = Extrapolate, 1 = Clamp, 2 = Loop, 3 = ZigZag |
-| `5` | Резервное значение | `0` | `-5…5`, шаг `0.01` |
+| `0` | Input minimum | `0` | `-5…5`, step `0.01` |
+| `1` | Input maximum | `1` | `-5…5`, step `0.01` |
+| `2` | Output minimum | `0` | `-5…5`, step `0.01` |
+| `3` | Output maximum | `1` | `-5…5`, step `0.01` |
+| `4` | Outside range | `1` | 0 = Extrapolate, 1 = Clamp, 2 = Loop, 3 = ZigZag |
+| `5` | Fallback value | `0` | `-5…5`, step `0.01` |
 
 #### MATH_CLAMP
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Limits each numeric channel to an adjustable minimum and maximum.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Минимум | `0` | `-10…10`, шаг `0.01` |
-| `1` | Максимум | `1` | `-10…10`, шаг `0.01` |
-| `2` | Резервное значение | `0` | `-10…10`, шаг `0.01` |
+| `0` | Minimum | `0` | `-10…10`, step `0.01` |
+| `1` | Maximum | `1` | `-10…10`, step `0.01` |
+| `2` | Fallback value | `0` | `-10…10`, step `0.01` |
 
 #### MATH_QUANTIZE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Snaps numeric values to multiples of a chosen step, with rounding options.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Шаг | `0.25` | `0…10`, шаг `0.01` |
-| `1` | Начало сетки | `0` | `-10…10`, шаг `0.01` |
-| `2` | Округление | `0` | 0 = До ближайшего, 1 = Вниз, 2 = Вверх |
-| `3` | Резервное значение | `0` | `-10…10`, шаг `0.01` |
+| `0` | Step | `0.25` | `0…10`, step `0.01` |
+| `1` | Grid origin | `0` | `-10…10`, step `0.01` |
+| `2` | Rounding | `0` | 0 = Nearest, 1 = Floor, 2 = Ceil |
+| `3` | Fallback value | `0` | `-10…10`, step `0.01` |
 
 #### MATH_LOGIC
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Converts numbers into on and off signals, then combines them with Boolean operations.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Операция | `0` | 0 = A И B, 1 = A ИЛИ B, 2 = A ИСКЛ. ИЛИ B, 3 = НЕ (A И B), 4 = НЕ (A ИЛИ B), 5 = НЕ A |
-| `1` | Порог модуля | `0` | `0…10`, шаг `0.01` |
-| `2` | Резерв A | `0` | `-10…10`, шаг `0.01` |
-| `3` | Резерв B | `0` | `-10…10`, шаг `0.01` |
+| `0` | Operation | `0` | 0 = A AND B, 1 = A OR B, 2 = A XOR B, 3 = NOT (A AND B), 4 = NOT (A OR B), 5 = NOT A |
+| `1` | Magnitude threshold | `0` | `0…10`, step `0.01` |
+| `2` | Fallback A | `0` | `-10…10`, step `0.01` |
+| `3` | Fallback B | `0` | `-10…10`, step `0.01` |
 
 #### MATH_COMPARE
 
-Допуск задаёт зону равенства `abs(A − B) ≤ tolerance`. Строгие сравнения требуют разницы больше допуска, нестрогие включают зону равенства.
+Compares two numeric signals and outputs a result for each channel.
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Tolerance defines equality as `abs(A − B) ≤ tolerance`. Strict comparisons require a larger difference. Inclusive comparisons include the equality interval.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Условие | `0` | 0 = A = B, 1 = A ≠ B, 2 = A < B, 3 = A ≤ B, 4 = A > B, 5 = A ≥ B |
-| `1` | Допуск | `0` | `0…10`, шаг `0.001` |
-| `2` | Резерв A | `0` | `-10…10`, шаг `0.01` |
-| `3` | Резерв B | `0` | `-10…10`, шаг `0.01` |
+| `0` | Condition | `0` | 0 = A = B, 1 = A ≠ B, 2 = A < B, 3 = A ≤ B, 4 = A > B, 5 = A ≥ B |
+| `1` | Tolerance | `0` | `0…10`, step `0.001` |
+| `2` | Fallback A | `0` | `-10…10`, step `0.01` |
+| `3` | Fallback B | `0` | `-10…10`, step `0.01` |
 
 #### MATH_TRIG
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Applies a trigonometric function to each numeric channel.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Функция | `0` | 0 = sin, 1 = cos, 2 = tan, 3 = asin, 4 = acos, 5 = atan |
-| `1` | Единицы угла | `0` | 0 = Радианы, 1 = Градусы |
-| `2` | Резервное значение | `0` | `-360…360`, шаг `0.01` |
+| `0` | Function | `0` | 0 = sin, 1 = cos, 2 = tan, 3 = asin, 4 = acos, 5 = atan |
+| `1` | Angle units | `0` | 0 = Radians, 1 = Degrees |
+| `2` | Fallback value | `0` | `-360…360`, step `0.01` |
 
 #### MATH_MIX
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Blends two numeric signals, optionally using a third signal to control the mix.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Резерв A | `0` | `-10…10`, шаг `0.01` |
-| `1` | Резерв B | `1` | `-10…10`, шаг `0.01` |
-| `2` | Доля B | `0.5` | `0…1`, шаг `0.01` |
-| `3` | Ограничить долю | `1` | 0 = Выкл., 1 = Вкл. |
+| `0` | Fallback A | `0` | `-10…10`, step `0.01` |
+| `1` | Fallback B | `1` | `-10…10`, step `0.01` |
+| `2` | Amount of B | `0.5` | `0…1`, step `0.01` |
+| `3` | Clamp amount | `1` | 0 = Off, 1 = On |
 
 #### MATH_RANDOM
 
-Значение рассчитывается из seed и интервала, в который попадает время. Один кадр даёт одинаковый результат после перемотки и при экспорте.
+Generates a seeded random signal that repeats at the same project time.
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Seed and the current time interval determine the result. The same frame gives the same value after seeking and on export.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Зерно | `0` | `-1000…1000`, шаг `1` |
-| `1` | Обновлений в секунду | `1` | `0…60`, шаг `0.01` |
-| `2` | Минимум | `0` | `-10…10`, шаг `0.01` |
-| `3` | Максимум | `1` | `-10…10`, шаг `0.01` |
+| `0` | Seed | `0` | `-1000…1000`, step `1` |
+| `1` | Samples per second | `1` | `0…60`, step `0.01` |
+| `2` | Minimum | `0` | `-10…10`, step `0.01` |
+| `3` | Maximum | `1` | `-10…10`, step `0.01` |
 
 #### MATH_BEAT
 
-Входов нет. Работает от точного кадра проекта и FPS. При живом рендере без кадрового индекса использует время в миллисекундах. Несколько раз нажми **Настучать темп**. Результат усредняется по последним восьми нажатиям с округлением до 0.1 BPM. Интервал менее 100 мс игнорируется, пауза дольше трёх секунд начинает новую серию. Настукивание меняет темп и сохраняет точку отсчёта таймлайна. Для синхронизации с записью меняй сдвиг.
+Tap a tempo or enter BPM. Use beats as the clock for Step Sequencer, phase for a ramp, pulse for a switch or accent for a fading flash.
 
-| Индекс | Параметр | По умолчанию | Назначение |
+Beat has no inputs. It uses the exact project frame and FPS, falling back to milliseconds for live rendering without a frame index. Press **Tap tempo** repeatedly. It averages the last eight taps, rounds to 0.1 BPM, ignores intervals below 100 ms and starts a new sequence after a gap over three seconds. Tapping changes tempo while retaining the timeline origin. Adjust offset to align a recording.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| 0 | Темп, BPM | 120 | Доли в минуту. 0 останавливает отсчёт. |
-| 1 | Долей в периоде | 1 | Например, 0.5 даёт два импульса на долю, 4 даёт один импульс за четыре доли. |
-| 2 | Сдвиг в долях | 0 | Допускается отрицательный сдвиг. |
-| 3 | Длина импульса | 0.125 | Доля периода от 0 до 1. |
-| 4 | Степень спада | 3 | Чем больше показатель, тем короче яркая часть акцента. |
-| 5 | Долей в такте | 4 | Управляет каналом bar. |
+| `0` | Tempo, BPM | `120` | `20…300`, step `0.1` |
+| `1` | Beats per period | `1` | `0.125…16`, step `0.125` |
+| `2` | Offset in beats | `0` | `-8…8`, step `0.01` |
+| `3` | Pulse width | `0.125` | `0…1`, step `0.005` |
+| `4` | Decay exponent | `3` | `0.1…12`, step `0.1` |
+| `5` | Beats per bar | `4` | `1…16`, step `1` |
 
-Каналы в порядке `chan1`…`chan6` доступны по именам. `beats` равно `секунды × BPM / 60 + сдвиг`. `phase` — дробная часть `beats / долей в периоде`. `pulse` равно 1, пока фаза меньше длины импульса. `count` — номер периода с нуля. `bar` — доля текущего такта от 0 до 1. `accent` равно `(1 − phase)` в степени спада. Привязка `Beat1.phase * 360` вращает изображение на один оборот за период. Провод передаёт первым каналом `beats`.
+Channels `chan1`…`chan6` also have names. `beats` is `seconds × BPM / 60 + offset`. `phase` is the fractional part of `beats / beats per period`. `pulse` is 1 while phase is below the pulse length. `count` is the zero-based period number. `bar` runs from 0 to 1 through the measure. `accent` raises `(1 − phase)` to the decay exponent. Higher exponents shorten the bright interval. Binding `Beat1.phase * 360` turns an image once per period. The first wired channel carries `beats`. Zero BPM stops the clock. A period of 0.5 gives two pulses per beat and 4 gives one pulse per four beats.
 
 #### MATH_SEQUENCER
 
-Вход 0 принимает непрерывное число долей из первого канала MATH или AUDIO. При подключённом Beat работают его темп и сдвиг. Для изменения частоты шагов меняй параметр 1 секвенсора. При свободном входе используй локальный BPM и **Настучать темп**.
+Play up to 16 editable steps. Tap a pad to toggle it or hold it for a precise value. A Beat input overrides local tempo.
 
-| Индекс | Параметр | По умолчанию | Назначение |
+Input 0 reads a continuous beat count from the first MATH or AUDIO channel. A connected Beat supplies tempo and offset. Adjust parameter 1 for fractional steps per beat. Without a wire, use local BPM and **Tap tempo**. Reducing the step count retains hidden levels. Ping-pong avoids repeating endpoints. Swing changes adjacent step lengths while preserving their combined duration. Offset is in steps and may be negative.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| 0 | Число шагов | 16 | 1…16. Укорочение сохраняет остальные уровни. |
-| 1 | Шагов на долю | 2 | Допускаются дробные значения. |
-| 2 | Локальный BPM | 120 | Только при пустом входе. |
-| 3 | Направление | 0 | 0 вперёд, 1 назад, 2 туда и обратно без повторения крайних шагов. |
-| 4 | Переход | 0 | 0 удержание, 1 линейно, 2 плавно, 3 квадратичный спад к нулю. |
-| 5 | Длина импульса gate | 0.5 | Часть активного шага от 0 до 1. |
-| 6 | Сдвиг | 0 | Сдвиг в шагах, допускаются отрицательные значения. |
-| 7 | Свинг | 0 | От −0.95 до 0.95. Меняет длительность соседних шагов, сохраняя длительность пары. |
-| 8…23 | Уровни шагов 1…16 | Акценты | `[1, 0, 0.35, 0, 0.75, 0, 0.25, 0.5, 1, 0, 0.4, 0, 0.7, 0.25, 0, 0.6]` |
+| `0` | Step count | `16` | `1…16`, step `1` |
+| `1` | Steps per beat | `2` | `0.125…8`, step `0.125` |
+| `2` | Local tempo, BPM | `120` | `20…300`, step `0.1` |
+| `3` | Direction | `0` | 0 = Forward, 1 = Reverse, 2 = Ping-pong |
+| `4` | Transition | `0` | 0 = Hold, 1 = Linear, 2 = Smooth, 3 = Decay |
+| `5` | Gate length | `0.5` | `0…1`, step `0.01` |
+| `6` | Offset in steps | `0` | `-16…16`, step `0.01` |
+| `7` | Swing | `0` | `-0.95…0.95`, step `0.01` |
+| `8` | Step 1 | `1` | `0…1`, step `0.01` |
+| `9` | Step 2 | `0` | `0…1`, step `0.01` |
+| `10` | Step 3 | `0.35` | `0…1`, step `0.01` |
+| `11` | Step 4 | `0` | `0…1`, step `0.01` |
+| `12` | Step 5 | `0.75` | `0…1`, step `0.01` |
+| `13` | Step 6 | `0` | `0…1`, step `0.01` |
+| `14` | Step 7 | `0.25` | `0…1`, step `0.01` |
+| `15` | Step 8 | `0.5` | `0…1`, step `0.01` |
+| `16` | Step 9 | `1` | `0…1`, step `0.01` |
+| `17` | Step 10 | `0` | `0…1`, step `0.01` |
+| `18` | Step 11 | `0.4` | `0…1`, step `0.01` |
+| `19` | Step 12 | `0` | `0…1`, step `0.01` |
+| `20` | Step 13 | `0.7` | `0…1`, step `0.01` |
+| `21` | Step 14 | `0.25` | `0…1`, step `0.01` |
+| `22` | Step 15 | `0` | `0…1`, step `0.01` |
+| `23` | Step 16 | `0.6` | `0…1`, step `0.01` |
 
-Выходы в порядке каналов — `value` (результат с переходом), `index` (номер с нуля), `phase` (доля шага), `gate` (импульс на ненулевом шаге), `raw` (уровень до перехода), `cycle` (фаза полного прохода). Касание кнопки включает или глушит шаг. Удержание открывает число и **ƒ**. Привязанные шаги сохраняются при смене шаблона и при очистке свободных шагов. При включённых карточках текущий шаг подсвечивается по кадру превью ноды.
+Output channels in order are `value` (after interpolation), `index` (zero-based step), `phase` (fraction through step), `gate` (pulse on a nonzero step), `raw` (original level) and `cycle` (phase of the whole pass). Tap a step to enable or mute it. Hold it to edit the number or open **ƒ**. Changing presets and clearing free steps preserve bindings. With card previews enabled, the current step follows the preview frame.
 
 #### MATH_TIMELINE
 
-Опорный FPS влияет на канал `frame`. При нуле Timeline использует кадр проекта. У отдельного живого рендера вне проектного таймлайна номер кадра вычисляется от времени с частотой 30 FPS. `phase` растёт от 0 до 1 внутри каждой секунды и затем сбрасывается.
+Supplies the current render time and frame as channels for parameter bindings.
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reference FPS affects `frame`. At zero the node uses project frames. A standalone live render outside the project timeline derives the frame from time at 30 FPS. `phase` rises from 0 toward 1 within each second and resets.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Опорный FPS (0 = FPS проекта) | `0` | `0…240`, шаг `1` |
+| `0` | Reference FPS (0 = project FPS) | `0` | `0…240`, step `1` |
 
 #### MATH_ANIMATION
 
-Одна нода хранит одну кривую и выдаёт число `chan1` (синоним `value`). Создавай отдельную кривую для каждого независимого движения. Если несколько параметров должны двигаться согласованно, ссылайся на одну кривую в нескольких формулах.
+Draw keyframes to animate a parameter via chan1. Drag diamonds to change timing and value. An optional MATH or AUDIO input controls the curve position.
 
-| Индекс в `values` | Назначение | По умолчанию | Значения |
+One node stores one curve and outputs `chan1`, also available as `value`. Use separate curves for independent movements. Reference a shared curve in multiple expressions for synchronized parameters.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | До первого ключа | `0` | 0 = удержание, 1 = цикл, 2 = туда и обратно, 3 = ноль |
-| `1` | После последнего ключа | `0` | 0 = удержание, 1 = цикл, 2 = туда и обратно, 3 = ноль |
-| `2` | Единицы входа | `0` | 0 = доля между первым и последним ключами, 1 = кадры от нуля, 2 = секунды |
+| `0` | Before first key | `0` | 0 = Hold, 1 = Cycle, 2 = Ping-pong, 3 = Zero |
+| `1` | After last key | `0` | 0 = Hold, 1 = Cycle, 2 = Ping-pong, 3 = Zero |
+| `2` | Input index units | `0` | 0 = Fraction, 1 = Frames from zero, 2 = Seconds |
 
-**Пример для масштаба Transform.** Добавь этот объект в `graph.nodes`, затем запиши в целевой ноде `"bindings": {"0": "Pulse.chan1"}`. Сохрани остальные параметры и привязки. Прямой провод от Animation к текстурному входу Transform не нужен.
+**Animate Transform scale**
+
+Add this object to `graph.nodes` and set `"bindings": {"0": "Pulse.chan1"}` on the target. Retain other controls and bindings. Drive Transform through the expression and leave its texture input for the image.
 
 ```json
 {
@@ -1926,192 +2493,443 @@ void main() {
 }
 ```
 
-При 30 FPS масштаб составит 1 на первом кадре, 1.4 через полсекунды и 1.1 через секунду. Затем кривая пойдёт назад. Проверяй нумерацию кадров. В JSON кадры начинаются с 0, а в интерфейсе с 1. Ключ `frame: 15` виден на кадре 16. При смене FPS сохраняются индексы ключей. Чтобы сохранить время, умножь каждый индекс на отношение нового FPS к старому и проверь коллизии после округления.
+At 30 FPS the scale starts at 1, reaches 1.4 after half a second and 1.1 after one second. The curve then reverses. JSON uses zero-based frames and the UI counts from 1. A key at `frame: 15` appears at frame 16. Changing FPS retains indices. To preserve time, multiply indices by new FPS divided by old FPS and resolve any collisions after rounding.
 
-- Поле `keys` находится в объекте ноды рядом с `values`. Задай хотя бы один ключ. `frame` принимает уникальное целое число от 0 до 2147483646, `value` принимает конечное число в пределах float. Редактор сортирует ключи. Ключи за концом укороченного проекта сохраняются, но экспорт ограничен длительностью проекта.
-- Всегда записывай явные ключи при генерации проекта. Если весь массив отсутствует, загрузчик подставит импульс 0 → 1 → 0 на индексах 0, 30 и 60. Добавление через меню **+** и сброс в инспекторе растягивают импульс по текущей длине проекта. Проект из одного кадра получает один ключ, из двух кадров получает два.
-- `interpolation` определяет переход от текущей точки к следующей. Выбирай `LINEAR` для постоянной скорости, `SMOOTH` для плавного старта и остановки, `EASE_IN` для квадратичного разгона, `EASE_OUT` для замедления, `CUBIC` для автосплайна без выбросов и `HOLD` для ступенчатого переключения. При пропуске поля применяется `SMOOTH`.
-- Цикл включает оба крайних кадра. Для диапазона 5…9 после 9 идёт 5. Режим «туда и обратно» не повторяет границы, после 9 идёт 8. Режим «ноль» выдаёт 0 за пределами ключей. Удержание берёт ближайшее крайнее значение.
-- Без провода позицию определяет кадр проекта. Если к входу 0 подключён MATH или AUDIO, позицию задаёт его первый канал. При доле 0.5 выбирается середина интервала между первым и последним ключами. Секунды умножаются на FPS проекта. Дробные позиции интерполируются. Для `rms` сначала привяжи, например, параметр 0 ноды `MATH_CONSTANT` к `Analysis.rms * 3` и подключи эту ноду к Animation. Не создавай циклов зависимостей.
-- Для привязки из интерфейса открой **ƒ → Анимировать ключами** у свободного параметра. Начальный ключ получит текущее значение, у переключателя автоматически включится `HOLD`. Если действующая формула обращается к одной ноде Animation, кнопка **Править ключи** открывает эту кривую. Сложные выражения сохраняются. Изменение общей кривой влияет на все использующие её параметры.
-- В редакторе касание свободного места перематывает таймлайн. **+ Ключ** вставляет текущее значение. **Значение** задаёт число на выбранном кадре. Перетаскивание ромба записывается в историю одним действием при отпускании. Стрелки переключают ключи. **Кадр** позволяет вручную переместить ключ или перейти на другой кадр. Для просмотра результата выбери вывод проекта и включи превью нод. Во время перетаскивания миниатюра вывода использует отдельную копию графа. Отмена жеста сохраняет исходную кривую.
+- Store `keys` alongside `values` on the node. Supply at least one key. `frame` must be a unique integer from 0 to 2147483646 and `value` a finite float. The editor sorts keys. Keys beyond a shortened project remain stored. Export ends at the project boundary.
+- Generate explicit keys. If the entire array is missing, the loader inserts a 0 → 1 → 0 pulse at indices 0, 30 and 60. Adding via **+** or resetting in the inspector fits the pulse to project length. One- and two-frame projects receive one and two keys respectively.
+- `interpolation` controls the segment to the next key. Use `LINEAR` for constant speed, `SMOOTH` for a soft start and stop, `EASE_IN` for quadratic acceleration, `EASE_OUT` for deceleration, `CUBIC` for an automatic spline without overshoot or `HOLD` for a step. The default is `SMOOTH`.
+- Cycle includes both endpoints. With frames 5…9, frame 9 is followed by 5. Ping-pong goes from 9 to 8 without duplicating endpoints. Zero returns 0 outside the keys. Hold uses the nearest endpoint.
+- Without a wire, project time sets position. A MATH or AUDIO wire on input 0 supplies its first channel instead. Fraction 0.5 samples midway between the first and last keys. Frame indices start at zero. Seconds are multiplied by project FPS. Fractional positions interpolate. For `rms`, bind parameter 0 of `MATH_CONSTANT` to `Analysis.rms * 3` and wire it to Animation. Avoid circular dependencies.
+- In the UI open **ƒ → Animate with keys** on an unbound parameter. The first key takes its current value. Switches default to `HOLD`. If the formula references one Animation node, **Edit keyframes** opens that curve. Complex expressions are preserved. Editing a shared curve affects every dependent parameter.
+- Tap empty space to seek. **+ Key** inserts the current value. **Value** edits the selected frame. Dragging a diamond adds one history entry on release. Use the arrows to switch keys and **Frame** to move a key or seek precisely. Select project output and enable node previews. During a drag the thumbnail uses a graph copy. Canceling preserves the original curve.
 
-В готовом [Orbit](examples/keyframe-orbit.touchsensor.json) сигнал `Orbit.chan1` задаёт угол в радианах для трёх координат спутника, а `Tilt.chan1` задаёт поворот кольца в градусах. Проект длится 120 кадров при 30 FPS, размер 720 × 720. Открой его через **Проекты → Примеры → Orbit · ключевые кадры**.
+In [Orbit](examples/keyframe-orbit.touchsensor.json), `Orbit.chan1` sets an angle in radians for three satellite coordinates. `Tilt.chan1` sets ring rotation in degrees. This 720×720 project spans 120 frames at 30 FPS. Open **Projects → Examples → Orbit · keyframes**.
 
-**Для разработчика.** Модель `AnimationCurve` неизменяема. Сохраняй её в снимках `GraphDocument.Step`, включая замену значений и сравнение программ. В `ValueSignals` используй целый кадр проекта при наличии. В `TopProgram` кривая и зависящие от неё ветки вычисляются для каждого кадра. `KeyframeGraph` и `CurvePlot` отвечают за график. Проверка `tools/export-check/AnimationCheck.java` сравнивает каждый кадр Orbit в обычной и ускоренной сессиях, проверяет перемотку, привязки и историю.
+**Implementation**
 
-### AUDIO · 7 типов
+`AnimationCurve` is immutable. Retain it in `GraphDocument.Step` snapshots, including value replacement and program comparisons. Use integer project frames in `ValueSignals` when available. `TopProgram` evaluates the curve and dependent branches for every frame. `KeyframeGraph` and `CurvePlot` display curves. `tools/export-check/AnimationCheck.java` compares each Orbit frame in normal and optimized sessions and tests seeking, bindings and history.
 
-| ID типа | Название | Входы и назначение | Выход |
+### AUDIO · 7 types
+
+| Type ID | Name | Inputs and purpose | Output |
 | --- | --- | --- | --- |
-| [`AUDIO_IN`](#audio_in) | Audio In | Без входов | chan1, rms, peak, bass, mid, treble |
-| [`AUDIO_FILE`](#audio_file) | Audio File In | Без входов | chan1, rms, peak, bass, mid, treble |
-| [`AUDIO_ANALYZE`](#audio_analyze) | Audio Analyze | 0 = числовой сигнал | chan1, rms, peak, bass, mid, treble |
-| [`AUDIO_OUT`](#audio_out) | Audio Out | 0 = числовой сигнал | Терминальный, исходящий провод недоступен |
-| [`AUDIO_NULL`](#audio_null) | Null | 0 = числовой сигнал | chan1, rms, peak, bass, mid, treble |
-| [`AUDIO_COUNT`](#audio_count) | Count | 0 = считаемый сигнал, 1 = сигнал сброса, 2 = числовой шаг | chan1 (count) |
-| [`AUDIO_LFO`](#audio_lfo) | LFO | 0 = смещение частоты в октавах, 1 = сигнал сброса фазы | chan1 |
+| [`AUDIO_IN`](#audio_in) | Audio In | No inputs | chan1, rms, peak, bass, mid, treble |
+| [`AUDIO_FILE`](#audio_file) | Audio File In | No inputs | chan1, rms, peak, bass, mid, treble |
+| [`AUDIO_ANALYZE`](#audio_analyze) | Audio Analyze | 0 = numeric signal | chan1, rms, peak, bass, mid, treble |
+| [`AUDIO_OUT`](#audio_out) | Audio Out | 0 = numeric signal | Terminal node, no output wire |
+| [`AUDIO_NULL`](#audio_null) | Null | 0 = numeric signal | chan1, rms, peak, bass, mid, treble |
+| [`AUDIO_COUNT`](#audio_count) | Count | 0 = signal to count, 1 = reset signal, 2 = step size | chan1 (count) |
+| [`AUDIO_LFO`](#audio_lfo) | LFO | 0 = frequency offset in octaves, 1 = phase reset | chan1 |
 
 #### AUDIO_IN
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reads microphone levels and frequency bands after permission is granted.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Усиление | `1` | `0…8`, шаг `0.01` |
-| `1` | Активно | `1` | 0 = Выкл., 1 = Вкл. |
+| `0` | Gain | `1` | `0…8`, step `0.01` |
+| `1` | Active | `1` | 0 = Off, 1 = On |
 
 #### AUDIO_FILE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Reads audio from a file or video track for playback and analysis.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Усиление | `1` | `0…8`, шаг `0.01` |
-| `1` | Скорость | `1` | `0.1…4`, шаг `0.01` |
-| `2` | Воспроизведение | `1` | 0 = Выкл., 1 = Вкл. |
+| `0` | Gain | `1` | `0…8`, step `0.01` |
+| `1` | Speed | `1` | `0.1…4`, step `0.01` |
+| `2` | Playback | `1` | 0 = Off, 1 = On |
 
 #### AUDIO_ANALYZE
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Exposes audio level, peaks, or frequency bands as control values with optional smoothing.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Канал chan1 | `0` | 0 = RMS, 1 = Peak, 2 = Bass, 3 = Mid, 4 = Treble |
-| `1` | Усиление | `1` | `0…8`, шаг `0.01` |
-| `2` | Сглаживание, с | `0` | `0…5`, шаг `0.01` |
+| `0` | chan1 source | `0` | 0 = RMS, 1 = Peak, 2 = Bass, 3 = Mid, 4 = Treble |
+| `1` | Gain | `1` | `0…8`, step `0.01` |
+| `2` | Smoothing, s | `0` | `0…5`, step `0.01` |
 
 #### AUDIO_OUT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Plays the connected file-based audio route with volume and mute controls.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Громкость | `1` | `0…1`, шаг `0.01` |
-| `1` | Без звука | `0` | 0 = Выкл., 1 = Вкл. |
-| `2` | Активно | `1` | 0 = Выкл., 1 = Вкл. |
+| `0` | Volume | `1` | `0…1`, step `0.01` |
+| `1` | Mute | `0` | 0 = Off, 1 = On |
+| `2` | Active | `1` | 0 = Off, 1 = On |
 
 #### AUDIO_NULL
 
-Собственных параметров в `values` нет.
+Passes audio analysis channels through as a named point in the graph.
+
+This node has no `values` parameters.
 
 #### AUDIO_COUNT
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Counts signal crossings of a threshold, with adjustable steps and reset.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Порог | `0.25` | `0…1`, шаг `0.01` |
-| `1` | Начальное значение | `0` | `-16…16`, шаг `1` |
-| `2` | Шаг | `1` | `-16…16`, шаг `1` |
-| `3` | Фронт | `0` | 0 = Rising, 1 = Falling, 2 = Both |
-| `4` | Предел | `0` | 0 = None, 1 = Clamp, 2 = Wrap |
-| `5` | Минимум | `0` | `-16…16`, шаг `1` |
-| `6` | Максимум | `16` | `0…64`, шаг `1` |
-| `7` | Сброс | `0` | 0 = Выкл., 1 = Вкл. |
-| `8` | Отдельный порог спада | `0` | 0 = Выкл., 1 = Вкл. |
-| `9` | Порог спада | `0.25` | `0…1`, шаг `0.01` |
-| `10` | Задержка нового счёта, с | `0` | `0…30`, шаг `0.01` |
-| `11` | Условие сброса | `0` | 0 = Rising, 1 = While On, 2 = Falling, 3 = While Off |
+| `0` | Threshold | `0.25` | `0…1`, step `0.01` |
+| `1` | Initial value | `0` | `-16…16`, step `1` |
+| `2` | Step | `1` | `-16…16`, step `1` |
+| `3` | Edge | `0` | 0 = Rising, 1 = Falling, 2 = Both |
+| `4` | Limit | `0` | 0 = None, 1 = Clamp, 2 = Wrap |
+| `5` | Minimum | `0` | `-16…16`, step `1` |
+| `6` | Maximum | `16` | `0…64`, step `1` |
+| `7` | Reset | `0` | 0 = Off, 1 = On |
+| `8` | Separate falling threshold | `0` | 0 = Off, 1 = On |
+| `9` | Falling threshold | `0.25` | `0…1`, step `0.01` |
+| `10` | Count interval, s | `0` | `0…30`, step `0.01` |
+| `11` | Reset condition | `0` | 0 = Rising, 1 = While On, 2 = Falling, 3 = While Off |
 
 #### AUDIO_LFO
 
-| Индекс | Параметр | По умолчанию | Диапазон и шаг интерфейса или значения enum |
+Produces a slow repeating numeric signal with adjustable frequency and phase for audio-driven graphs.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Форма | `0` | 0 = Sine, 1 = Triangle, 2 = Saw, 3 = Square, 4 = Ramp, 5 = Gaussian |
-| `1` | Частота, Гц | `1` | `0…12`, шаг `0.01` |
-| `2` | Амплитуда | `1` | `-10…10`, шаг `0.01` |
-| `3` | Смещение | `0` | `-10…10`, шаг `0.01` |
-| `4` | Фаза, циклы | `0` | `-1…1`, шаг `0.01` |
-| `5` | Форма пика | `0` | `-1…1`, шаг `0.01` |
-| `6` | Условие сброса | `0` | 0 = Rising, 1 = While On, 2 = Falling, 3 = While Off |
-| `7` | Сброс | `0` | 0 = Выкл., 1 = Вкл. |
+| `0` | Shape | `0` | 0 = Sine, 1 = Triangle, 2 = Saw, 3 = Square, 4 = Ramp, 5 = Gaussian |
+| `1` | Frequency, Hz | `1` | `0…12`, step `0.01` |
+| `2` | Amplitude | `1` | `-10…10`, step `0.01` |
+| `3` | Offset | `0` | `-10…10`, step `0.01` |
+| `4` | Phase, cycles | `0` | `-1…1`, step `0.01` |
+| `5` | Peak shape | `0` | `-1…1`, step `0.01` |
+| `6` | Reset condition | `0` | 0 = Rising, 1 = While On, 2 = Falling, 3 = While Off |
+| `7` | Reset | `0` | 0 = Off, 1 = On |
 
-### GEO · 29 типов
+### GEO · 29 types
 
-Выход всех нод в таблице — геометрия. Без входных моделей Transform 3D, Color, Merge и Null дают пустую сцену. Размеры задаются в единицах координат сцены. Целочисленные сегменты определяют число полигонов.
+All nodes in this section output geometry. Transform 3D, Color, Merge and Null produce an empty scene without input models. Dimensions use scene units. Integer segment counts determine polygon density. See the [20 additional GEO types](#geo--additions-in-083) after the first nine.
 
-| ID типа | Название | Входы и назначение |
+| Type ID | Name | Inputs and purpose |
 | --- | --- | --- |
-| [`GEO_BOX`](#geo_box) | Box | Без входов |
-| [`GEO_SPHERE`](#geo_sphere) | Sphere | Без входов |
-| [`GEO_PLANE`](#geo_plane) | Plane | Без входов |
-| [`GEO_CYLINDER`](#geo_cylinder) | Cylinder | Без входов |
-| [`GEO_TORUS`](#geo_torus) | Torus | Без входов |
-| [`GEO_TRANSFORM`](#geo_transform) | Transform 3D | 0 = модель или группа |
-| `GEO_MERGE` | Merge | 0–3 = модели или группы. Параметров нет |
-| [`GEO_COLOR`](#geo_color) | Color | 0 = модель или группа |
-| `GEO_NULL` | Null | 0 = модель или группа. Параметров нет |
+| [`GEO_BOX`](#geo_box) | Box | No inputs |
+| [`GEO_SPHERE`](#geo_sphere) | Sphere | No inputs |
+| [`GEO_PLANE`](#geo_plane) | Plane | No inputs |
+| [`GEO_CYLINDER`](#geo_cylinder) | Cylinder | No inputs |
+| [`GEO_TORUS`](#geo_torus) | Torus | No inputs |
+| [`GEO_TRANSFORM`](#geo_transform) | Transform 3D | 0 = model or group |
+| [`GEO_MERGE`](#geo_merge) | Merge | 0–3 = models or groups. No parameters |
+| [`GEO_COLOR`](#geo_color) | Color | 0 = model or group |
+| [`GEO_NULL`](#geo_null) | Null | 0 = model or group. No parameters |
 
 #### GEO_BOX
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса |
+Creates a 3D box with independent width, height, and depth.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0`, `1`, `2` | Ширина X, высота Y, глубина Z | `1.5`, `1.5`, `1.5` | 0.01…10, шаг 0.01 |
+| `0` | Width X | `1.5` | `0.01…10`, step `0.01` |
+| `1` | Height Y | `1.5` | `0.01…10`, step `0.01` |
+| `2` | Depth Z | `1.5` | `0.01…10`, step `0.01` |
 
 #### GEO_SPHERE
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса |
+Creates a sphere. Latitude and longitude control how many polygons it has.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Радиус | `1` | 0.01…10, шаг 0.01 |
-| `1`, `2` | Сегменты по широте и долготе | `16`, `24` | 3…64, шаг 1 |
+| `0` | Radius | `1` | `0.01…10`, step `0.01` |
+| `1` | Latitude segments | `16` | `3…64`, step `1` |
+| `2` | Longitude segments | `24` | `3…64`, step `1` |
 
 #### GEO_PLANE
 
-Плоскость лежит в XZ. Ось Y перпендикулярна поверхности.
+Creates a flat surface in the XZ plane. Use Transform 3D to move or tilt it.
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса |
+The plane lies in XZ with Y perpendicular to the surface.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0`, `1` | Ширина X, глубина Z | `3`, `3` | 0.01…10, шаг 0.01 |
+| `0` | Width X | `3` | `0.01…10`, step `0.01` |
+| `1` | Depth Z | `3` | `0.01…10`, step `0.01` |
 
 #### GEO_CYLINDER
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса или выбор |
+Creates a cylinder with adjustable radius, height, segments, and caps.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Радиус | `0.75` | 0.01…10, шаг 0.01 |
-| `1` | Высота по Y | `1.8` | 0.01…10, шаг 0.01 |
-| `2` | Сегменты | `24` | 3…64, шаг 1 |
-| `3` | Верхняя и нижняя грани | `1` | 0 = выкл., 1 = вкл. |
+| `0` | Radius | `0.75` | `0.01…10`, step `0.01` |
+| `1` | Height Y | `1.8` | `0.01…10`, step `0.01` |
+| `2` | Segments | `24` | `3…64`, step `1` |
+| `3` | Caps | `1` | 0 = Off, 1 = On |
 
 #### GEO_TORUS
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса |
+Creates a ring with separate radii for the ring and its tube.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Радиус кольца | `1` | 0.01…10, шаг 0.01 |
-| `1` | Радиус трубки | `0.32` | 0.01…5, шаг 0.01 |
-| `2`, `3` | Сегменты кольца и трубки | `32`, `16` | 3…64, шаг 1 |
+| `0` | Ring radius | `1` | `0.01…10`, step `0.01` |
+| `1` | Tube radius | `0.32` | `0.01…5`, step `0.01` |
+| `2` | Ring segments | `32` | `3…64`, step `1` |
+| `3` | Tube segments | `16` | `3…64`, step `1` |
 
 #### GEO_TRANSFORM
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса |
+Moves, rotates, and scales a 3D mesh or an entire group.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0`, `1`, `2` | Смещение X, Y, Z | `0`, `0`, `0` | −10…10, шаг 0.01 |
-| `3`, `4`, `5` | Поворот X, Y, Z в градусах | `0`, `0`, `0` | −180…180, шаг 1 |
-| `6`, `7`, `8` | Масштаб X, Y, Z | `1`, `1`, `1` | −5…5, шаг 0.01 |
+| `0` | Translate X | `0` | `-10…10`, step `0.01` |
+| `1` | Translate Y | `0` | `-10…10`, step `0.01` |
+| `2` | Translate Z | `0` | `-10…10`, step `0.01` |
+| `3` | Rotate X, ° | `0` | `-180…180`, step `1` |
+| `4` | Rotate Y, ° | `0` | `-180…180`, step `1` |
+| `5` | Rotate Z, ° | `0` | `-180…180`, step `1` |
+| `6` | Scale X | `1` | `-5…5`, step `0.01` |
+| `7` | Scale Y | `1` | `-5…5`, step `0.01` |
+| `8` | Scale Z | `1` | `-5…5`, step `0.01` |
 
 #### GEO_COLOR
 
-| Индекс | Параметр | По умолчанию | Диапазон интерфейса |
+Applies a solid RGB material to the connected geometry.
+
+| Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0`, `1`, `2` | Цвет R, G, B | `0.30`, `0.65`, `0.95` | 0…1, шаг 0.01 |
+| `0` | Red | `0.3` | `0…1`, step `0.01` |
+| `1` | Green | `0.65` | `0…1`, step `0.01` |
+| `2` | Blue | `0.95` | `0…1`, step `0.01` |
 
-### GEO · Новые типы в 0.8.3
+#### GEO_MERGE
 
-Таблица перечисляет слоты `values` слева направо с индекса 0. Выход каждой ноды — GEO. Для изображения подключи его к `GEO_RENDER`. Выражения из MATH/AUDIO можно назначать числовым параметрам и параметрам выбора.
+Combines up to four geometry inputs into a single scene.
 
-| ID | Название | Входы | Параметры и значения по умолчанию |
+This node has no `values` parameters.
+
+#### GEO_NULL
+
+Passes geometry through unchanged so you can reuse a named point in the graph.
+
+This node has no `values` parameters.
+
+### GEO · Additions in 0.8.3
+
+Each output carries GEO. Connect it to `GEO_RENDER` to create an image. MATH and AUDIO expressions can drive numbers and enum indices. Select a type ID for the zero-based `values` table with defaults and UI ranges.
+
+| ID | Name | Inputs | Behavior |
 | --- | --- | --- | --- |
-| `GEO_SWITCH` | Switch | 0–3 | Индекс `0`, ближайшее целое от 0 до 3. Пустой выбранный вход выдаёт пустую сцену. |
-| `GEO_COPY` | Copy | 0 | Количество `3` с оригиналом, шаг смещения XYZ `1.5, 0, 0`, шаг поворота XYZ `0, 0, 0` в градусах, множитель масштаба `1`. До 128 экземпляров с учётом общего бюджета. |
-| `GEO_MIRROR` | Mirror | 0 | Ось `0`, координата плоскости `0`, сохранить оригинал `1`. Ось 0 = X, 1 = Y, 2 = Z. |
-| `GEO_ALIGN` | Align | 0 | Режимы X/Y/Z `2, 1, 2`. 0 = как есть, 1 = минимум в ноль, 2 = центр в ноль, 3 = максимум в ноль. |
-| `GEO_SUBDIVIDE` | Subdivide | 0 | Уровни `1`, от 0 до 3. Каждый уровень делит исходные треугольники на четыре. |
-| `GEO_WELD` | Weld | 0 | Допуск расстояния `0.001`. Объединяет вершины внутри каждой модели. |
-| `GEO_FLAT_NORMALS` | Flat Normals | 0 | Без параметров. Разделяет нормали соседних граней. |
-| `GEO_REVERSE` | Reverse | 0 | Без параметров. Меняет направление граней и нормалей. |
-| `GEO_TRIANGLE_FILTER` | Triangle Filter | 0 | Доля `0.75`, seed `0`. Ноль даёт пустую сцену, единица сохраняет все грани. |
-| `GEO_TWIST` | Twist | 0 | Угол `90` в градусах, ось `1`. Ось 0 = X, 1 = Y, 2 = Z. |
-| `GEO_BEND` | Bend | 0 | Угол `45` в градусах, ось `1`. Изгиб идёт к следующей оси в цикле X → Y → Z → X. |
-| `GEO_TAPER` | Taper | 0 | Масштабы на минимуме и максимуме оси `0.5, 1.5`, ось `1`. |
-| `GEO_SHEAR` | Shear | 0 | Коэффициенты X от Y, X от Z, Y от X, Y от Z, Z от X, Z от Y: `0.5, 0, 0, 0, 0, 0`. |
-| `GEO_SPHERIZE` | Spherize | 0 | Сила `0.5` от 0 до 1, радиус `0` для автоматического радиуса сцены. |
-| `GEO_GRID` | Grid | Нет | Ширина X `3`, глубина Z `3`, столбцы `12`, строки `12`. Сегменты задают число ячеек. |
-| `GEO_DISK` | Disk | Нет | Внешний радиус `1`, внутренний `0`, сегменты `48`. Лежит в XZ. |
-| `GEO_CONE` | Cone | Нет | Радиус `0.75`, высота `1.8`, сегменты `24`, основание `1`. Ось Y. |
-| `GEO_CAPSULE` | Capsule | Нет | Радиус `0.5`, длина цилиндрической части `1.5`, сегменты полусферы `8`, радиальные сегменты `24`. |
-| `GEO_ICOSPHERE` | Icosphere | Нет | Радиус `1`, подразделения `2` от 0 до 6. |
-| `GEO_SUPERELLIPSOID` | Superellipsoid | Нет | Радиусы XYZ `1, 1, 1`, показатели широты и долготы `0.65, 0.65`, сегменты широты и долготы `24, 36`. |
+| [`GEO_SWITCH`](#geo_switch) | Switch | 0–3 | Rounds to the nearest input from 0 to 3. An empty selected port yields an empty scene. |
+| [`GEO_COPY`](#geo_copy) | Copy | 0 | Count includes the original. Translation and rotation steps use XYZ, with angles in degrees. Up to 128 instances within the total geometry budget. |
+| [`GEO_MIRROR`](#geo_mirror) | Mirror | 0 | Reflects across a plane at the given axis coordinate. Can retain the original. Axes 0, 1 and 2 are X, Y and Z. |
+| [`GEO_ALIGN`](#geo_align) | Align | 0 | Per axis choose 0 to leave unchanged or move the minimum (1), center (2) or maximum (3) to zero. |
+| [`GEO_SUBDIVIDE`](#geo_subdivide) | Subdivide | 0 | Each of up to three levels splits each triangle into four. |
+| [`GEO_WELD`](#geo_weld) | Weld | 0 | Merges vertices within the distance tolerance separately in each model. |
+| [`GEO_FLAT_NORMALS`](#geo_flat_normals) | Flat Normals | 0 | Separates normals of adjacent faces. |
+| [`GEO_REVERSE`](#geo_reverse) | Reverse | 0 | Reverses winding and normals. |
+| [`GEO_TRIANGLE_FILTER`](#geo_triangle_filter) | Triangle Filter | 0 | Zero gives an empty scene. One keeps every face. Use the seed to repeat a selection. |
+| [`GEO_TWIST`](#geo_twist) | Twist | 0 | Twists around X, Y or Z by an angle in degrees. |
+| [`GEO_BEND`](#geo_bend) | Bend | 0 | Bends toward the next axis in the cycle X → Y → Z → X. |
+| [`GEO_TAPER`](#geo_taper) | Taper | 0 | Sets scale at the minimum and maximum along the selected axis. |
+| [`GEO_SHEAR`](#geo_shear) | Shear | 0 | Coefficients in order are X from Y, X from Z, Y from X, Y from Z, Z from X and Z from Y. |
+| [`GEO_SPHERIZE`](#geo_spherize) | Spherize | 0 | Strength runs from 0 to 1. A zero radius uses the automatic scene radius. |
+| [`GEO_GRID`](#geo_grid) | Grid | None | Creates an XZ grid. Columns and rows specify cell counts. |
+| [`GEO_DISK`](#geo_disk) | Disk | None | Creates a disk in XZ. Set the inner radius above zero for a ring. |
+| [`GEO_CONE`](#geo_cone) | Cone | None | A cone along Y with an optional base. |
+| [`GEO_CAPSULE`](#geo_capsule) | Capsule | None | Set radius, cylindrical section length, hemisphere segments and radial segments. |
+| [`GEO_ICOSPHERE`](#geo_icosphere) | Icosphere | None | Set radius and 0–6 subdivision levels. |
+| [`GEO_SUPERELLIPSOID`](#geo_superellipsoid) | Superellipsoid | None | Set XYZ radii, latitude and longitude exponents and their segment counts. |
 
-У Copy шаги относятся к номеру экземпляра с нуля. Например, при числе экземпляров 3 и шаге X=2 смещения будут 0, 2 и 4. По масштабу множитель возводится в степень номера экземпляра. Выравнивание, деформации и отражение действуют на сцену целиком. Twist, Bend и Spherize добавляют одно подразделение перед активной деформацией сцены с 128 треугольниками или меньше. Для более плавного изгиба увеличь исходную детализацию или добавь Subdivide.
+Copy uses zero-based instance numbers. Three instances with X step 2 have offsets 0, 2 and 4. The scale multiplier is raised to the instance number. Alignment, deformation and reflection affect the entire scene. Twist, Bend and Spherize add one subdivision before active deformation when a scene has at most 128 triangles. Increase source detail or add Subdivide for smoother bends.
 
-Для проверки новых графов возьми [чек-лист GEO](GEO-BUG-TESTER.md). Приоритет P0 включает провода, сохранение и точные кадры обычного и Turbo-экспорта.
+Use the [GEO checklist](GEO-BUG-TESTER.md) for new graphs. P0 includes wiring, persistence and frame-accurate normal and Turbo export.
+
+#### GEO_SWITCH
+
+Selects one of the four geometry inputs by index. An empty input produces an empty scene.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Input index | `0` | `0…3`, step `1` |
+
+#### GEO_COPY
+
+Duplicates a scene with a translation, rotation, and scale step per instance.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Instances including original | `3` | `1…32`, step `1` |
+| `1` | Translate X step | `1.5` | `-10…10`, step `0.01` |
+| `2` | Translate Y step | `0` | `-10…10`, step `0.01` |
+| `3` | Translate Z step | `0` | `-10…10`, step `0.01` |
+| `4` | Rotate X step, ° | `0` | `-180…180`, step `1` |
+| `5` | Rotate Y step, ° | `0` | `-180…180`, step `1` |
+| `6` | Rotate Z step, ° | `0` | `-180…180`, step `1` |
+| `7` | Scale multiplier | `1` | `0.01…3`, step `0.01` |
+
+#### GEO_MIRROR
+
+Reflects geometry across an axis-aligned plane and optionally keeps the original.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Axis | `0` | 0 = X, 1 = Y, 2 = Z |
+| `1` | Plane coordinate | `0` | `-10…10`, step `0.01` |
+| `2` | Keep original | `1` | 0 = Off, 1 = On |
+
+#### GEO_ALIGN
+
+Moves the bounds of a scene to the origin independently along each axis.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | X alignment | `2` | 0 = Keep, 1 = Minimum to zero, 2 = Center to zero, 3 = Maximum to zero |
+| `1` | Y alignment | `1` | 0 = Keep, 1 = Minimum to zero, 2 = Center to zero, 3 = Maximum to zero |
+| `2` | Z alignment | `2` | 0 = Keep, 1 = Minimum to zero, 2 = Center to zero, 3 = Maximum to zero |
+
+#### GEO_SUBDIVIDE
+
+Splits each triangle into four per level without smoothing the surface.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Levels | `1` | `0…3`, step `1` |
+
+#### GEO_WELD
+
+Joins nearby vertices within each mesh and removes degenerate triangles.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Tolerance | `0.001` | `0…0.1`, step `0.001` |
+
+#### GEO_FLAT_NORMALS
+
+Sets one normal per triangle for faceted lighting.
+
+This node has no `values` parameters.
+
+#### GEO_REVERSE
+
+Reverses triangle winding and flips the normals.
+
+This node has no `values` parameters.
+
+#### GEO_TRIANGLE_FILTER
+
+Keeps a configurable fraction of triangles using a repeatable seed.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Keep fraction | `0.75` | `0…1`, step `0.01` |
+| `1` | Seed | `0` | `-1000…1000`, step `1` |
+
+#### GEO_TWIST
+
+Twists the mesh around an axis across its length.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Angle, ° | `90` | `-720…720`, step `1` |
+| `1` | Axis | `1` | 0 = X, 1 = Y, 2 = Z |
+
+#### GEO_BEND
+
+Bends the mesh along an arc with a configurable axis and angle.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Angle, ° | `45` | `-180…180`, step `1` |
+| `1` | Axis | `1` | 0 = X, 1 = Y, 2 = Z |
+
+#### GEO_TAPER
+
+Varies the cross-section scale between the two ends of the mesh.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Start scale | `0.5` | `0…4`, step `0.01` |
+| `1` | End scale | `1.5` | `0…4`, step `0.01` |
+| `2` | Axis | `1` | 0 = X, 1 = Y, 2 = Z |
+
+#### GEO_SHEAR
+
+Skews the mesh by mixing each coordinate with the other axes.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | X from Y | `0.5` | `-4…4`, step `0.01` |
+| `1` | X from Z | `0` | `-4…4`, step `0.01` |
+| `2` | Y from X | `0` | `-4…4`, step `0.01` |
+| `3` | Y from Z | `0` | `-4…4`, step `0.01` |
+| `4` | Z from X | `0` | `-4…4`, step `0.01` |
+| `5` | Z from Y | `0` | `-4…4`, step `0.01` |
+
+#### GEO_SPHERIZE
+
+Moves vertices toward a sphere around the center of the scene.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Amount | `0.5` | `0…1`, step `0.01` |
+| `1` | Radius (0 = auto) | `0` | `0…10`, step `0.01` |
+
+#### GEO_GRID
+
+Creates a subdivided plane in XZ, ready for deformation.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Width X | `3` | `0.01…10`, step `0.01` |
+| `1` | Depth Z | `3` | `0.01…10`, step `0.01` |
+| `2` | Columns | `12` | `1…64`, step `1` |
+| `3` | Rows | `12` | `1…64`, step `1` |
+
+#### GEO_DISK
+
+Creates a filled disk or an annulus in XZ.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Outer radius | `1` | `0.01…10`, step `0.01` |
+| `1` | Inner radius | `0` | `0…10`, step `0.01` |
+| `2` | Segments | `48` | `3…128`, step `1` |
+
+#### GEO_CONE
+
+Creates an upright cone with an optional base cap.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Radius | `0.75` | `0.01…10`, step `0.01` |
+| `1` | Height Y | `1.8` | `0.01…10`, step `0.01` |
+| `2` | Segments | `24` | `3…128`, step `1` |
+| `3` | Base cap | `1` | 0 = Off, 1 = On |
+
+#### GEO_CAPSULE
+
+Creates a cylinder with two hemispherical ends.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Radius | `0.5` | `0.01…10`, step `0.01` |
+| `1` | Cylinder height | `1.5` | `0…10`, step `0.01` |
+| `2` | Hemisphere segments | `8` | `1…64`, step `1` |
+| `3` | Radial segments | `24` | `3…128`, step `1` |
+
+#### GEO_ICOSPHERE
+
+Builds a sphere from an icosahedron with a configurable subdivision level.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Radius | `1` | `0.01…10`, step `0.01` |
+| `1` | Subdivisions | `2` | `0…6`, step `1` |
+
+#### GEO_SUPERELLIPSOID
+
+Generates a rounded box, ellipsoid, or diamond-like mesh by changing two exponents.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Radius X | `1` | `0.01…10`, step `0.01` |
+| `1` | Radius Y | `1` | `0.01…10`, step `0.01` |
+| `2` | Radius Z | `1` | `0.01…10`, step `0.01` |
+| `3` | Latitude exponent | `0.65` | `0.15…2`, step `0.01` |
+| `4` | Longitude exponent | `0.65` | `0.15…2`, step `0.01` |
+| `5` | Latitude segments | `24` | `2…128`, step `1` |
+| `6` | Longitude segments | `36` | `3…128`, step `1` |

@@ -404,8 +404,9 @@ public final class MotionCheck {
 
     private static void guide() throws Exception {
         String guide = Files.readString(Path.of("../../SKILL.md"));
-        int begin =
-                guide.indexOf("\n```json\n", guide.indexOf("**Переносимая сцена для проверки**"));
+        int scene = guide.indexOf("**Portable test scene**");
+        ok(scene >= 0, "portable Trace section");
+        int begin = guide.indexOf("\n```json\n", scene);
         ok(begin >= 0, "portable Trace example");
         Timeline t = new Timeline(guide.substring(begin + 9, guide.indexOf("\n```", begin + 9)));
         ok(t.duration() == 120, "guide scene length");

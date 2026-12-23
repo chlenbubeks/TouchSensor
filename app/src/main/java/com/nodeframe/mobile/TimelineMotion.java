@@ -384,8 +384,8 @@ final class TimelineMotion {
 
     private void place(MotionClip.Template spec, JSONObject saved, boolean behind) {
         try {
-            int length = saved == null ? a.project.fps * 4 : len(saved);
-            if (a.frame > MAX - length) throw invalid();
+            int length = a.project.fps * 4;
+            if (saved == null && a.frame > MAX - length) throw invalid();
             JSONObject c =
                     saved == null
                             ? MotionClip.add(a.project, spec, a.frame, length)
@@ -500,6 +500,7 @@ final class TimelineMotion {
                                     copy.remove("matteMode");
                                     MotionCollection.detach(copy);
                                     put(copy, "name", name);
+                                    put(copy, "templateFps", a.project.fps);
                                     a.store.saveGraphic(name, copy);
                                     a.message(
                                             tr(
