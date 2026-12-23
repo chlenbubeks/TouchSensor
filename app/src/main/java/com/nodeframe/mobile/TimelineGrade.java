@@ -17,9 +17,14 @@ final class TimelineGrade {
     final int[][] table = new int[3][256];
     final float pick, width, shift, sat, mix;
     final Cube cube;
+    private final int[] curves = new int[3 * 256];
+    private final float[] domain;
+    // Cached grades can be shared by several clips, never by two render threads.
+    private static final int PIXELS_PER_BLOCK = 256 * 1024;
 
     TimelineGrade(JSONObject g, Cube lut) {
         cube = lut;
+        domain = lut == null ? null : new float[3 * 256];
         pick = f(g, "hue", 0);
         width = f(g, "width", 35);
         shift = f(g, "shift", 0);
@@ -42,6 +47,8 @@ final class TimelineGrade {
                 v = Math.pow(Math.max(0, v), 1 / Math.max(.12, 1 + values[1])) + values[3];
                 v = point(g, RGB[c + 1], point(g, RGB[0], clamp((float) v)));
                 table[c][i] = Math.round(255 * clamp((float) v));
+                curves[c * 256 + i] = table[c][i];
+                if (cube != null) domain[c * 256 + i] = cube.axis(i, c);
             }
         }
     }
@@ -57,10 +64,19 @@ final class TimelineGrade {
         int w = src.getWidth(), h = src.getHeight();
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         float[] hsv = new float[3];
-        int[] row = new int[w];
-        for (int y = 0; y < h; y++) {
-            src.getPixels(row, 0, w, 0, y, w, 1);
-            for (int i = 0; i < w; i++) {
+        boolean accelerated = EngineOptions.current.mode != EngineOptions.COMPATIBLE
+                && shift == 0 && sat == 1 && (long) w * h >= 65536;
+        int rows = Math.max(1, Math.min(h, (accelerated ? PIXELS_PER_BLOCK : 16384) / w));
+        int[] row = new int[rows * w];
+        for (int y = 0; y < h; y += rows) {
+            int count = Math.min(rows, h - y);
+            src.getPixels(row, 0, w, 0, y, w, count);
+            if (accelerated && NativeRaster.grade(row, count * w, curves, domain, cube, mix)) {
+                out.setPixels(row, 0, w, 0, y, w, count);
+                continue;
+            }
+            accelerated = false;
+            for (int i = 0; i < count * w; i++) {
                 int p = row[i],
                         r = table[0][p >> 16 & 255],
                         g = table[1][p >> 8 & 255],
@@ -81,8 +97,10 @@ final class TimelineGrade {
                 int rgb = cube != null ? cube.sample(r, g, b, mix) : (r << 16) | (g << 8) | b;
                 row[i] = (p & 0xff000000) | rgb;
             }
-            out.setPixels(row, 0, w, 0, y, w, 1);
+            out.setPixels(row, 0, w, 0, y, w, count);
         }
+        if (accelerated) EngineOptions.gradeFrames.incrementAndGet();
+        if (!src.hasAlpha()) out.setHasAlpha(false);
         return out;
     }
 

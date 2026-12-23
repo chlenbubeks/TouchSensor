@@ -1,0 +1,67 @@
+#version 450
+// Opaque path. Two tightly packed RGBA8 regions alternate in the same
+// coherent store, followed by up to 48 channel maps. No conversion passes.
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=2, std430) buffer Data { uint pixels[]; };
+layout(push_constant) uniform Pass {
+    int op, w, h, side;
+    vec4 a, b, c;
+} p;
+
+uint readPixel(ivec2 q) {
+    return pixels[(p.side*p.h+q.y)*p.w+q.x];
+}
+int edge(int x, int n, int mode) {
+    if(mode==0) return clamp(x,0,n-1);
+    int span=mode==2 ? n*2:n;
+    // Avoid a signed remainder with a negative numerator on mobile drivers.
+    int t=x>=0 ? x%span : span-1-((-1-x)%span);
+    return t>=n ? span-t-1:t;
+}
+uint boxBlur(ivec2 q) {
+    int r=int(p.a.x), extend=int(p.a.z);
+    int count=min(4,r);
+    bool vertical=p.a.w>.5;
+    uvec3 sum=uvec3(0);
+    for(int i=-count;i<=count;++i) {
+        int off=r<=4 ? i : sign(i)*((abs(i)*r+2)/4);
+        ivec2 at=q;
+        if(vertical) at.y=edge(q.y+off,p.h,extend);
+        else at.x=edge(q.x+off,p.w,extend);
+        uint c=readPixel(at);
+        sum+=uvec3(c,c>>8,c>>16)&255u;
+    }
+    uvec3 rgb=(sum+uint(count))/uint(2*count+1);
+    return rgb.x|(rgb.y<<8)|(rgb.z<<16)|0xff000000u;
+}
+uint blendChannel(uint a,uint b) {
+    uint index = ((a&255u)<<8) | (b&255u);
+    uint word = pixels[2*p.w*p.h+int(p.a.x)+int(index>>2)];
+    return (word>>((index&3u)*8u))&255u;
+}
+void main() {
+    ivec2 q=ivec2(gl_GlobalInvocationID.xy);
+    if(q.x>=p.w || q.y>=p.h) return;
+    uint value;
+    if(p.op==2) {
+        int base=2*p.w*p.h+int(p.a.x);
+        uint c=readPixel(q);
+        value=(pixels[base+int(c&255u)]&255u) |
+            (pixels[base+int((c>>8)&255u)]&0xff00u) |
+            (pixels[base+int((c>>16)&255u)]&0xff0000u) | 0xff000000u;
+    } else if (p.op==19) {
+        uint a=readPixel(q);
+        uint b=pixels[(2*p.h+q.y)*p.w+q.x+int(p.a.y)];
+        if (p.a.z>=.5) { uint tmp=a; a=b; b=tmp; }
+        value=blendChannel(a,b)|(blendChannel(a>>8,b>>8)<<8)|
+              (blendChannel(a>>16,b>>16)<<16)|0xff000000u;
+    } else if(p.op==3) {
+        value=boxBlur(q);
+    } else if(p.op==4) {
+        ivec2 cell=ivec2(p.a.xy);
+        value=readPixel(min((q/cell)*cell+cell/2,ivec2(p.w-1,p.h-1)));
+    } else {
+        value=readPixel(ivec2(p.a.x>=.5 ? p.w-1-q.x:q.x, p.a.y>=.5 ? p.h-1-q.y:q.y));
+    }
+    pixels[((1-p.side)*p.h+q.y)*p.w+q.x]=value;
+}

@@ -666,12 +666,27 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         private Bitmap fallbackBitmap;
         private Bitmap frame;
 
+        private SoftwareVideo software;
+        private boolean probed;
+        private final int mode = EngineOptions.current.decoder;
+
+        private Bitmap softwareFrame(long timeMs, int edge) {
+            if (mode == EngineOptions.SYSTEM) return null;
+            if (!probed) {
+                software = SoftwareVideo.open(context, uri);
+                probed = true;
+            }
+            if (software == null) return null;
+            long ms = software.duration > 0 ? Math.floorMod(timeMs, (long) software.duration) : Math.max(0, timeMs);
+            return software.frame(ms * 1000L, edge);
+        }
         VideoReader(Context context, Uri uri) {
             this.context = context;
             this.uri = uri;
         }
 
         Bitmap frame(long timeMs, int edge, boolean paused, boolean mayStream, BooleanSupplier active) {
+            if (mode == EngineOptions.SOFTWARE || software != null) return softwareFrame(timeMs, edge);
             if (paused) {
                 Bitmap still = retrieve(timeMs, edge, true, active);
                 if (still != null) {
@@ -706,6 +721,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 stream = null;
             }
             Bitmap thumbnail = retrieve(timeMs, edge, false, active);
+            if (thumbnail == null && (unavailable || frame == null) && active.getAsBoolean())
+                thumbnail = softwareFrame(timeMs, edge);
             if (thumbnail != null) frame = thumbnail;
             return frame;
         }
@@ -762,6 +779,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
 
         @Override public void close() {
             if (stream != null) stream.close();
+            if (software != null) software.close();
             closeRetriever(fallback);
         }
     }

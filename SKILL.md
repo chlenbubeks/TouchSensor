@@ -3,15 +3,26 @@ name: touchsensor
 description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.41 for AI agents and developers
+# TouchSensor 1.5 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-**Quick links** · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--102-types) · [MATH](#math--16-types) · [AUDIO](#audio--7-types) · [GEO](#geo--29-types)
+**Quick links** · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--102-types) · [MATH](#math--16-types) · [AUDIO](#audio--7-types) · [GEO](#geo--29-types)
 
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
+
+### Rendering engine in 1.5
+
+Read [ENGINE.md](ENGINE.md) when a request concerns GPU processing, file support, audio fidelity or export speed. The project schema is unchanged. Device settings such as renderer, cache, decoder and direct export are separate from project JSON. Never invent keys to force these preferences in a shared file.
+
+1. For a self-contained example, load [Chroma Drift](examples/chroma-drift.touchsensor.json). Its eight visual passes are driven by the `Drift` LFO. `Flow` → `Depth` → `Contours` → `Foil` → `Pearl` → `Iridescence` feeds Output. `Palette` connects to port 1 of Lookup and `Light` connects to port 1 of Composite. Keep both branches at the same resolution for GPU merging. Each `bindings` entry is indexed by the destination parameter, for example `"7": "0.3 + Drift.chan1 * 0.18"` on Noise.
+2. Choose Auto to match the existing opaque 8-bit reference. Use FP16 for chains of small color adjustments, soft masks and procedural gradients. An operation outside the GPU subset remains valid. Splits, feedback and custom shaders may trigger intermediate bitmap boundaries. Retain meaningful effects and original resolution. Never drop a branch or key to get a faster measurement.
+3. Composite works in port order. For a two-input Over, connect the subject to 0 and its background to 1. Preserve `values[4]` for reverse order, `values[5]` for fixed layer and `values[12]` for legacy mixing. Keep one channel of partial opacity in test fixtures. Comparing only opaque colors will miss compositing errors.
+4. Keep video and audio separate. Use `AUDIO_FILE` plus `AUDIO_OUT` in Nodes. Add an audio clip or extract the soundtrack in Timeline. FFmpeg reads local video and Timeline audio, including supported audio tracks in video containers. Timeline mixes stereo at 44.1 kHz. The project frame clock counts stereo sample frames, four bytes per pair in the cache. Never ship device cache files.
+5. For a speed comparison, use the same resolution, FPS, frame count, codec, bitrate and media. Record the phone, mode, cache state and completed frames. Check **Settings → Rendering engine → This session**. Direct GPU export is an optional Android Surface path with narrow eligibility. Its absence does not indicate that Vulkan has failed.
+6. When porting a node, keep the Java reference. Extend `GpuChain` and `TopProgram.Session`, implement the shader in `app/src/main/cpp`, register its operation in the offline compiler and add comparisons in `tools/native`. Include branches, a disabled effect, odd sizes, cropped and rotated footage, zero alpha, reverse seeks and an unsupported GPU. Rebuild all ABI variants with `bash tools/native/build.sh` before packaging any native source change. The Gradle build packages prebuilt libraries. Keep the FFmpeg source and notices alongside them.
 
 ### Timeline timing in 1.41
 

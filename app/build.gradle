@@ -10,11 +10,14 @@ android {
         applicationId 'com.nodeframe.mobile'
         minSdk 24
         targetSdk 35
-        versionCode 141
-        versionName '1.41'
+        versionCode 150
+        versionName '1.5'
         testInstrumentationRunner 'com.nodeframe.mobile.TimelineDeviceCheck'
         resValue "string", "build_version", versionName
     }
+
+    // tools/native/build.sh strips these binaries with the same NDK that built them.
+    packaging { jniLibs { keepDebugSymbols += ['**/libts*.so'] } }
 
     sourceSets {
         main.assets.srcDir rootProject.file('examples')

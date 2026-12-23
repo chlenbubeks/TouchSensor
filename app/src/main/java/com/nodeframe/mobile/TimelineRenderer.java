@@ -4,9 +4,7 @@ import static com.nodeframe.mobile.Timeline.*;
 
 import android.content.Context;
 import android.graphics.*;
-import android.media.MediaMetadataRetriever;
 import android.net.Uri;
-import android.os.Build;
 import android.util.LruCache;
 
 import org.json.*;
@@ -23,19 +21,14 @@ final class TimelineRenderer implements AutoCloseable {
     final BooleanSupplier stopping;
     final IndexedExportVideo video;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    final LruCache<String, Bitmap> stills = new LruCache<>(4);
-    final LruCache<String, MediaMetadataRetriever> fallback =
+    final TopProgram.Session.BitmapCache<String> stills = new TopProgram.Session.BitmapCache<>(
+            4, Math.min(64L << 20, Runtime.getRuntime().maxMemory() / 5));
+    final EngineOptions options = EngineOptions.current;
+    final EngineOptions.Frames seekCache = new EngineOptions.Frames();
+    final LruCache<String, MovieSource> fallback =
             new LruCache<>(3) {
-                @Override
-                protected void entryRemoved(
-                        boolean evicted,
-                        String key,
-                        MediaMetadataRetriever a,
-                        MediaMetadataRetriever b) {
-                    try {
-                        a.release();
-                    } catch (Exception ignored) {
-                    }
+                @Override protected void entryRemoved(boolean evicted, String key, MovieSource old, MovieSource next) {
+                    old.close();
                 }
             };
     final LruCache<String, TimelineGraph> graphs =
@@ -113,7 +106,9 @@ final class TimelineRenderer implements AutoCloseable {
         int edge = Math.max(w, h);
         if (!export && (proxy == 360 || proxy == 540 || proxy == 720)) edge = proxy;
         else proxy = 0;
-        String key = path + "@" + edge + "#" + sample + "/" + fps;
+        boolean cover = export && !c.optBoolean("fit");
+        String profile = cover ? "fill:" + w + "x" + h + ":" : "";
+        String key = profile + "v3:" + options.decoder + ":" + path + "@" + edge + "#" + sample + "/" + fps;
         Bitmap raw = image ? stills.get(key) : null;
         File file = null;
         if (proxy > 0 && raw == null) {
@@ -126,35 +121,29 @@ final class TimelineRenderer implements AutoCloseable {
             if (file.isFile()) raw = BitmapFactory.decodeFile(file.toString());
         }
         if (raw == null) {
-            if (image) raw = VideoPreview.decodeLocalImage(app, Uri.parse(path), edge);
+            if (image) raw = cover ? VideoPreview.decodeCoverImage(app, Uri.parse(path), w, h, false)
+                    : VideoPreview.decodeLocalImage(app, Uri.parse(path), edge);
             else {
                 long us = (long) sample * 1000000 / fps;
-                raw = video.frame(path, us / 1000, edge, edge);
+                raw = seekCache.get(profile + path, us, edge, edge);
+                if (raw == null && options.decoder != EngineOptions.SOFTWARE)
+                    raw = cover ? video.frame(path, us / 1000, w, h, true)
+                            : video.frame(path, us / 1000, edge, edge);
                 if (raw == null) {
-                    MediaMetadataRetriever retriever = fallback.get(path);
-                    if (retriever == null) {
-                        retriever = new MediaMetadataRetriever();
-                        fallback.put(path, retriever);
-                        try {
-                            retriever.setDataSource(app, Uri.parse(path));
-                        } catch (RuntimeException fail) {
-                            fallback.remove(path);
-                            throw fail;
-                        }
+                    MovieSource movie = fallback.get(path);
+                    if (movie == null) {
+                        movie = new MovieSource(app, Uri.parse(path), options.decoder);
+                        fallback.put(path, movie);
                     }
-                    if (Build.VERSION.SDK_INT >= 27)
-                        raw =
-                                retriever.getScaledFrameAtTime(
-                                        us, MediaMetadataRetriever.OPTION_CLOSEST, edge, edge);
-                    if (raw == null)
-                        raw = retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST);
+                    raw = movie.at(us, cover ? movie.coverEdge(w, h, false) : edge);
                 }
+                if (raw != null) seekCache.put(profile + path, us, edge, edge, raw);
             }
             if (raw == null) throw new IOException("Media unavailable: " + c.optString("name"));
             if (file != null) {
                 try (FileOutputStream dest = new FileOutputStream(file)) {
                     if (!raw.compress(
-                            image && raw.hasAlpha()
+                            raw.hasAlpha()
                                     ? Bitmap.CompressFormat.PNG
                                     : Bitmap.CompressFormat.JPEG,
                             89,
@@ -165,7 +154,7 @@ final class TimelineRenderer implements AutoCloseable {
                 if (++proxies % 200 == 0) prune();
             }
         }
-        if (image) stills.put(key, raw);
+        if (image) stills.remember(key, raw);
         return raw;
     }
 
@@ -311,9 +300,7 @@ final class TimelineRenderer implements AutoCloseable {
             Bitmap normal = power >= 1 ? null : stack(t, c, base, clock, bands, i);
             Bitmap fitted = stack(t, c, fit(raw, w, h, true), clock, bands, i);
             Bitmap cur = renderEffect(spec, fitted, null, 0, clock, t.fps, bands, power, normal);
-            for (int j = i + 1; j < Math.min(count, fx.length()); j++)
-                cur = effect(fx.optJSONObject(j), cur, null, 0, clock, t.fps, bands);
-            return cur;
+            return effectRange(fx, i + 1, count, cur, clock, t.fps, bands);
         }
         return stack(t, c, base, clock, bands, count);
     }
@@ -322,9 +309,49 @@ final class TimelineRenderer implements AutoCloseable {
             throws IOException {
         if (c.has("nodes"))
             cur = effect(c.optJSONObject("nodes"), cur, null, 0, clock, t.fps, bands);
-        JSONArray fx = c.optJSONArray("fx");
-        for (int j = 0; j < Math.min(count, fx.length()); j++)
-            cur = effect(fx.optJSONObject(j), cur, null, 0, clock, t.fps, bands);
+        return effectRange(c.optJSONArray("fx"), 0, count, cur, clock, t.fps, bands);
+    }
+
+    private Bitmap effectRange(JSONArray fx, int start, int count, Bitmap cur, int clock, int fps,
+                               float[] bands) throws IOException {
+        int stop = fx == null ? 0 : Math.min(count, fx.length());
+        boolean exact = options.mode == EngineOptions.AUTO;
+        boolean batch = options.mode != EngineOptions.COMPATIBLE && GpuChain.available(exact)
+                && (!exact || (long) cur.getWidth() * cur.getHeight() >= 65536);
+        for (int j = start; j < stop;) {
+            if (batch && j + 1 < stop) {
+                List<GraphDocument.Step> steps = new ArrayList<>();
+                int end = j;
+                while (end < stop) {
+                    JSONObject spec = fx.optJSONObject(end);
+                    if (spec == null || spec.optBoolean("off") || spec.optBoolean("fitMedia")
+                            || !(value(spec, "mix", 1, clock, bands) >= 1)
+                            || !graphFor(spec).appendSteps(steps, clock, bands, exact)) break;
+                    end++;
+                }
+                if (end - j >= 2) {
+                    GpuChain chain = new GpuChain(exact);
+                    boolean ok = true;
+                    for (GraphDocument.Step step : steps) {
+                        if (!chain.append(step, cur.getWidth(), cur.getHeight())) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if (ok) {
+                        Bitmap combined = chain.run(cur);
+                        if (combined != null) {
+                            j = end;
+                            cur = combined;
+                            continue;
+                        }
+                        // Skip repeated uploads of a transparent or incompatible source.
+                        batch = false;
+                    }
+                }
+            }
+            cur = effect(fx.optJSONObject(j++), cur, null, 0, clock, fps, bands);
+        }
         return cur;
     }
 
@@ -383,6 +410,16 @@ final class TimelineRenderer implements AutoCloseable {
         return renderEffect(spec, src, b, p, offset, fps, bands, power, src);
     }
 
+    private TimelineGraph graphFor(JSONObject spec) {
+        String key = graphKeys.computeIfAbsent(spec, JSONObject::toString);
+        TimelineGraph graph = graphs.get(key);
+        if (graph == null) {
+            graph = new TimelineGraph(app, spec);
+            graphs.put(key, graph);
+        }
+        return graph;
+    }
+
     private Bitmap renderEffect(
             JSONObject spec,
             Bitmap src,
@@ -394,12 +431,7 @@ final class TimelineRenderer implements AutoCloseable {
             float power,
             Bitmap normal)
             throws IOException {
-        String key = graphKeys.computeIfAbsent(spec, JSONObject::toString);
-        TimelineGraph graph = graphs.get(key);
-        if (graph == null) {
-            graph = new TimelineGraph(app, spec);
-            graphs.put(key, graph);
-        }
+        TimelineGraph graph = graphFor(spec);
         Bitmap out =
                 fit(
                         graph.render(src, b, p, offset, fps, bands, null),
@@ -413,10 +445,11 @@ final class TimelineRenderer implements AutoCloseable {
 
     @Override
     public void close() {
+        seekCache.clear();
         video.close();
         graphs.evictAll();
         fallback.evictAll();
-        stills.evictAll();
+        stills.clear();
         grades.evictAll();
         cubes.evictAll();
     }

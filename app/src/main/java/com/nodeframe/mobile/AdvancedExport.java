@@ -86,7 +86,59 @@ final class AdvancedExport implements AutoCloseable {
     private volatile int progress = -1;
     private volatile String renderStats = "";
 
-    String renderStats() { return renderStats; }
+    private GraphDocument.RenderPlan candidate;
+    private volatile GraphDocument.RenderPlan surface;
+    private final AtomicBoolean pendingThumbnail = new AtomicBoolean();
+    private long lastThumbnailNs = Long.MIN_VALUE;
+
+    String renderStats() { return surface == null ? renderStats : " path=android-surface"; }
+
+    void considerSurface(GraphDocument.RenderPlan plan) {
+        EngineOptions options = EngineOptions.current;
+        if (options.surfaces && options.mode == EngineOptions.AUTO && options.decoder != EngineOptions.SOFTWARE
+                && settings.useOptimizedProcessing() && cut == null && project != null && animated
+                && SurfaceExport.supports(plan) && plan.uri.equals(program.firstVideo)) candidate = plan;
+    }
+
+    boolean usesSurface() { return surface != null; }
+
+    synchronized boolean retryWithBitmaps() {
+        if (surface == null || closed.get()) return false;
+        surface = null;
+        progress = 0;
+        exportProgress.restartRendering();
+        return true;
+    }
+
+    // The encoding thread never waits for a bitmap. Only the progress thumbnail
+    // is rendered separately, at low resolution, on the existing frame worker.
+    private synchronized void onSurfaceFrame(long count, long timeUs) {
+        if (surface == null || closed.get()) return;
+        EngineOptions.directFrames.incrementAndGet();
+        exportProgress.rendering(count, totalFrames);
+        progress = (int)Math.min(99, count * 100d / totalFrames);
+        long now = System.nanoTime();
+        if (lastThumbnailNs != Long.MIN_VALUE && now - lastThumbnailNs < 1_500_000_000L
+                || !pendingThumbnail.compareAndSet(false, true)) return;
+        lastThumbnailNs = now;
+        try {
+            worker.execute(() -> {
+                try {
+                    if (closed.get() || surface == null) return;
+                    float k = Math.min(1f, 256f / Math.max(width, height));
+                    Bitmap preview = session.render(program, Math.max(1, Math.round(width * k)),
+                            Math.max(1, Math.round(height * k)), timeUs / 1000, count - 1, project.frameRate);
+                    synchronized (AdvancedExport.this) {
+                        if (!closed.get() && surface != null) exportProgress.rendered(count, preview);
+                    }
+                } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+                    // A preview failure never interrupts encoding.
+                } finally { pendingThumbnail.set(false); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closedWorker) {
+            pendingThumbnail.set(false);
+        }
+    }
     private long durationUs;
     private long totalFrames;
     private float frameRate;
@@ -130,6 +182,9 @@ final class AdvancedExport implements AutoCloseable {
                 }
                 if (cut == null) session = new TopProgram.Session(context, true, indexedVideo, optimized);
                 prepareTimeline();
+                if (candidate != null && SurfaceExport.matches(context, candidate, project, closed::get)) {
+                    surface = candidate;
+                }
                 totalFrames = project == null ? Math.max(1, Math.round(frameRate * (durationUs / 1_000_000f)))
                         : project.durationFrames();
                 outputBounds.set(0, 0, width, height);
@@ -296,11 +351,13 @@ final class AdvancedExport implements AutoCloseable {
     }
 
     Composition composition() {
-        MediaItem item = new MediaItem.Builder().setUri(FRAME_SOURCE)
+        GraphDocument.RenderPlan route = surface;
+        MediaItem item = route != null ? MediaItem.fromUri(route.uri) : new MediaItem.Builder().setUri(FRAME_SOURCE)
                 .setImageDurationMs(Math.max(1L, (durationUs + 999L) / 1_000L))
                 .setMimeType(MimeTypes.IMAGE_RAW).build();
         EditedMediaItem.Builder frames = new EditedMediaItem.Builder(item)
-                .setDurationUs(durationUs).setFrameRate(Math.max(1, Math.round(frameRate))).setRemoveAudio(true);
+                .setDurationUs(durationUs).setRemoveAudio(true);
+        if (route == null) frames.setFrameRate(Math.max(1, Math.round(frameRate)));
         // Media3 calls this after uploading the bitmap. A static graph uploads one bitmap, then
         // sends it through the effect chain at every output timestamp.
         Matrix identity = new Matrix();
@@ -311,7 +368,9 @@ final class AdvancedExport implements AutoCloseable {
             @Override public Matrix getMatrix(long timestampUs) {
                 if (!closed.get() && timestampUs > lastTimestampUs) {
                     lastTimestampUs = timestampUs;
-                    if (animated) {
+                    if (route != null) {
+                        onSurfaceFrame(Math.min(totalFrames, ++framesConsumed), timestampUs);
+                    } else if (animated) {
                         frameCapacity.release();
                     } else {
                         long count = Math.min(totalFrames, ++framesConsumed);
@@ -322,7 +381,10 @@ final class AdvancedExport implements AutoCloseable {
                 return identity;
             }
         };
-        frames.setEffects(new Effects(Collections.emptyList(), Collections.singletonList(frameConsumed)));
+        List<androidx.media3.common.Effect> videoEffects = new ArrayList<>();
+        if (route != null) videoEffects.addAll(TopGlEffects.build(route, width, height));
+        videoEffects.add(frameConsumed);
+        frames.setEffects(new Effects(Collections.emptyList(), videoEffects));
         EditedMediaItemSequence video = new EditedMediaItemSequence.Builder(frames.build()).build();
         if (project != null) {
             return projectAudio == null ? new Composition.Builder(video).build()

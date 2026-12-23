@@ -492,7 +492,10 @@ final class TopRaster {
         boolean aspectCorrect = step.value(12) >= .5f;
         float scaleX = scale * (aspectCorrect ? Math.max(1f, width / (float) height) : 1f);
         float scaleY = scale * (aspectCorrect ? Math.max(1f, height / (float) width) : 1f);
-        int[] dimensions = reducedDimensions(width, height, MAX_WORK_EDGE);
+        // Keep older project appearance in Auto, including the historical noise grid.
+        // Precision renders the same full-size grid even on a device without Vulkan.
+        int[] dimensions = EngineOptions.current.mode == EngineOptions.PRECISION
+                ? new int[]{width, height} : reducedDimensions(width, height, MAX_WORK_EDGE);
         int workWidth = dimensions[0];
         int workHeight = dimensions[1];
         int[] output = new int[workWidth * workHeight];

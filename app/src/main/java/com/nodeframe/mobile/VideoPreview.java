@@ -18,7 +18,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.AudioAttributes;
 import android.media.ExifInterface;
-import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
@@ -580,7 +579,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     private boolean sampledVideo() {
-        return frameFallback || renderMode == 3 && !hasProgram() && sourceType == GraphDocument.Type.VIDEO;
+        return frameFallback || (renderMode == 3 || EngineOptions.current.decoder == EngineOptions.SOFTWARE) && !hasProgram() && sourceType == GraphDocument.Type.VIDEO;
     }
 
     private void showVideoLayer() {
@@ -790,6 +789,14 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     static Bitmap decodeLocalImage(Context context, Uri uri, int edge) throws IOException {
+        return decodeImage(context, uri, Math.max(1, edge), 0, 0, false);
+    }
+
+    static Bitmap decodeCoverImage(Context context, Uri uri, int w, int h, boolean splitAlpha) throws IOException {
+        return decodeImage(context, uri, Math.max(32, Math.max(w, h)), w, h, splitAlpha);
+    }
+
+    private static Bitmap decodeImage(Context context, Uri uri, int edge, int w, int h, boolean splitAlpha) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
@@ -800,6 +807,14 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             return null;
         }
         boolean jpeg = "image/jpeg".equals(options.outMimeType);
+        int orientation = jpeg ? photoOrientation(context, uri) : ExifInterface.ORIENTATION_NORMAL;
+        if (w > 0 && h > 0) {
+            boolean turn = orientation >= ExifInterface.ORIENTATION_TRANSPOSE
+                    && orientation <= ExifInterface.ORIENTATION_ROTATE_270;
+            int sw = turn ? options.outHeight : options.outWidth;
+            int sh = turn ? options.outWidth : options.outHeight;
+            edge = Math.max(edge, DecodeSize.cover(sw, sh, w, h, splitAlpha));
+        }
         options.inJustDecodeBounds = false;
         options.inScaled = false;
         options.inSampleSize = 1;
@@ -812,7 +827,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         }
         bitmap = limitBitmap(bitmap, edge);
         if (bitmap != null && jpeg) {
-            bitmap = orientPhoto(context, uri, bitmap);
+            bitmap = orientPhoto(orientation, bitmap);
         }
         if (bitmap != null) {
             bitmap.setDensity(Bitmap.DENSITY_NONE);
@@ -829,8 +844,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         }
     }
 
-    private static Bitmap orientPhoto(Context context, Uri uri, Bitmap bitmap) {
-        int orientation = photoOrientation(context, uri);
+    private static Bitmap orientPhoto(int orientation, Bitmap bitmap) {
         Matrix matrix = new Matrix();
         switch (orientation) {
             case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: matrix.setScale(-1, 1); break;
@@ -961,7 +975,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     private void beginFrameFallback() {
-        if (released || !active || !hostStarted || rasterPlayback() || !gpuVideoRequested()) {
+        if (released || !active || !hostStarted || rasterPlayback() || (EngineOptions.current.decoder == EngineOptions.SYSTEM && !gpuVideoRequested())) {
             return;
         }
         int videoDuration = duration;
@@ -1147,36 +1161,16 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     private static final class FrameReader {
-        private final MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         private final Map<Integer, TopEffects.BlobTracker> blobTrackers = new HashMap<>();
+        private final MovieSource reader;
         private final int duration;
 
         FrameReader(Context context, Uri uri) {
-            try {
-                retriever.setDataSource(context, uri);
-                String value = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-                duration = value == null ? 0 : timeMillis(Long.parseLong(value));
-            } catch (RuntimeException error) {
-                close();
-                throw error;
-            }
+            reader = new MovieSource(context, uri, EngineOptions.current.decoder);
+            duration = reader.duration;
         }
-
-        Bitmap read(long millis, int edge) {
-            long position = (duration > 0 ? millis % duration : millis) * 1_000L;
-            if (Build.VERSION.SDK_INT >= 27) {
-                return retriever.getScaledFrameAtTime(position, MediaMetadataRetriever.OPTION_CLOSEST, edge, edge);
-            }
-            return limitBitmap(retriever.getFrameAtTime(position, MediaMetadataRetriever.OPTION_CLOSEST_SYNC), edge);
-        }
-
-        void close() {
-            try {
-                retriever.release();
-            } catch (IOException | RuntimeException ignored) {
-                // The provider can close its side of a document independently.
-            }
-        }
+        Bitmap read(long millis, int edge) { return reader.read(millis, edge, edge); }
+        void close() { reader.close(); }
     }
 
     private void openVideo() {
@@ -1206,7 +1200,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         });
         media.setOnErrorListener((current, what, extra) -> {
             if (current == player) {
-                fail(tr("Check the file format and codec", "Проверьте формат и кодек файла"));
+                if (EngineOptions.current.decoder == EngineOptions.AUTO) beginFrameFallback();
+                else fail(tr("Check the file format and codec", "Проверьте формат и кодек файла"));
             }
             return true;
         });
@@ -1221,7 +1216,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         } catch (SecurityException error) {
             fail(tr("Select the video file again", "Выберите видеофайл заново"));
         } catch (IOException | RuntimeException error) {
-            fail(tr("Check the file format and codec", "Проверьте формат и кодек файла"));
+            if (EngineOptions.current.decoder == EngineOptions.AUTO) beginFrameFallback();
+                else fail(tr("Check the file format and codec", "Проверьте формат и кодек файла"));
         }
     }
 

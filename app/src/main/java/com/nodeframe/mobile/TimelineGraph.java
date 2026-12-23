@@ -175,6 +175,7 @@ final class TimelineGraph implements AutoCloseable {
     final TopProgram program;
     final JSONObject effect;
     final Map<String, float[]> values = new HashMap<>();
+    private final List<TopProgram.Operation> linear;
 
     TimelineGraph(Context ctx, JSONObject effect) {
         this.effect = effect;
@@ -191,6 +192,44 @@ final class TimelineGraph implements AutoCloseable {
             throw new IllegalArgumentException(
                     tr("Connect the output node", "Подключи выходную ноду"));
         session = new TopProgram.Session(ctx);
+        linear = linearPasses(program.root);
+    }
+
+    // Only one-input, full-frame graphs may span effect cards. A branch,
+    // expression, matte, resize or feedback history needs its regular session.
+    private static List<TopProgram.Operation> linearPasses(TopProgram.Operation node) {
+        List<TopProgram.Operation> reversed = new ArrayList<>();
+        while (node != null) {
+            if (!node.bindings.isEmpty() || node.common[0] >= .5f || node.common[1] > 0
+                    || node.common[2] > 0 || node.common[5] != 1) break;
+            if (node.step.type == IMAGE) {
+                if (!"clip:A".equals(node.uri)) break;
+                Collections.reverse(reversed);
+                return reversed;
+            }
+            if (node.inputs.size() != 1) break;
+            if (node.step.type != OUTPUT && node.step.type != NULL) {
+                if (reversed.size() >= 24 || !GpuChain.accepts(node, false)) break;
+                reversed.add(node);
+            }
+            node = node.inputs.get(0);
+        }
+        return Collections.emptyList();
+    }
+
+    boolean appendSteps(List<GraphDocument.Step> steps, int time, float[] bands, boolean exact) {
+        if (linear.isEmpty() || steps.size() + linear.size() > 24) return false;
+        for (TopProgram.Operation op : linear) if (!GpuChain.accepts(op, exact)) return false;
+        for (TopProgram.Operation op : linear)
+            steps.add(op.step.withValues(sample(op.id, op.step, time, bands)));
+        return true;
+    }
+
+    private float[] sample(String id, GraphDocument.Step step, int time, float[] bands) {
+        float[] v = new float[step.valueCount()];
+        for (int i = 0; i < v.length; i++)
+            v[i] = value(effect, id + "." + i, step.value(i), time, bands);
+        return v;
     }
 
     Bitmap render(Bitmap a, Bitmap b, float progress, int time, int fps, float[] bands, String node)
@@ -202,12 +241,7 @@ final class TimelineGraph implements AutoCloseable {
                 v[0] = progress;
                 values.put(n.id, v);
             } else if (!n.parameters().isEmpty() || n.type == TRANSFORM) {
-                GraphDocument.Step s = new GraphDocument.Step(n);
-                float[] v = new float[s.valueCount()];
-                for (int i = 0; i < v.length; i++) {
-                    String k = n.id + "." + i;
-                    v[i] = value(effect, k, s.value(i), time, bands);
-                }
+                float[] v = sample(n.id, new GraphDocument.Step(n), time, bands);
                 if (v.length > 0) values.put(n.id, v);
             }
         }

@@ -133,12 +133,12 @@ public final class EditTimingCheck {
     static void audio() throws Exception {
         Context ctx = new Context();
         String src = "content://test/" + UUID.randomUUID();
-        File file = new File(ctx.getCacheDir(), UUID.nameUUIDFromBytes(src.getBytes()) + ".tlpcm");
         TimelineAudio sound = new TimelineAudio(ctx);
+        File file = sound.cacheFile(src);
         Timeline t = new Timeline("Hit", 320, 180, 25);
         JSONObject c = t.add("audio", "Hit", src, -1, 5, 25);
         try {
-            Files.write(file.toPath(), new byte[TimelineAudio.RATE * 2]);
+            Files.write(file.toPath(), new byte[TimelineAudio.RATE * TimelineAudio.STRIDE]);
             sound.load(c, () -> false);
             // Place a transient in the last 10 ms of source frame 4.
             TimelineAudio.Sound s = sound.get(c);

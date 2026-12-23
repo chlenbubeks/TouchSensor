@@ -1,0 +1,366 @@
+#version 450
+// A single command buffer executes each chain. The optional secondary input
+// uses mapped storage, with no CPU round-trip for procedural branches.
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0, rgba16f) uniform readonly image2D src;
+layout(binding=1, rgba16f) uniform writeonly image2D dst;
+layout(binding=2, std430) buffer Data { uint pixels[]; };
+layout(push_constant) uniform Pass {
+    int op, w, h, side;
+    vec4 a, b, c, d;
+} p;
+int edge(int x,int n,int mode) {
+    if(mode==0) return clamp(x,0,n-1);
+    if(mode==3) return x<0 || x>=n ? -1:x;
+    int span=mode==2 ? n*2:n;
+    int t=x>=0 ? x%span : span-1-((-1-x)%span);
+    return t>=n ? span-t-1:t;
+}
+vec4 sampleAt(ivec2 at,int mode) {
+    ivec2 q=ivec2(edge(at.x,p.w,mode),edge(at.y,p.h,mode));
+    return any(lessThan(q,ivec2(0))) ? vec4(0.0):imageLoad(src,q);
+}
+vec4 straight(vec4 s) {
+    return s.a<=0.0 ? vec4(0.0):vec4(s.rgb/s.a,s.a);
+}
+vec4 premul(vec4 s) {
+    return vec4(s.rgb*s.a,s.a);
+}
+vec4 blur(ivec2 pt) {
+    int r=int(p.a.x), k=int(p.a.y), extend=int(p.a.z);
+    ivec2 axis=p.a.w==0.0?ivec2(1,0):ivec2(0,1);
+    bool box=k==0 && r<=4;
+    int count=box?r:4;
+    vec4 sum=vec4(0.0);
+    float weight=0.0;
+    for(int i=-count;i<=count;++i) {
+        float d=float(i)*.25;
+        int off=box?i:sign(i)*int(floor(abs(d)*float(r)+.5));
+        float v=k==1 ? exp(-2.0*d*d):k==2 ? 1.0-abs(float(i))*.2:1.0;
+        vec4 color=sampleAt(pt+off*axis,extend);
+        sum+=v*premul(color);
+        weight+=v;
+    }
+    return straight(sum/weight);
+}
+// Parameters are the inverse Canvas matrix in row order and a straight
+// background color. Filter premultiplied samples to avoid transparent fringes.
+vec4 transform(ivec2 q) {
+    vec3 dest=vec3(vec2(q)+.5,1.0);
+    vec2 at=vec2(dot(p.a.xyz,dest),dot(p.b.xyz,dest));
+    int mode=int(p.b.w)-1;
+    // A decal has a hard boundary like Canvas.drawBitmap. The edge sample
+    // inside that rectangle uses CLAMP, including half-pixel translations.
+    if(mode<0) {
+        if(any(lessThan(at,vec2(0.0))) || any(greaterThanEqual(at,vec2(p.w,p.h)))) return p.c;
+        mode=0;
+    }
+    vec4 fg;
+    if(p.a.w<.5) {
+        fg=premul(sampleAt(ivec2(floor(at)),mode));
+    } else {
+        vec2 uv=at-.5;
+        ivec2 a=ivec2(floor(uv));
+        vec2 t=fract(uv);
+        vec4 a0=premul(sampleAt(a,mode));
+        vec4 a1=premul(sampleAt(a+ivec2(1,0),mode));
+        vec4 b0=premul(sampleAt(a+ivec2(0,1),mode));
+        vec4 b1=premul(sampleAt(a+ivec2(1,1),mode));
+        fg=mix(mix(a0,a1,t.x),mix(b0,b1,t.x),t.y);
+    }
+    return straight(fg+premul(p.c)*(1.0-fg.a));
+}
+
+float channel(vec4 s,int id) {
+    if(id==1) return s.r;
+    if(id==2) return s.g;
+    if(id==3) return s.b;
+    if(id==4) return s.a;
+    if(id==5) return (s.r+s.g+s.b)/3.0;
+    if(id==6) return (s.r+s.g+s.b+s.a)*.25;
+    return dot(s.rgb,vec3(.2126,.7152,.0722));
+}
+float edgeSignal(ivec2 xy) {
+    vec4 s=sampleAt(xy,0);
+    return channel(premul(s),int(p.a.y));
+}
+vec4 sobel(ivec2 q, vec4 s) {
+    int d=int(p.a.z);
+    float nw=edgeSignal(q+ivec2(-d,-d)), ne=edgeSignal(q+ivec2(d,-d));
+    float sw=edgeSignal(q+ivec2(-d,d)), se=edgeSignal(q+ivec2(d,d));
+    float dx=ne+2.0*edgeSignal(q+ivec2(d,0))+se-nw-2.0*edgeSignal(q+ivec2(-d,0))-sw;
+    float dy=sw+2.0*edgeSignal(q+ivec2(0,d))+se-nw-2.0*edgeSignal(q+ivec2(0,-d))-ne;
+    float amount=clamp(length(vec2(dx,dy))*p.a.x,0.0,1.0);
+    return vec4(mix(p.a.w>=.5?s.rgb:vec3(0.0),p.b.rgb,amount),s.a);
+}
+vec4 mono(vec4 s) {
+    int ch=int(p.a.x),a=int(p.a.z);
+    float v=ch==6?dot(s.rgb,p.b.rgb):channel(s,ch==7?6:ch);
+    vec3 tint=clamp(v*p.c.rgb,0.0,1.0);
+    float alpha=a==0?s.a:mix(s.a,channel(s,a-1),p.a.y);
+    return vec4(mix(s.rgb,tint,p.a.y),alpha);
+}
+vec4 threshold(vec4 s) {
+    float v=channel(s,int(p.a.y));
+    int compare=int(p.a.z);
+    bool keep=compare==1?v<p.a.x:compare==2?v>p.a.x:compare==3?v<=p.a.x:v>=p.a.x;
+    float m=keep?1.0:0.0;
+    return p.a.w>=.5?vec4(s.rgb,m*s.a):vec4(vec3(m),s.a);
+}
+float falloff(float d,float softness) {
+    return softness<=0.0 ? (d<=0.0?0.0:1.0):smoothstep(0.0,softness,d);
+}
+vec3 toHsv(vec3 s) {
+    float high=max(s.r,max(s.g,s.b)), span=high-min(s.r,min(s.g,s.b));
+    if(span<=0.0) return vec3(0.0,0.0,high);
+    float sector=high==s.r?(s.g-s.b)/span:high==s.g?2.0+(s.b-s.r)/span:4.0+(s.r-s.g)/span;
+    return vec3(fract(sector/6.0),span/high,high);
+}
+vec4 adjustHsv(vec4 s) {
+    vec3 hsv=toHsv(s.rgb);
+    float d=abs(fract(hsv.x-p.b.x+.5)-.5);
+    float amount=1.0-falloff(d-p.b.y,p.b.z);
+    vec3 sector=mod(fract(hsv.x+p.a.x)*6.0+vec3(0,4,2),6.0);
+    vec3 wheel=clamp(abs(sector-3.0)-1.0,0.0,1.0);
+    vec2 sv=clamp(hsv.yz*p.a.yz,0.0,1.0);
+    return vec4(mix(s.rgb,sv.y*mix(vec3(1.0),wheel,sv.x),amount),s.a);
+}
+float bandDistance(float v,vec2 band) {
+    return max(0.0,max(min(band.x,band.y)-v,v-max(band.x,band.y)));
+}
+vec4 chromaKey(vec4 s) {
+    float visibility;
+    int flags=int(p.b.y);
+    if((flags&1)==0) {
+        visibility=falloff(length(s.rgb-p.a.rgb)*.57735026919-p.a.w,p.b.x);
+    } else {
+        vec3 hsv=toHsv(s.rgb);
+        float t=fract(hsv.x-p.b.z);
+        float hueDistance=t<=p.b.w?0.0:min(t-p.b.w,1.0-t);
+        visibility=1.0-(1.0-falloff(hueDistance,p.b.x))
+                    *(1.0-falloff(bandDistance(hsv.y,p.c.xy),p.b.x))
+                    *(1.0-falloff(bandDistance(hsv.z,p.c.zw),p.b.x));
+    }
+    float a=s.a*visibility;
+    return (flags&2)!=0?vec4(vec3(a),1.0):vec4(s.rgb,a);
+}
+
+// Source operations write the first working image directly. Parameters are
+// evaluated at the project clock by the same expression engine as CPU rendering.
+vec4 ramp(ivec2 q) {
+    vec2 pos=(vec2(q)+.5)/vec2(p.w,p.h)-p.d.yz;
+    float dist;
+    int shape=int(p.c.x);
+    if(shape==1) dist=2.0*length(pos);
+    else if(shape==2) {
+        float polar=pos.x==0.0 && pos.y==0.0 ? 0.0 : atan(pos.y,pos.x);
+        dist=fract((polar-p.c.y)/6.283185307179586);
+    } else if(shape==3) dist=2.0*(abs(pos.x)+abs(pos.y));
+    else {
+        vec2 v=vec2(cos(p.c.y),sin(p.c.y));
+        dist=.5+dot(pos,v)/(abs(v.x)+abs(v.y));
+    }
+    float t=dist*p.c.z+p.c.w;
+    t=p.d.x==1.0?fract(t):p.d.x==2.0?1.0-abs(fract(t*.5)*2.0-1.0):clamp(t,0.0,1.0);
+    t=p.d.w==1.0 ? smoothstep(0.0,1.0,t) : p.d.w==2.0 ? step(.5,t) : t;
+    return straight(mix(premul(p.a),premul(p.b),t));
+}
+uint noiseHash(ivec3 point, uint seed) {
+    uvec3 v=uvec3(point)*uvec3(374761393u,668265263u,1442695041u);
+    uint h=seed^v.x^v.y^v.z;
+    h=(h^(h>>13))*1274126177u;
+    return h^(h>>16);
+}
+float lattice(ivec3 point,vec3 delta,uint seed,bool gradient) {
+    uint h=noiseHash(point,seed);
+    if(!gradient) return float(h&0xffffffu)/16777215.0;
+    uint k=h&15u;
+    float a=k<8u ? delta.x:delta.y;
+    float b=k<4u ? delta.y:(k==12u || k==14u) ? delta.x:delta.z;
+    return ((k&1u)==0u?a:-a)+((k&2u)==0u?b:-b);
+}
+float noiseOctave(vec3 pos,uint seed,int algorithm) {
+    if(algorithm>=2) {
+        if(algorithm==2) pos.z*=30.0;
+        ivec3 cell=ivec3(floor(clamp(pos,vec3(-2147483520.0),vec3(2147483520.0))));
+        if(pos.z>2147483520.0) cell.z=2147483647;
+        if(pos.z< -2147483520.0) cell.z=(-2147483647-1);
+        return lattice(cell,vec3(0),seed,false);
+    }
+    ivec3 base=ivec3(floor(pos));
+    vec3 f=fract(pos);
+    bool perlin=algorithm==1;
+    vec3 t=perlin ? f*f*f*(f*(f*6.0-15.0)+10.0):f*f*(3.0-2.0*f);
+    float yz[2];
+    for(int z=0;z<2;z++) {
+        float row[2];
+        for(int y=0;y<2;y++) {
+            ivec3 k=ivec3(0,y,z);
+            float a=lattice(base+k,f-vec3(k),seed,perlin);
+            k.x=1;
+            float b=lattice(base+k,f-vec3(k),seed,perlin);
+            row[y]=a+(b-a)*t.x;
+        }
+        yz[z]=row[0]+(row[1]-row[0])*t.y;
+    }
+    float v=yz[0]+(yz[1]-yz[0])*t.z;
+    return perlin ? clamp(.5+v*.5,0.0,1.0):v;
+}
+float noiseChannel(vec3 pos,uint seed,int algorithm) {
+    float sum=0.0,total=0.0,amp=1.0;
+    for(int i=0;i<int(p.b.w);i++) {
+        sum+=noiseOctave(pos,seed+1013u*uint(i),algorithm)*amp;
+        total+=amp;
+        amp*=p.c.w;
+        if(amp==0.0) break;
+        pos*=2.0;
+    }
+    float v=sum/total;
+    if(p.c.z!=1.0) v=pow(clamp(v,0.0,1.0),p.c.z);
+    return clamp(((v-.5)*p.c.y+.5)*p.c.x,0.0,1.0);
+}
+vec4 noiseSource(ivec2 q) {
+    int algorithm=int(p.d.x);
+    precise vec2 uv=(algorithm==2?vec2(q):(vec2(q)+.5)*p.a.xy/vec2(p.w,p.h))+p.a.zw;
+    vec3 pos=vec3(uv,p.b.z);
+    uint seed=uint(p.b.x)|(uint(p.b.y)<<16);
+    float r=noiseChannel(pos,seed,algorithm);
+    if(p.d.y<.5) return vec4(r,r,r,1.0);
+    return vec4(r,noiseChannel(pos,seed+15731u,algorithm),noiseChannel(pos,seed+789221u,algorithm),1.0);
+}
+// Straight RGBA in the two working images, premultiplied RGBA for filtering,
+// coverage and interpolation. The alpha rules match CompositePixels.java.
+vec4 secondAt(ivec2 q) {
+    ivec2 xy=clamp(q,ivec2(0),ivec2(p.w-1,p.h-1));
+    int i=xy.y*p.w+xy.x;
+    if (p.side==1) return vec4(unpackHalf2x16(pixels[2*i]),unpackHalf2x16(pixels[2*i+1]));
+    return straight(unpackUnorm4x8(pixels[p.w*p.h+i]));
+}
+vec4 boundedDivide(vec4 x,vec4 y) {
+    return mix(sign(x),clamp(x/max(y,vec4(1e-20)),0.0,1.0),greaterThan(y,vec4(0.0)));
+}
+vec3 overlay(vec3 base,vec3 srcColor) {
+    return mix(1.0-2.0*(1.0-base)*(1.0-srcColor),2.0*base*srcColor,lessThan(base,vec3(.5)));
+}
+vec3 artistic(vec3 source,vec3 base,int mode) {
+    if(mode==8) return overlay(base,source);
+    if(mode==9) return overlay(source,base);
+    if(mode==10) {
+        vec3 curve=mix(sqrt(base),((16.0*base-12.0)*base+4.0)*base,lessThanEqual(base,vec3(.25)));
+        return base+(2.0*source-1.0)*mix(curve-base,base*(1.0-base),lessThanEqual(source,vec3(.5)));
+    }
+    if(mode==11) return boundedDivide(vec4(base,1.0),vec4(1.0-source,1.0)).rgb;
+    if(mode==12) return 1.0-boundedDivide(vec4(1.0-base,1.0),vec4(source,1.0)).rgb;
+    return base+source-2.0*base*source;
+}
+vec4 composite(vec4 first,vec4 second) {
+    vec4 a=p.a.z>=.5?second:first;
+    vec4 b=p.a.z>=.5?first:second;
+    int op=int(p.a.x);
+    vec4 x=premul(a), y=premul(b);
+    vec4 v;
+    if(op==0) v=x+y*(1.0-a.a);
+    else if(op==1) v=x+y;
+    else if(op==2) v=x*y;
+    else if(op==3) v=x+y-x*y;
+    else if(op==4) v=vec4(abs(x.rgb-y.rgb),p.a.w>=.5?a.a+b.a*(1.0-a.a):1.0);
+    else if(op==5) v=vec4(x.rgb-y.rgb,p.a.w>=.5?a.a:a.a-b.a);
+    else if(op==6) v=min(x,y);
+    else if(op==7) v=max(x,y);
+    else if(op==14) v=y+x*(1.0-b.a);
+    else if(op==15) v=x*b.a+y*(1.0-a.a);
+    else if(op==16) v=x*b.a;
+    else if(op==17) v=x*(1.0-b.a);
+    else if(op==18) v=x*(1.0-b.a)+y*(1.0-a.a);
+    else if(op==19) v=(x+y)*.5;
+    else if(op==20) v=boundedDivide(x,y);
+    else v=x*(1.0-b.a)+y*(1.0-a.a)+a.a*b.a*vec4(artistic(a.rgb,b.rgb,op),1.0);
+    return straight(mix(y,clamp(v,0.0,1.0),p.a.y));
+}
+vec4 mapLine(float value) {
+    float index=value*p.a.w+p.a.z;
+    float t=p.c.x==p.c.y?step(p.c.y,index):clamp((index-p.c.x)/(p.c.y-p.c.x),0.0,1.0);
+    vec2 pos=mix(p.b.xy,p.b.zw,t)*vec2(p.w,p.h)-.5;
+    ivec2 base=ivec2(floor(pos));
+    vec2 f=fract(pos);
+    vec4 top=mix(premul(secondAt(base)),premul(secondAt(base+ivec2(1,0))),f.x);
+    vec4 bottom=mix(premul(secondAt(base+ivec2(0,1))),premul(secondAt(base+ivec2(1,1))),f.x);
+    return straight(mix(top,bottom,f.y));
+}
+vec4 lookup(vec4 s) {
+    int ch=int(p.a.x);
+    vec4 t;
+    if(ch==5 || ch==6) {
+        vec4 r=mapLine(s.r), g=mapLine(s.g), b=mapLine(s.b);
+        float alpha=ch==6?mapLine(s.a).a:min(r.a,min(g.a,b.a));
+        t=vec4(r.r,g.g,b.b,alpha);
+    } else t=mapLine(channel(s,ch==7?6:ch));
+    if(ch<6 && p.c.z<.5) t.a*=s.a;
+    return straight(mix(premul(s),premul(t),p.a.y));
+}
+void main(){
+    ivec2 q=ivec2(gl_GlobalInvocationID.xy);
+    if(q.x>=p.w || q.y>=p.h) return;
+    int i=q.y*p.w+q.x;
+    if(TS_OP==0) {
+        imageStore(dst,q,straight(unpackUnorm4x8(pixels[i])));
+        return;
+    }
+    if(TS_OP>=16 && TS_OP<=18) {
+        int op=TS_OP;
+        vec4 source=op==16?p.a:op==17?ramp(q):noiseSource(q);
+        if(p.op>=21) {
+            pixels[2*i]=packHalf2x16(source.rg);
+            pixels[2*i+1]=packHalf2x16(source.ba);
+        } else imageStore(dst,q,source);
+        return;
+    }
+    vec4 s=imageLoad(src,q);
+    if(TS_OP==1) {
+        pixels[i]=packUnorm4x8(premul(clamp(s,0.0,1.0)));
+        return;
+    }
+    if(TS_OP==3) {
+        s=blur(q);
+    } else if(TS_OP==4) {
+        ivec2 cell=ivec2(p.a.xy);
+        ivec2 at=min((q/cell)*cell+cell/2,ivec2(p.w-1,p.h-1));
+        vec4 t=imageLoad(src,at);
+        s=p.a.z>=1.0?t:straight(mix(premul(s),premul(t),p.a.z));
+    } else if(TS_OP==5) {
+        ivec2 at=ivec2(p.a.x>=.5?p.w-1-q.x:q.x,p.a.y>=.5?p.h-1-q.y:q.y);
+        s=imageLoad(src,at);
+    } else if(TS_OP==6) {
+        s=mix(s,1.0-s,p.a);
+    } else if(TS_OP==7) {
+        vec3 v=p.c.x>=.5 ? 1.0-s.rgb:s.rgb;
+        v=clamp((v-.5)*p.a.y+.5+p.a.x,0.0,1.0);
+        v=pow(v,vec3(1.0/max(p.a.z,1e-6)));
+        v=p.b.y==p.b.x ? step(vec3(p.b.y),v):clamp((v-p.b.x)/(p.b.y-p.b.x),0.0,1.0);
+        s=vec4(mix(vec3(p.b.z),vec3(p.b.w),v),s.a*p.a.w);
+    } else if(TS_OP==8) {
+        vec3 v=p.a.y>=.5 ? vec3(dot(s.rgb,vec3(.2126,.7152,.0722))):s.rgb;
+        s.rgb=mix(s.rgb,floor(v*p.a.x+.5)/p.a.x,p.a.z);
+    } else if(TS_OP==9) {
+        float a=clamp(s.a*p.a.x+p.a.y,0.0,1.0);
+        s.a=p.a.z>=.5?1.0-a:a;
+        if(p.a.w>=.5) s=vec4(s.aaa,1.0);
+    } else if(TS_OP==10) {
+        s=transform(q);
+    } else if(TS_OP==11) {
+        s=sobel(q,s);
+    } else if(TS_OP==12) {
+        s=mono(s);
+    } else if(TS_OP==13) {
+        s=threshold(s);
+    } else if(TS_OP==14) {
+        s=adjustHsv(s);
+    } else if(TS_OP==15) {
+        s=chromaKey(s);
+    } else if(TS_OP==19) {
+        s=composite(s,secondAt(q));
+    } else if(TS_OP==20) {
+        s=lookup(s);
+    }
+    imageStore(dst,q,clamp(s,0.0,1.0));
+}

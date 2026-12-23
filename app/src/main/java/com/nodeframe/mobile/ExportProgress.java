@@ -85,6 +85,14 @@ public final class ExportProgress {
         if (!stopped && next.ordinal() > phase.ordinal()) phase = next;
     }
 
+    synchronized void restartRendering() {
+        if (stopped || phase.ordinal() >= Phase.SAVING.ordinal()) return;
+        phase = Phase.PREPARING;
+        frame = previewFrame = 0;
+        preview = null;
+        previewAttemptAt = Long.MIN_VALUE;
+    }
+
     synchronized void saving(long encodedFrames) {
         if (stopped) return;
         if (encodedFrames > 0) {

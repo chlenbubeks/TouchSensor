@@ -132,6 +132,7 @@ public final class VideoExporter {
         active = job;
         if (program != null || timeline != null) {
             job.advanced = new AdvancedExport(context, program, settings, project, audio, exportProgress, timeline);
+            job.advanced.considerSurface(plan);
             job.advanced.prepare(
                     () -> mainHandler.post(() -> {
                         if (active == job) {
@@ -142,6 +143,31 @@ public final class VideoExporter {
         } else {
             startTransformer(job, plan, source, settings, encoderFactory);
         }
+    }
+
+    private static String resultError(Job job, ExportSettings settings, ExportResult result) {
+        if (result.videoFrameCount == 0 || job.file.length() == 0)
+            return tr("The source file has no frames to export", "В исходном файле нет кадров для экспорта");
+        if (job.expectedFrames > 0 && result.videoFrameCount != job.expectedFrames)
+            return tr("The encoder did not save the project's expected frame count",
+                    "Кодировщик не сохранил заданное число кадров проекта");
+        if (!settings.codec.mimeType.equals(result.videoMimeType))
+            return tr("The device could not save the video as ", "Устройство не смогло сохранить видео в ") + settings.codec.label;
+        if (settings.hasCustomSize() && (result.width != settings.width || result.height != settings.height))
+            return tr("The encoder did not keep the selected resolution", "Кодировщик не сохранил выбранное разрешение");
+        return null;
+    }
+
+    private boolean retrySurface(Job job, GraphDocument.RenderPlan plan, Uri source,
+                                 ExportSettings settings, Codec.EncoderFactory factory) {
+        if (active != job || job.advanced == null || !job.advanced.retryWithBitmaps()) return false;
+        Log.w(TAG, "Direct export rejected, retrying the complete graph");
+        job.transformer = null;
+        deleteTemporary(job.file);
+        mainHandler.post(() -> {
+            if (active == job) startTransformer(job, plan, source, settings, factory);
+        });
+        return true;
     }
 
     private void startTransformer(Job job, GraphDocument.RenderPlan plan, Uri source,
@@ -159,21 +185,9 @@ public final class VideoExporter {
                             if (active != job) {
                                 return;
                             }
-                            if (result.videoFrameCount == 0 || job.file.length() == 0) {
-                                fail(job, tr("The source file has no frames to export", "В исходном файле нет кадров для экспорта"));
-                                return;
-                            }
-                            if (job.expectedFrames > 0 && result.videoFrameCount != job.expectedFrames) {
-                                fail(job, tr("The encoder did not save the project's expected frame count", "Кодировщик не сохранил заданное число кадров проекта"));
-                                return;
-                            }
-                            if (!settings.codec.mimeType.equals(result.videoMimeType)) {
-                                fail(job, tr("The device could not save the video as ", "Устройство не смогло сохранить видео в ") + settings.codec.label);
-                                return;
-                            }
-                            if (settings.hasCustomSize()
-                                    && (result.width != settings.width || result.height != settings.height)) {
-                                fail(job, tr("The encoder did not keep the selected resolution", "Кодировщик не сохранил выбранное разрешение"));
+                            String problem = resultError(job, settings, result);
+                            if (problem != null) {
+                                if (!retrySurface(job, plan, source, settings, encoderFactory)) fail(job, problem);
                                 return;
                             }
                             Log.i(TAG, "frames=" + result.videoFrameCount + " encoder=" + result.videoEncoderName
@@ -189,10 +203,16 @@ public final class VideoExporter {
                         public void onError(Composition composition, ExportResult result,
                                             ExportException exception) {
                             Log.w(TAG, "Encoding failed", exception);
-                            fail(job, exportError(settings, exception));
+                            if (!retrySurface(job, plan, source, settings, encoderFactory))
+                                fail(job, exportError(settings, exception));
                         }
                     });
             if (job.advanced != null) {
+                if (job.advanced.usesSurface()) {
+                    builder.setVideoFrameProcessorFactory(new androidx.media3.effect.DefaultVideoFrameProcessor.Factory.Builder()
+                            .setSdrWorkingColorSpace(androidx.media3.effect.DefaultVideoFrameProcessor.WORKING_COLOR_SPACE_ORIGINAL)
+                            .build());
+                }
                 builder.setAssetLoaderFactory(job.advanced.assetLoaderFactory());
                 job.transformer = builder.build();
                 job.transformer.start(job.advanced.composition(), job.file.getAbsolutePath());
@@ -203,6 +223,10 @@ public final class VideoExporter {
             }
         } catch (RuntimeException ex) {
             Log.w(TAG, "Could not start encoding", ex);
+            if (job.advanced != null && job.advanced.usesSurface() && job.transformer != null) {
+                try { job.transformer.cancel(); } catch (RuntimeException ignored) {}
+            }
+            if (retrySurface(job, plan, source, settings, encoderFactory)) return;
             fail(job, tr("Could not start the video export", "Не удалось начать экспорт видео"));
         }
     }

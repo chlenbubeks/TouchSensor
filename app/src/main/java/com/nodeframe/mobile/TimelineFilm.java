@@ -3,7 +3,6 @@ package com.nodeframe.mobile;
 import static com.nodeframe.mobile.Timeline.*;
 
 import android.graphics.*;
-import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.util.LruCache;
@@ -22,7 +21,7 @@ final class TimelineFilm {
     private final LruCache<String, Bitmap> frames = new LruCache<>(168);
     private final Set<String> pending = new HashSet<>(), failures = new HashSet<>();
     private String previous;
-    private MediaMetadataRetriever movie;
+    private MovieSource movie;
     private boolean closed;
 
     TimelineFilm(TimelineActivity a, TimelineStrip view) {
@@ -95,21 +94,10 @@ final class TimelineFilm {
                             } else {
                                 if (!uri.equals(previous)) {
                                     releaseMovie();
-                                    movie = new MediaMetadataRetriever();
-                                    movie.setDataSource(host, Uri.parse(uri));
+                                    movie = new MovieSource(host, Uri.parse(uri), EngineOptions.current.decoder);
                                     previous = uri;
                                 }
-                                long us = offset * 1000000L / fps;
-                                raw =
-                                        Build.VERSION.SDK_INT >= 27
-                                                ? movie.getScaledFrameAtTime(
-                                                        us,
-                                                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                                                        150,
-                                                        150)
-                                                : movie.getFrameAtTime(
-                                                        us,
-                                                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                                raw = movie.at(offset * 1000000L / fps, 150);
                                 if (raw != null) {
                                     thumb = crop(raw);
                                     raw.recycle();
@@ -150,7 +138,7 @@ final class TimelineFilm {
         previous = null;
         if (movie != null)
             try {
-                movie.release();
+                movie.close();
             } catch (Exception ignored) {
             } finally {
                 movie = null;

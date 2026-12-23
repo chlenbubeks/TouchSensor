@@ -1199,7 +1199,7 @@ public final class TimelineActivity extends Activity {
         if (code != LUT) {
             boolean a = code == AUDIO || code == REPLACE && clip() != null && track(clip()) < 0;
             i.putExtra(
-                    Intent.EXTRA_MIME_TYPES, new String[] {a ? "audio/*" : "image/*", "video/*"});
+                    Intent.EXTRA_MIME_TYPES, new String[] {a ? "audio/*" : "image/*", "video/*", "application/mxf", "application/octet-stream"});
             i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, code != REPLACE);
         }
         startActivityForResult(i, code);
@@ -1288,12 +1288,23 @@ public final class TimelineActivity extends Activity {
                                                         MediaMetadataRetriever
                                                                 .METADATA_KEY_HAS_AUDIO));
                         if (a && !hasAudio)
-                            throw new IOException(tr("No audio track", "В файле нет звука"));
+                            throw new IllegalArgumentException(tr("No audio track", "В файле нет звука"));
                         long ms =
                                 Long.parseLong(
                                         m.extractMetadata(
                                                 MediaMetadataRetriever.METADATA_KEY_DURATION));
                         frames = (int) Math.min(MAX, Math.max(1, (ms * project.fps + 999) / 1000));
+                    } catch (RuntimeException error) {
+                        if (EngineOptions.current.decoder == EngineOptions.SYSTEM) throw error;
+                        long audioMs = SoftwareAudio.duration(this, u);
+                        hasAudio = audioMs >= 0;
+                        if (a) {
+                            if (audioMs <= 0) throw error;
+                            frames = (int)Math.min(MAX, Math.max(1, Math.ceil(audioMs * (double)project.fps / 1000)));
+                        } else try (SoftwareVideo v = SoftwareVideo.open(this, u)) {
+                            if (v == null || v.duration <= 0) throw error;
+                            frames = (int)Math.min(MAX, Math.max(1, (v.duration * (long)project.fps + 999) / 1000));
+                        }
                     } finally {
                         m.release();
                     }

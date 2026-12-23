@@ -853,6 +853,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addHomeEntry(page, StudioIcon.Kind.SETTINGS, tr("App settings", "Настройки приложения"),
                     tr("Language, scale, animations and grid", "Язык, масштаб, анимации и сетка"),
                     false, this::showPreferences, null, null);
+            addHomeEntry(page, StudioIcon.Kind.SPARK, tr("Rendering engine", "Движок рендера"),
+                    tr("Vulkan, video decoder and frame cache", "Vulkan, декодер видео и кэш кадров"),
+                    false, this::showEngineSettings, null, null);
             addFolderSetting(page);
             addHomeEntry(page, StudioIcon.Kind.PREVIEW, tr("Preview", "Предпросмотр"),
                     tr("Output and node card rendering", "Настройки вывода и карточек нод"),
@@ -930,6 +933,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.SPARK, "Chroma Drift · Nodes",
+                tr("Animated noise · palettes · try Vulkan FP16", "Анимация шума · палитры · попробуй Vulkan FP16"),
+                false, () -> openMotionExample("chroma-drift"), null, null);
         addHomeEntry(content, StudioIcon.Kind.MOTION, "Motion Lab · Timeline",
                 tr("12 scenes · mattes · strokes · 3D", "12 сцен · маски · линии · 3D"),
                 false, () -> openMotionExample("motion-lab"), null, null);
@@ -1570,6 +1576,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 recreate();
             }
         });
+        addRow(content, button(tr("Rendering engine", "Движок рендера"), false, false,
+                this::showEngineSettings), 8, dp(43));
         addRow(content, button(tr("Preview settings", "Настройки предпросмотра"), false, false,
                 this::showPreviewSettings), 8, dp(43));
         setting(content, tr("Interface animations", "Анимации интерфейса"), motion, (button, checked) -> {
@@ -1596,6 +1604,98 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         });
     }
 
+    private void showEngineSettings() {
+        dismissSettings();
+        LinearLayout content = dialogContent(tr("Rendering engine", "Движок рендера"));
+        EngineOptions current = EngineOptions.current;
+        int[] next = {current.mode, current.decoder, current.cache, current.surfaces ? 1 : 0};
+        addChoiceProperty(content, tr("Effects", "Эффекты"), new String[]{
+                tr("Auto · Vulkan + CPU", "Авто · Vulkan + CPU"),
+                tr("High precision · Vulkan FP16", "Высокая точность · Vulkan FP16"),
+                tr("Compatibility · CPU", "Совместимость · CPU")}, current.mode, v -> next[0] = v);
+        addRow(content, label(tr("Auto preserves 8-bit rounding. FP16 keeps fractional colors between supported effects. Other operations use the standard renderer.",
+                "Авто сохраняет округление до 8 бит. FP16 хранит дробные значения цвета между совместимыми эффектами. Остальные операции выполнит обычный рендер."), 12, false), 5, -2);
+        addChoiceProperty(content, tr("Video and Timeline audio", "Видео и звук Timeline"), new String[]{
+                tr("Auto · Android + FFmpeg", "Авто · Android + FFmpeg"),
+                tr("Android only", "Только Android"), "FFmpeg 7.1.6"}, current.decoder, v -> next[1] = v);
+        addRow(content, label(tr("FFmpeg reads local clips including ProRes, DNxHD and FFV1. Auto prefers Android for video and FFmpeg for stereo Timeline audio.",
+                "FFmpeg читает локальные файлы, включая ProRes, DNxHD и FFV1. В авторежиме для видео первым используется Android, для стереозвука Timeline — FFmpeg."), 12, false), 5, -2);
+        setting(content, tr("Direct GPU export · beta", "Прямой экспорт через GPU · бета"),
+                current.surfaces, (view, checked) -> next[3] = checked ? 1 : 0);
+        addRow(content, label(tr("Auto + optimized export only. One SDR video with matching timing and size can pass through Android surfaces. Color rounding may differ.",
+                "Для авторежима и оптимизированного экспорта. Один SDR-ролик с тем же размером и таймингом можно передать через Android Surface. Округление цветов может отличаться."), 12, false), 4, -2);
+        String[] cache = new String[EngineOptions.CACHE_MB.length];
+        cache[0] = tr("Off", "Выкл.");
+        for (int i = 1; i < cache.length; i++) cache[i] = EngineOptions.CACHE_MB[i] + tr(" MB", " МБ");
+        addChoiceProperty(content, tr("Frame cache limit", "Лимит кэша кадров"), cache, current.cache, v -> next[2] = v);
+        addRow(content, label(tr("The cache uses at most one sixth of the app heap. Changes restart the editor.",
+                "Кэш занимает до одной шестой лимита памяти приложения. Настройки применятся с перезапуском редактора."), 12, false), 5, -2);
+        addRow(content, button(tr("Apply", "Применить"), true, false, () -> {
+            if (current.mode == next[0] && current.decoder == next[1] && current.cache == next[2] && current.surfaces == (next[3] != 0)) {
+                dismissSettings();
+                return;
+            }
+            if (ExportService.isRunning() || preparingMp4 != null || recorder.isRunning()
+                    || finishingRecording || awaitingRecordingFile) {
+                toast(tr("Finish recording or exporting first", "Сначала заверши запись или экспорт"));
+                return;
+            }
+            flushLiveChanges();
+            preferences.edit().putInt("pipeline", next[0]).putInt("decoder", next[1])
+                    .putInt("framesMB", next[2]).putBoolean("directSurfaces", next[3] != 0).apply();
+            EngineOptions.load(this);
+            dismissSettings();
+            recreate();
+        }), 9, dp(44));
+        addRow(content, label(tr("This session", "За текущий сеанс"), 14, true), 16, -2);
+        TextView report = label("", 12, false);
+        addRow(content, report, 5, -2);
+        Runnable refresh = () -> report.setText(EngineProbe.counters());
+        refresh.run();
+        addRow(content, button(tr("Refresh counters", "Обновить счётчики"), false, false, refresh), 8, dp(42));
+        addRow(content, button(tr("Clear frame cache", "Очистить кэш кадров"), false, false, () -> {
+            EngineOptions.Frames.clearAll();
+            refresh.run();
+        }), 6, dp(42));
+        TextView measurements = label(tr("Level → Invert → Blur · median of five frames, including transfers. Use the FP16 option above to test FP16.",
+                "Level → Invert → Blur · медиана пяти кадров с учётом передачи данных. Для проверки FP16 выбери этот режим выше."), 12, false);
+        addRow(content, measurements, 12, -2);
+        addRow(content, button(tr("Compare CPU and Vulkan", "Сравнить CPU и Vulkan"), false, false, () -> {
+            if (ExportService.isRunning() || preparingMp4 != null || recorder.isRunning()
+                    || finishingRecording || awaitingRecordingFile) {
+                toast(tr("Finish recording or exporting first", "Сначала заверши запись или экспорт"));
+                return;
+            }
+            if (!EngineProbe.running.compareAndSet(false, true)) {
+                toast(tr("Test in progress", "Идёт проверка"));
+                return;
+            }
+            boolean exact = next[0] != EngineOptions.PRECISION;
+            measurements.setText(tr("Comparing pixels and frame times…", "Сравниваю пиксели и время обработки кадров…"));
+            new Thread(() -> {
+                EngineProbe.Result result = null;
+                try {
+                    result = EngineProbe.compare(exact);
+                } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) {
+                    android.util.Log.w("TouchSensor", "Engine comparison unavailable", unavailable);
+                } finally {
+                    EngineProbe.running.set(false);
+                }
+                String message = result == null
+                        ? tr("Vulkan is unavailable for this test. The CPU renderer is available.",
+                             "Для этой проверки Vulkan недоступен. Можно использовать CPU.")
+                        : result.summary();
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && measurements.isAttachedToWindow()) {
+                        measurements.setText(message);
+                        refresh.run();
+                    }
+                });
+            }, "TouchSensor-engine-test").start();
+        }), 8, dp(44));
+        settingsDialog = showDialog(content);
+    }
+
     private void showCredits() {
         LinearLayout content = column();
         LinearLayout banner = column();
@@ -1610,6 +1710,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, banner, 0, -2);
         addCredit(content, tr("Creator", "Автор проекта"), "chlenbubeks", StudioIcon.Kind.BRAND);
         addCredit(content, tr("Development assistance", "Помощь в разработке"), "OpenAI Codex", StudioIcon.Kind.SPARK);
+        addCredit(content, tr("Video decoding", "Декодирование видео"), "FFmpeg 7.1.6 · LGPL 2.1+", StudioIcon.Kind.PREVIEW);
+        addRow(content, button(tr("FFmpeg license", "Лицензия FFmpeg"), false, false, () -> {
+            try (java.io.BufferedReader input = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    getAssets().open("licenses/FFmpeg-LGPL-2.1.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
+                StringBuilder text = new StringBuilder("FFmpeg 7.1.6 · https://ffmpeg.org\n\n");
+                String line;
+                while ((line = input.readLine()) != null) text.append(line).append('\n');
+                showImmersive(prompt().setTitle("LGPL 2.1").setMessage(text.toString())
+                        .setNegativeButton(tr("Close", "Закрыть"), null).create());
+            } catch (java.io.IOException error) { toast(error.getMessage()); }
+        }), 6, dp(42));
         showImmersive(prompt().icon(StudioIcon.Kind.BRAND).setTitle(tr("Credits", "Об авторах"))
                 .setView(content).create());
     }
@@ -2456,7 +2567,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             file.setVisibility(node.label == null ? View.GONE : View.VISIBLE);
             inspectorMediaNames[panel] = file;
             addRow(content, file, 8, -2);
-            String browse = node.type == GraphDocument.Type.VIDEO ? tr("Choose MP4 or MOV", "Выбрать MP4 или MOV")
+            String browse = node.type == GraphDocument.Type.VIDEO ? tr("Choose video file", "Выбрать видеофайл")
                     : node.type == GraphDocument.Type.IMAGE ? tr("Choose PNG or JPG", "Выбрать PNG или JPG") : tr("Choose audio or video", "Выбрать аудио или видео");
             TextView choose = button(browse, false, false, () -> pickMedia(node));
             addRow(content, choose, 8, dp(40));
@@ -4207,8 +4318,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void pickMontage() {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/mp4", "video/quicktime", "video/x-quicktime",
-                        "video/mov", "image/jpeg", "image/png"})
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "application/mxf", "application/octet-stream", "image/jpeg", "image/png"})
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try { startActivityForResult(picker, PICK_MONTAGE); }
         catch (android.content.ActivityNotFoundException error) {
@@ -4280,7 +4390,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String file = displayName(uri);
         if (!isSupportedMedia(node.type, uri, file)) {
             toast(node.type == GraphDocument.Type.VIDEO
-                    ? tr("Choose an MP4 or MOV video", "Выберите видео MP4 или MOV") : node.type == GraphDocument.Type.IMAGE
+                    ? tr("Choose MP4, MOV, MKV, AVI, MXF or WebM", "Выбери MP4, MOV, MKV, AVI, MXF или WebM") : node.type == GraphDocument.Type.IMAGE
                     ? tr("Choose a PNG or JPG image", "Выберите изображение PNG или JPG") : tr("No readable audio track was found in this file", "В файле нет доступной звуковой дорожки"));
             return;
         }
@@ -4321,7 +4431,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (type == GraphDocument.Type.AUDIO_FILE) {
             return containsAudioTrack(uri);
         }
-        return lowercase.endsWith(".mp4") || lowercase.endsWith(".mov") || "video/mp4".equals(mime)
+        return lowercase.endsWith(".mkv") || lowercase.endsWith(".avi") || lowercase.endsWith(".mxf")
+                || lowercase.endsWith(".webm") || lowercase.endsWith(".m4v")
+                || "video/x-matroska".equals(mime) || "video/x-msvideo".equals(mime)
+                || "application/mxf".equals(mime) || "video/webm".equals(mime)
+                || lowercase.endsWith(".mp4") || lowercase.endsWith(".mov") || "video/mp4".equals(mime)
                 || "video/quicktime".equals(mime) || "video/mov".equals(mime)
                 || "video/x-quicktime".equals(mime);
     }

@@ -44,6 +44,10 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
     void beginPicture() { inPicture.clear(); }
 
     @Override public Bitmap frame(String source, long timeMs, int width, int height) {
+        return frame(source, timeMs, width, height, false);
+    }
+
+    Bitmap frame(String source, long timeMs, int width, int height, boolean cover) {
         if (cancelled.getAsBoolean()) throw new CancellationException();
         if (Build.VERSION.SDK_INT < 28 || fallback.contains(source)) return null;
         try {
@@ -62,7 +66,9 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 readers.put(source, reader);
             }
             inPicture.add(source);
-            return reader.frame(timeMs * 1_000L, Math.max(width, height));
+            int edge = cover ? DecodeSize.cover(reader.orientedWidth, reader.orientedHeight, width, height, false)
+                    : Math.max(width, height);
+            return reader.frame(timeMs * 1_000L, edge);
         } catch (IOException | RuntimeException unsupported) {
             Reader reader = readers.remove(source);
             if (reader != null) reader.close();

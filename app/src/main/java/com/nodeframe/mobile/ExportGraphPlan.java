@@ -99,6 +99,10 @@ final class ExportGraphPlan {
         return op.common[0] < .5f && op.common[1] <= 0 && op.common[2] <= 0 && op.common[5] == 1;
     }
 
+    boolean canFuse(Operation op) {
+        return plain(op) && uses.getOrDefault(op, 0) == 1;
+    }
+
     static final class PixelGroup {
         final Operation source;
         final List<GraphDocument.Step> steps;

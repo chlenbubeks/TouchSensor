@@ -185,25 +185,38 @@ public final class TimelineCheck {
         Context ctx = new Context();
         TimelineAudio a = new TimelineAudio(ctx);
         String src = "content://timeline/" + UUID.randomUUID();
-        File f = new File(ctx.getCacheDir(), UUID.nameUUIDFromBytes(src.getBytes()) + ".tlpcm");
+        File f = a.cacheFile(src);
         File wav = null;
         try {
             Timeline t = new Timeline("Sound", 640, 360, 30);
             JSONObject c = t.add("audio", "Kick", src, -1, 15, 30);
-            ByteBuffer samples = ByteBuffer.allocate(88200).order(ByteOrder.LITTLE_ENDIAN);
-            for (int i = 0; i < 44100; i++)
-                samples.putShort((short) (i % 14700 < 3500 ? Math.sin(.012 * i) * 17500 : 0));
+            ByteBuffer samples = ByteBuffer.allocate(176400).order(ByteOrder.LITTLE_ENDIAN);
+            for (int i = 0; i < 44100; i++) {
+                short left = (short) (i % 14700 < 3500 ? Math.sin(.012 * i) * 17500 : 0);
+                samples.putShort(left).putShort((short)-left);
+            }
             Files.write(f.toPath(), samples.array());
             a.load(c, () -> false);
             ok(a.get(c).beats(c, 30).size() == 3, "beat positions");
             ok(a.bands(t, 0)[0] == 0 && a.bands(t, 15)[0] > .4, "band timing");
             wav = a.wave(t, () -> false);
             byte[] bytes = Files.readAllBytes(wav.toPath());
-            ok(bytes.length == 44 + 132300 && bytes[0] == 'R', "duration");
+            ok(bytes.length == 44 + 264600 && bytes[22]==2 && bytes[32]==4 && bytes[0] == 'R', "duration");
             ok(
                     Arrays.equals(
-                            Arrays.copyOfRange(bytes, 44 + 44100, bytes.length), samples.array()),
-                    "audio offset");
+                            Arrays.copyOfRange(bytes, 44 + 88200, bytes.length), samples.array()),
+                    "stereo audio offset");
+            put(c, "reverse", true);
+            try (TimelineAudio.Mixer mix = a.new Mixer(t)) {
+                byte[] part = new byte[77*4];
+                ok(mix.mix(mix.pos(15)+500, part)==77,"reverse sample count");
+                for (int j=0;j<77;j++) {
+                    int srcPos=(44100-501-j)*4;
+                    for (int bit=0;bit<4;bit++)
+                        ok(part[j*4+bit]==samples.array()[srcPos+bit],"reverse retains stereo pair");
+                }
+            }
+            put(c, "reverse", false);
             t.toggleTrack(-1);
             ok(
                     a.wave(t, () -> false) == null && a.bands(t, 15)[0] == 0,

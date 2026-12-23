@@ -15,9 +15,11 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 
-/** One mono 44.1 kHz disk cache for preview, waveforms, spectral bindings and the exported mix. */
+/** One interleaved stereo 44.1 kHz disk cache for preview, waveforms, spectral bindings and the exported mix. */
 final class TimelineAudio {
-    static final int RATE = 44100, STEP = 441;
+    static final int RATE = 44100, STEP = 441, STRIDE = 4;
+    private static final int BLOCK = 4096;
+    private final int profile = EngineOptions.current.decoder;
     private final Context app;
     private final ConcurrentHashMap<String, Sound> sounds = new ConcurrentHashMap<>();
 
@@ -32,16 +34,16 @@ final class TimelineAudio {
 
         Sound(File src, BooleanSupplier stop) throws IOException {
             file = src;
-            count = (int) Math.min(Integer.MAX_VALUE, src.length() / 2);
+            count = (int) Math.min(Integer.MAX_VALUE, src.length() / STRIDE);
             levels = new float[4][1 + (count - 1) / STEP];
-            byte[] bytes = new byte[STEP * 2];
+            byte[] bytes = new byte[STEP * STRIDE];
             FloatFilter filter = new FloatFilter();
             try (DataInputStream in =
                     new DataInputStream(new BufferedInputStream(new FileInputStream(src)))) {
                 for (int i = 0; i < levels[0].length; i++) {
                     if (stop.getAsBoolean()) throw new InterruptedIOException();
                     int n = Math.min(STEP, count - i * STEP);
-                    in.readFully(bytes, 0, n * 2);
+                    in.readFully(bytes, 0, n * STRIDE);
                     filter.process(bytes, n, levels, i);
                 }
             }
@@ -92,24 +94,35 @@ final class TimelineAudio {
     }
 
     static final class FloatFilter {
-        float bass, mid;
+        private final float[] bass = new float[2], mid = new float[2];
 
         void process(byte[] bytes, int n, float[][] levels, int index) {
+            // Analyse channels independently. Opposite phase stereo must not
+            // disappear from the waveform or the audio-reactive controls.
             float peak = 0, lo = 0, md = 0, hi = 0;
-            for (int k = 0; k < n * 2; k += 2) {
+            for (int k = 0; k < n * STRIDE; k += 2) {
+                int ch = (k / 2) & 1;
                 float s = ((bytes[k] & 255) | (bytes[k + 1] << 8)) / 32768f;
-                bass += .025f * (s - bass);
-                mid += .305f * (s - mid);
+                bass[ch] += .025f * (s - bass[ch]);
+                mid[ch] += .305f * (s - mid[ch]);
                 peak = Math.max(peak, Math.abs(s));
-                lo += bass * bass;
-                md += (mid - bass) * (mid - bass);
-                hi += (s - mid) * (s - mid);
+                lo += bass[ch] * bass[ch];
+                md += (mid[ch] - bass[ch]) * (mid[ch] - bass[ch]);
+                hi += (s - mid[ch]) * (s - mid[ch]);
             }
             levels[0][index] = peak;
-            levels[1][index] = (float) Math.sqrt(lo / n);
-            levels[2][index] = (float) Math.sqrt(md / n);
-            levels[3][index] = (float) Math.sqrt(hi / n);
+            levels[1][index] = (float) Math.sqrt(lo / (n * 2));
+            levels[2][index] = (float) Math.sqrt(md / (n * 2));
+            levels[3][index] = (float) Math.sqrt(hi / (n * 2));
         }
+    }
+
+    File cacheFile(String uri) {
+        // Never misread the old mono cache as stereo, or reuse samples
+        // produced by a different decoder after changing settings.
+        String key = "stereo1:" + profile + ":" + uri;
+        return new File(app.getCacheDir(), UUID.nameUUIDFromBytes(
+                key.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".tl2pcm");
     }
 
     Sound get(JSONObject c) {
@@ -121,17 +134,25 @@ final class TimelineAudio {
         if (sounds.containsKey(uri)) return;
         if (!"content".equals(Uri.parse(uri).getScheme()))
             throw new IOException("Select audio with the file picker");
-        File file =
-                new File(
-                        app.getCacheDir(),
-                        UUID.nameUUIDFromBytes(
-                                        uri.getBytes(java.nio.charset.StandardCharsets.UTF_8))
-                                + ".tlpcm");
-        if (!file.exists() || file.length() < 2) {
+        File file = cacheFile(uri);
+        if (!file.isFile() || file.length() < STRIDE || file.length() % STRIDE != 0) {
             File tmp = File.createTempFile("mix-", ".part", app.getCacheDir());
             try {
-                decode(app, Uri.parse(uri), tmp, stop);
-                if (tmp.length() < 2 || (!tmp.renameTo(file) && !file.exists()))
+                boolean decoded = false;
+                if (profile != EngineOptions.SYSTEM) {
+                    if (stop.getAsBoolean()) throw new InterruptedIOException();
+                    try (SoftwareAudio audio = SoftwareAudio.open(app, Uri.parse(uri))) {
+                        if (audio != null) decoded = audio.decode(tmp, stop);
+                    }
+                }
+                if (!decoded) {
+                    if (profile == EngineOptions.SOFTWARE) throw new IOException(AppLanguage.tr(
+                            "FFmpeg cannot decode this audio", "FFmpeg не удалось прочитать аудиодорожку"));
+                    decode(app, Uri.parse(uri), tmp, stop);
+                }
+                if (stop.getAsBoolean()) throw new InterruptedIOException();
+                if (tmp.length() < STRIDE || tmp.length() % STRIDE != 0
+                        || (!tmp.renameTo(file) && (!file.isFile() || file.length() < STRIDE || file.length() % STRIDE != 0)))
                     throw new IOException("Empty audio");
             } finally {
                 if (tmp.exists()) tmp.delete();
@@ -160,10 +181,12 @@ final class TimelineAudio {
             decoder = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
             decoder.configure(fmt, null, null, 0);
             decoder.start();
-            boolean finished = false, floating = false;
+            boolean finished = false;
+            int encoding = AudioFormat.ENCODING_PCM_16BIT;
+            StereoPcm pcm = new StereoPcm(out);
             int rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE),
                     channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-            long phase = 0;
+
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             int idle = 0;
             while (true) {
@@ -190,10 +213,8 @@ final class TimelineAudio {
                     MediaFormat m = decoder.getOutputFormat();
                     channels = m.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                     rate = m.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                    floating =
-                            m.containsKey(MediaFormat.KEY_PCM_ENCODING)
-                                    && m.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                                            == AudioFormat.ENCODING_PCM_FLOAT;
+                    encoding = m.containsKey(MediaFormat.KEY_PCM_ENCODING)
+                            ? m.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
                 } else if (idx >= 0) {
                     idle = 0;
                     if (rate <= 0 || channels <= 0) throw new IOException("Audio format");
@@ -202,23 +223,13 @@ final class TimelineAudio {
                                 decoder.getOutputBuffer(idx).order(ByteOrder.LITTLE_ENDIAN);
                         buf.position(info.offset);
                         buf.limit(info.offset + info.size);
-                        while (buf.remaining() >= channels * (floating ? 4 : 2)) {
-                            double sum = 0;
-                            for (int j = 0; j < channels; j++)
-                                sum += floating ? buf.getFloat() * 32767 : buf.getShort();
-                            int v = (int) Math.min(32767, Math.max(-32768, sum / channels));
-                            phase += RATE;
-                            while (phase >= rate) {
-                                out.write(v & 255);
-                                out.write((v >> 8) & 255);
-                                phase -= rate;
-                            }
-                        }
+                        pcm.accept(buf, rate, channels, encoding);
                     }
                     decoder.releaseOutputBuffer(idx, false);
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
                 }
             }
+            pcm.finish();
         } finally {
             if (decoder != null) decoder.release();
             ex.release();
@@ -245,8 +256,8 @@ final class TimelineAudio {
         final List<JSONObject> clips;
         final Map<Sound, RandomAccessFile> readers = new HashMap<>();
         final long samples;
-        final byte[] part = new byte[8192];
-        final float[] buffer = new float[4096];
+        final byte[] part = new byte[BLOCK * STRIDE];
+        final float[] buffer = new float[BLOCK * 2];
 
         Mixer(Timeline t) {
             project = t;
@@ -260,7 +271,7 @@ final class TimelineAudio {
         }
 
         int mix(long p, byte[] output) throws IOException {
-            int count = (int) Math.max(0, Math.min(4096, samples - p));
+            int count = (int) Math.max(0, Math.min(Math.min(BLOCK, output.length / STRIDE), samples - p));
             Arrays.fill(buffer, 0);
             for (JSONObject c : clips) {
                 long from = pos(start(c)), until = pos(end(c));
@@ -277,15 +288,16 @@ final class TimelineAudio {
                 long offset = pos(c.optInt("in")) + (rev ? until - (p + d + num) : p + d - from);
                 if (offset >= s.count || offset < 0 || num < 1) continue;
                 int n = (int) Math.min(num, s.count - offset);
-                r.seek(offset * 2);
-                r.readFully(part, 0, n * 2);
+                r.seek(offset * STRIDE);
+                r.readFully(part, 0, n * STRIDE);
                 float gain = f(c, "gain", 1);
                 for (int i = 0; i < n; i++) {
-                    int v = (part[i * 2] & 255) | (part[i * 2 + 1] << 8);
-                    buffer[d + (rev ? num - i - 1 : i)] += gain * v;
+                    int target = (d + (rev ? num - i - 1 : i)) * 2, k = i * STRIDE;
+                    buffer[target] += gain * ((part[k] & 255) | (part[k + 1] << 8));
+                    buffer[target + 1] += gain * ((part[k + 2] & 255) | (part[k + 3] << 8));
                 }
             }
-            for (int i = 0; i < count; i++) {
+            for (int i = 0; i < count * 2; i++) {
                 int v = Math.round(Math.max(-32768, Math.min(32767, buffer[i])));
                 output[2 * i] = (byte) v;
                 output[2 * i + 1] = (byte) (v >> 8);
@@ -305,26 +317,26 @@ final class TimelineAudio {
     File wave(Timeline t, BooleanSupplier closed) throws IOException {
         try (Mixer mix = new Mixer(t)) {
             if (mix.clips.isEmpty()) return null;
-            if (mix.samples > 0x7fffffc0L) throw new IOException("WAV too long");
+            if (mix.samples > 0xffffffc0L / STRIDE) throw new IOException("WAV too long");
             File file = File.createTempFile("timeline-", ".wav", app.getCacheDir());
-            int size = (int) (mix.samples * 2);
+            int size = (int) (mix.samples * STRIDE);
             ByteBuffer h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
             h.putInt(0x46464952).putInt(36 + size).putInt(0x45564157).putInt(0x20746d66).putInt(16);
             h.putShort((short) 1)
-                    .putShort((short) 1)
-                    .putInt(RATE)
-                    .putInt(RATE * 2)
                     .putShort((short) 2)
+                    .putInt(RATE)
+                    .putInt(RATE * STRIDE)
+                    .putShort((short) STRIDE)
                     .putShort((short) 16)
                     .putInt(0x61746164)
                     .putInt(size);
             try (OutputStream out = new BufferedOutputStream(new FileOutputStream(file))) {
                 out.write(h.array());
-                byte[] bytes = new byte[8192];
+                byte[] bytes = new byte[BLOCK * STRIDE];
                 for (long p = 0; p < mix.samples; ) {
                     if (closed.getAsBoolean()) throw new InterruptedIOException();
                     int n = mix.mix(p, bytes);
-                    out.write(bytes, 0, 2 * n);
+                    out.write(bytes, 0, STRIDE * n);
                     p += n;
                 }
             } catch (IOException | RuntimeException e) {
@@ -339,7 +351,7 @@ final class TimelineAudio {
         try (Mixer mix = new Mixer(t)) {
             if (mix.clips.isEmpty()) return;
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-            int mask = AudioFormat.CHANNEL_OUT_MONO, enc = AudioFormat.ENCODING_PCM_16BIT;
+            int mask = AudioFormat.CHANNEL_OUT_STEREO, enc = AudioFormat.ENCODING_PCM_16BIT;
             AudioTrack player =
                     new AudioTrack.Builder()
                             .setAudioAttributes(
@@ -358,12 +370,12 @@ final class TimelineAudio {
                             .build();
             try {
                 player.play();
-                byte[] bytes = new byte[8192];
+                byte[] bytes = new byte[BLOCK * STRIDE];
                 for (long p = mix.pos(at); p < mix.samples && !stop.getAsBoolean(); ) {
                     int n = mix.mix(p, bytes);
                     int off = 0;
-                    while (off < n * 2 && !stop.getAsBoolean()) {
-                        int k = player.write(bytes, off, n * 2 - off);
+                    while (off < n * STRIDE && !stop.getAsBoolean()) {
+                        int k = player.write(bytes, off, n * STRIDE - off);
                         if (k <= 0) return;
                         off += k;
                     }

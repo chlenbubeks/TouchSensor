@@ -166,7 +166,7 @@ public final class TopEffects {
         return true;
     }
 
-    private static void apply(int[] pixels, int[] scratch, int width, int height, GraphDocument.Step step) {
+    static void apply(int[] pixels, int[] scratch, int width, int height, GraphDocument.Step step) {
         switch (step.type) {
             case CHROMA_KEY: chromaKey(pixels, step); break;
             case BLUR:
@@ -291,6 +291,9 @@ public final class TopEffects {
             opaqueBox(input, output, lines, length, lineStep, pixelStep, offsets, extend);
             return;
         }
+        if (EngineOptions.current.mode != EngineOptions.COMPATIBLE && input.length >= 65536
+                && NativeRaster.apply(input, output, lines, length, pixelStep != 1 || lineStep == 1 && length > 1,
+                        offsets, weights, total, extend)) return;
         for (int line = 0; line < lines; line++) {
             int base = line * lineStep;
             for (int position = 0; position < length; position++) {

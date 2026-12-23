@@ -29,7 +29,7 @@ final class MontageImport {
                 } else throw new IOException("Unsupported media");
             } catch (IOException | RuntimeException error) {
                 throw new IOException(tr("Can't open ", "Не удалось открыть ") + label
-                        + tr(". Use MP4, MOV, PNG or JPEG.", ". Выбери MP4, MOV, PNG или JPEG."), error);
+                        + tr(". Use MP4, MOV, MKV, AVI, MXF, PNG or JPEG.", ". Выбери MP4, MOV, MKV, AVI, MXF, PNG или JPEG."), error);
             }
         }
         return new MontageProject(shots, FPS);
@@ -60,6 +60,15 @@ final class MontageImport {
             if (ms < 1 || ms > Integer.MAX_VALUE || width < 1 || height < 1) throw new IOException("Invalid video");
             return new MontageProject.Item(uri.toString(), name, true, (int) ((ms * FPS + 999) / 1000),
                     swap ? height : width, swap ? width : height);
+        } catch (RuntimeException | IOException error) {
+            if (EngineOptions.current.decoder != EngineOptions.SYSTEM) {
+                try (SoftwareVideo clip = SoftwareVideo.open(ui, uri)) {
+                    if (clip != null && clip.duration > 0)
+                        return new MontageProject.Item(uri.toString(), name, true,
+                                (int)((clip.duration * (long)FPS + 999) / 1000), clip.width, clip.height);
+                }
+            }
+            throw error;
         } finally { info.release(); }
     }
 }

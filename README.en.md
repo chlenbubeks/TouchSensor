@@ -1,4 +1,4 @@
-# TouchSensor 1.41
+# TouchSensor 1.5
 
 [Русский](README.md) · **English**
 
@@ -13,6 +13,17 @@ In the **+** menu, tap **?** next to a node to see what it does. Tap its name to
 Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+
+## Rendering engine in 1.5
+
+Open **Settings → Rendering engine** to choose **Auto**, **High precision · Vulkan FP16** or **Compatibility · CPU**. Tap **Compare CPU and Vulkan** for a local timing and pixel check. Start with [Chroma Drift](examples/chroma-drift.touchsensor.json) under **Projects → Examples**. This self-contained graph animates Noise, two palettes, Lookup, Composite, edges and color with an LFO.
+
+- Compatible Nodes and Timeline runs stay on the GPU between operations. Auto keeps the existing 8-bit math for eligible opaque inputs. FP16 preserves fractional colors in working textures. SDR output is still 8-bit.
+- C++ handles eligible blur, curves and 3D LUT work. A bounded seek cache reduces repeated decoding. Full-frame crops retain more of the source's short axis before scaling.
+- Local FFmpeg readers support additional footage including ProRes, DNxHR and FFV1. Timeline keeps both stereo channels in the waveform analysis, monitor and exported mix. Reopening audio projects builds a fresh stereo cache.
+- **Direct GPU export · beta** is off by default. For matching single-source SDR Nodes projects it can feed the encoder through Android surfaces. Complex graphs and Timeline use the standard export route.
+
+The [engine guide](ENGINE.md) lists compatible effects, limits, native build commands, tests and third-party licenses. The APK and corresponding source include four Android ABIs. Existing JSON projects and node names remain compatible.
 
 ## Timeline fixes in 1.41
 
@@ -238,4 +249,4 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 
 ## License
 
-The TouchSensor source code is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+The TouchSensor source code is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses, including [FFmpeg under LGPL 2.1 or later](app/src/main/assets/licenses/NOTICE.txt).

@@ -8,7 +8,6 @@ import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 
@@ -379,11 +378,61 @@ final class TopProgram {
         private static final long HISTORY_BYTES = 48L * 1024 * 1024;
         private static final long FEEDBACK_BYTES = 24L * 1024 * 1024;
         private final Context context;
+        private final EngineOptions options = EngineOptions.current;
+        private final EngineOptions.Frames seekCache = new EngineOptions.Frames();
         private final boolean fillSources;
         private final VideoFrameProvider videoProvider;
         private final BitmapCache<Operation> staticFrames;
         private final BitmapCache<String> retainedVideoFrames;
         private ExportGraphPlan exportPlan;
+        private ExportGraphPlan computePlan;
+        private final Map<Operation,List<Operation>> computeRuns = new IdentityHashMap<>();
+        private boolean gpuFallback;
+        private Bitmap gpu(Operation op, int w, int h, long ms, boolean invariant) throws IOException {
+            boolean exact = options.mode == EngineOptions.AUTO;
+            if (options.mode == EngineOptions.COMPATIBLE || !GpuChain.accepts(op, exact) || gpuFallback
+                    || !GpuChain.available(exact) || activeProgram == null) return null;
+            if (exact && (long)w*h < 65536) return null;
+            if (computePlan == null || computePlan.program != activeProgram) {
+                computeRuns.clear();
+                computePlan = exportPlan != null && exportPlan.program == activeProgram ? exportPlan
+                        : new ExportGraphPlan(activeProgram, activeProgram.feedbackTargets.values());
+            }
+            List<Operation> run = computeRuns.computeIfAbsent(op, key -> GpuChain.plan(key, computePlan, exact));
+            if (exact && run.size() < 2 && op.inputs.size() < 2 && op.step.type != GraphDocument.Type.BLUR) return null;
+            Operation first = run.get(0);
+            GpuChain chain = new GpuChain(exact);
+            boolean generate = first.inputs.isEmpty();
+            int requestedW = w, requestedH = h;
+            Bitmap bitmap = null;
+            if (generate) {
+                if (!chain.source(resolveStep(first, ms), w, h, ms)) return null;
+            } else {
+                Operation input = first.inputs.get(0);
+                if (input == null) return null;
+                bitmap = evaluate(input, w, h, ms, !invariant);
+                if (bitmap == null) return null;
+                w = bitmap.getWidth();
+                h = bitmap.getHeight();
+            }
+            for (int i = generate ? 1 : 0; i < run.size(); i++) {
+                Operation node = run.get(i);
+                GraphDocument.Step step = resolveStep(node, ms);
+                if (node.inputs.size() > 1) {
+                    if (ExportGraphPlan.backgroundOnly(node) || (step.type == GraphDocument.Type.COMPOSITE
+                            && step.value(6) >= .5f)) return null;
+                    Operation other = node.inputs.get(1);
+                    boolean inline = !exact && w == requestedW && h == requestedH && other.inputs.isEmpty()
+                            && GpuChain.accepts(other, false) && computePlan.canFuse(other);
+                    GraphDocument.Step generator = inline ? resolveStep(other, ms) : null;
+                    Bitmap second = inline ? null : evaluate(other, requestedW, requestedH, ms, !invariant);
+                    if (!chain.join(step, generator, second, w, h, ms)) return null;
+                } else if (!chain.append(step, w, h)) return null;
+            }
+            Bitmap result = generate ? chain.generate(w, h) : chain.run(bitmap);
+            if (result == null) gpuFallback = true;
+            return result;
+        }
         private long movieReadNs;
         private long reusedPictures;
 
@@ -402,10 +451,11 @@ final class TopProgram {
         private Session parentSession;
         private String ownerMontage;
         private TopProgram activeProgram;
-        private final Map<String, Clip> clips = new LinkedHashMap<>(8, .75f, true);
+        private final Map<String, MovieSource> clips = new LinkedHashMap<>(8, .75f, true);
         private final Map<String, MediaTop.MovieState> movieStates = new LinkedHashMap<>(8, .75f, true);
         private final Map<String, Bitmap> videoFrames = new LinkedHashMap<>(8, .75f, true);
-        private final Map<String, Bitmap> stills = new LinkedHashMap<>(8, .75f, true);
+        private final BitmapCache<String> stills = new BitmapCache<>(10,
+                Math.min(64L << 20, Runtime.getRuntime().maxMemory() / 5));
         private final Map<String, List<Bitmap>> histories = new LinkedHashMap<>(8, .75f, true);
         private final Map<String, String> historyKeys = new LinkedHashMap<>(8, .75f, true);
         private long historySize;
@@ -530,6 +580,7 @@ final class TopProgram {
                 frameWidth = width;
                 frameHeight = height;
             }
+            gpuFallback = false;
             activeProgram = program;
             feedbackTargets = program.feedbackTargets;
             for (Map.Entry<String, Operation> entry : feedbackTargets.entrySet()) {
@@ -594,7 +645,13 @@ final class TopProgram {
                     return cached;
                 }
             }
-            Bitmap result;
+            Bitmap result = gpu(op, width, height, ms, invariant);
+            if (result != null) {
+                result = applyOutput(op.common, result, Math.max(width, height));
+                frame.put(op, result);
+                if (invariant && cacheOutput) staticFrames.remember(op, result);
+                return result;
+            }
             ExportGraphPlan.PixelGroup group = null;
             Bitmap backdrop = null;
             if (exportPlan != null && op.common[0] < .5f) {
@@ -640,11 +697,12 @@ final class TopProgram {
                 String key = width + ":" + height + ":" + alpha + ":" + op.uri;
                 result = stills.get(key);
                 if (result == null) {
-                    result = VideoPreview.decodeLocalImage(context, Uri.parse(op.uri), Math.max(32, Math.max(width, height)));
+                    result = fillSources
+                            ? VideoPreview.decodeCoverImage(context, Uri.parse(op.uri), width, height, alpha)
+                            : VideoPreview.decodeLocalImage(context, Uri.parse(op.uri), Math.max(32, Math.max(width, height)));
                     if (result == null) throw new IOException(tr("Could not open the image", "Не удалось открыть изображение"));
                     if (alpha) result = MediaTop.bottomHalfAlpha(result);
-                    stills.put(key, result);
-                    if (stills.size() > 10) stills.remove(stills.keySet().iterator().next());
+                    stills.remember(key, result);
                 }
             } else if (op.step.type == GraphDocument.Type.VIDEO) {
                 GraphDocument.Step resolved = resolveStep(op, ms);
@@ -991,10 +1049,10 @@ final class TopProgram {
             return bitmap;
         }
 
-        private Clip clip(String uri) {
-            Clip clip = clips.get(uri);
+        private MovieSource clip(String uri) {
+            MovieSource clip = clips.get(uri);
             if (clip == null) {
-                clip = new Clip(context, Uri.parse(uri));
+                clip = new MovieSource(context, Uri.parse(uri), options.decoder);
                 clips.put(uri, clip);
                 if (clips.size() > 6) clips.remove(clips.keySet().iterator().next()).close();
             }
@@ -1003,7 +1061,7 @@ final class TopProgram {
 
         private Bitmap movieFrame(Operation operation, GraphDocument.Step step, long timeMs, int width, int height)
                 throws IOException {
-            Clip clip = clip(operation.uri);
+            MovieSource clip = clip(operation.uri);
             String stateKey = operation.id + "\u0000" + operation.uri;
             MediaTop.MovieState state = movieStates.computeIfAbsent(stateKey, unused -> new MediaTop.MovieState());
             if (movieStates.size() > 128) movieStates.remove(movieStates.keySet().iterator().next());
@@ -1011,6 +1069,10 @@ final class TopProgram {
             if (time < 0) return blank(width, height);
 
             Bitmap bitmap = null;
+            if (fillSources && (videoProvider == null || videoProvider instanceof IndexedExportVideo)) {
+                int edge = clip.coverEdge(width, height, step.safeValue(13) >= .5f);
+                if (edge > Math.max(width, height)) width = height = edge;
+            }
             boolean interpolate = step.safeValue(12) >= .5f;
             boolean retain = interpolate || (Math.round(step.safeValue(0)) == 1
                     && (step.safeValue(1) < .5f || step.safeValue(2) == 0f || step.safeValue(5) >= .5f));
@@ -1038,9 +1100,14 @@ final class TopProgram {
             Bitmap bitmap = videoFrames.get(key);
             if (bitmap != null) return bitmap;
             if (retainedVideoFrames != null) bitmap = retainedVideoFrames.get(key);
-            if (bitmap == null && videoProvider != null) bitmap = videoProvider.frame(uri, ms, width, height);
+            if (bitmap == null && (videoProvider == null || videoProvider instanceof IndexedExportVideo))
+                bitmap = seekCache.get(uri, ms * 1000, width, height);
+            if (bitmap == null && videoProvider != null && options.decoder != EngineOptions.SOFTWARE)
+                bitmap = videoProvider.frame(uri, ms, width, height);
             if (bitmap == null) bitmap = clip(uri).read(ms, width, height);
             if (bitmap != null) {
+                if (videoProvider == null || videoProvider instanceof IndexedExportVideo)
+                    seekCache.put(uri, ms * 1000, width, height, bitmap);
                 videoFrames.put(key, bitmap);
                 if (videoFrames.size() > 8) videoFrames.remove(videoFrames.keySet().iterator().next());
                 if (retain && retainedVideoFrames != null) retainedVideoFrames.remember(key, bitmap);
@@ -1157,7 +1224,10 @@ final class TopProgram {
         }
 
         @Override public void close() {
-            for (Clip clip : clips.values()) clip.close();
+            computeRuns.clear();
+            computePlan = null;
+            seekCache.clear();
+            for (MovieSource clip : clips.values()) clip.close();
             exportPlan = null;
             clips.clear();
             stills.clear();
@@ -1171,7 +1241,9 @@ final class TopProgram {
             shader.close();
         }
 
-        private static final class BitmapCache<Key> {
+        // A decode cache is scoped to a render worker. Entries can point to
+        // the same allocation, including pass-through nodes and held pictures.
+        static final class BitmapCache<Key> {
             private final int maxEntries;
             private final long limit;
             private final Map<Key, Bitmap> frames = new LinkedHashMap<>(8, .75f, true);
@@ -1275,55 +1347,6 @@ final class TopProgram {
                 this.frames = frames;
                 this.blend = blend;
             }
-        }
-    }
-
-    private static final class Clip implements AutoCloseable {
-        final MediaMetadataRetriever reader = new MediaMetadataRetriever();
-        final int duration;
-        final float frameRate;
-
-        Clip(Context context, Uri uri) {
-            try {
-                reader.setDataSource(context, uri);
-                String value = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-                duration = value == null ? 0 : (int) Math.max(0, Math.min(Integer.MAX_VALUE, Long.parseLong(value)));
-                double measuredRate = metadataNumber(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE);
-                if (measuredRate <= 0 && Build.VERSION.SDK_INT >= 28 && duration > 0) {
-                    measuredRate = metadataNumber(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT) * 1_000 / duration;
-                }
-                frameRate = measuredRate > 0 ? (float) Math.min(1_000, measuredRate) : 30f;
-            } catch (RuntimeException ex) {
-                close();
-                throw ex;
-            }
-        }
-
-        private double metadataNumber(int key) {
-            try {
-                String value = reader.extractMetadata(key);
-                double number = value == null ? 0 : Double.parseDouble(value);
-                return Double.isFinite(number) ? number : 0;
-            } catch (NumberFormatException ignored) {
-                return 0;
-            }
-        }
-
-        long clamp(long milliseconds) {
-            return duration > 0 ? Math.min(duration - 1L, Math.max(0, milliseconds)) : Math.max(0, milliseconds);
-        }
-
-        Bitmap read(long time, int width, int height) {
-            int edge = Math.max(width, height);
-            long us = 1000L * (duration > 0 ? Math.floorMod(time, duration) : Math.max(0, time));
-            if (Build.VERSION.SDK_INT >= 27) {
-                return reader.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, edge, edge);
-            }
-            return VideoPreview.limitBitmap(reader.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST), edge);
-        }
-
-        @Override public void close() {
-            try { reader.release(); } catch (Exception ignored) { }
         }
     }
 

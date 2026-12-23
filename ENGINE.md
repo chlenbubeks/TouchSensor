@@ -1,0 +1,96 @@
+# TouchSensor 1.5 rendering engine
+
+The Android editor uses its own C++17 Vulkan compute engine, a native CPU rasterizer, local FFmpeg readers and the existing Java and OpenGL renderers. All three JNI libraries ship for arm64-v8a, armeabi-v7a, x86 and x86_64. No account, cloud renderer or model download is needed.
+
+## Choose a renderer
+
+Open **Settings → Rendering engine** on the home screen. The editor also exposes it from app settings. Tap **Apply** to restart the editor. Wait for recording or export to finish before switching.
+
+| Effects mode | Useful for | How it works |
+| --- | --- | --- |
+| Auto · Vulkan + CPU | Existing SDR projects | Keeps 8-bit rounding. Eligible opaque runs use integer Vulkan kernels and channel tables built with the Java reference math. Smaller or unsupported runs use standard processing. |
+| High precision · Vulkan FP16 | Repeated color corrections, gradients, transparency, transformed images and generator graphs | Keeps RGBA16F working images between compatible passes. Source generators can start directly in compute. Small changes can accumulate before the final 8-bit conversion. |
+| Compatibility · CPU | Checking a result on a new device or working around a driver problem | Skips the new compute and native raster paths. Media3, codec surfaces, plugin shaders and the video decoder selector operate independently. |
+
+The frame, audio and shader clocks still come from the project. Engine preferences live on the device. They do not modify imported project JSON. In particular, there is no `"renderer"` field to add to a project.
+
+Try **Projects → Examples → Chroma Drift · Nodes**. This six-second square scene is [editable JSON](examples/chroma-drift.touchsensor.json) and needs no media files. In FP16 it uses eight GPU operations per picture on a supported device. `Drift.chan1` drives the noise position, palette phase and hue. Change `Palette`'s two endpoint colors or `Flow`'s seed to create a variation.
+
+**Compare CPU and Vulkan** uses a generated opaque 960 × 540 pattern, then Level, Invert and two-axis Blur. It warms up once, alternates the order of the two runs and reports median milliseconds for five samples including transfers. The comparison also reads back every pixel. A mismatch in the Auto test disables the strict GPU path for the current process. FP16 gives a maximum channel difference because it deliberately keeps fractional values. A synthetic comparison does not predict an entire export. Decode, compositing, CPU-only effects, thermal throttling, audio, encoding and storage can all change the result.
+
+Refresh **This session** to see the device name, compute passes, direct Surface frames, C++ blur passes, C++ color frames, software video frames, cache hits and cache occupancy. Counts refer to processing work. The built-in comparison keeps its GPU submissions out of the project counter.
+
+## GPU execution
+
+`TopProgram.Session` and `ExportGraphPlan` find single-use, compatible runs while keeping references, static reuse and temporal operations valid. The planner resolves expressions and Timeline overrides at the current frame. Independent one-input Timeline effect cards can share a submission when enabled at full strength. Partial mixes, mattes, size changes, history, feedback, shared dependencies and unsupported effects keep their normal evaluation boundaries.
+
+| Path | Eligible operations |
+| --- | --- |
+| Auto | Level, Invert, RGB Posterize, full Pixelate, Flip without transpose and box Blur with Hold, Repeat or Mirror. Same-size opaque Composite and Over, Add, Multiply, Screen, Difference and Subtract can use a channel-pair table if output coverage stays opaque. |
+| FP16 | The Auto operations, Gaussian and Triangle Blur, transparent borders, blended Pixelate, luminance Posterize, Alpha Levels, Transform, Edge Detect, Monochrome, Threshold, HSV Adjust, Chroma Key and Lookup. |
+| FP16 sources | Constant, Ramp (linear, radial, angular or diamond) and Noise (smooth value, Perlin, white or cell). Noise evaluates on the requested grid. Auto and Compatibility keep the previous reduced noise grid for existing projects. |
+
+For a two-input operation the first texture is the foreground. Composite can swap the order. All 21 blend modes use the reference alpha rules. The FP16 merge handles equal-size input 0 and input 1 without a layer transform. Extra layers, legacy blend, input selection and incompatible transforms stay on the standard path. A second procedural source can reuse scratch storage directly on the GPU. An uploaded auxiliary texture occupies one input slot. Subsequent procedural branches can reuse that slot after the merge.
+
+`GpuChain` encodes at most 24 operators and 48 passes in one command buffer. Auto uses two packed 8-bit buffers, checks actual coverage before submitting, combines consecutive color tables and reuses up to six 64 KiB blend tables. FP16 uses two alternating RGBA16F storage images. Alpha-aware filtering interpolates premultiplied samples. Intermediate passes have no CPU readback. The driver builds only kernels used by a graph. Vulkan execution has explicit memory barriers and a completion fence. Source bitmaps are unlocked before submitting. Resize, trim and library unload release scratch allocations.
+
+The default path needs Vulkan 1.0 compute with suitable storage. FP16 also needs RGBA16F storage images. The planner checks dimensions, the device storage range, a maximum of 8,388,608 pixels and an estimated scratch budget no larger than half the application heap limit. Nominal scratch cost is 8 bytes per pixel for Auto and 20 for FP16, plus 4 for a two-input merge. Actual driver allocations can be larger. Unsupported input, driver failure or oversized work falls back to the standard renderer. In Auto, short runs below 65,536 pixels remain on the standard path. Media3 can still play simple video graphs directly.
+
+FP16 applies to working textures. Android bitmaps, software video output and the current SDR export boundary are still 8-bit. This version does not provide end-to-end 10-bit HDR mastering. Full-grid Noise and preserved fractions can change the appearance of an existing graph, especially around a hard Threshold or a steep Lookup curve. Auto is the default.
+
+## Media and export
+
+- **Video and Timeline audio → Auto** tries Android video readers first, with FFmpeg as a local fallback. For Timeline audio it prefers FFmpeg's stereo resampler and falls back to Android. **Android only** disables the software readers. **FFmpeg 7.1.6** explicitly selects them for supported frame reads and Timeline audio.
+- `Movie File In` stays silent. Audio in Nodes still uses the separate `Audio File In → Audio Out` route and Android playback and analysis. In Timeline, add an audio clip or use **Extract audio**. The new Timeline cache keeps interleaved 16-bit stereo at 44.1 kHz. Mono is duplicated at unity gain. Surround input is downmixed. Waveform and band energy are calculated per channel, so inverted stereo signals remain visible. A reverse edit swaps sample frames in time and preserves channel order. Playback and export use the same mixer. Old mono cache files are ignored.
+- The software reader accepts seekable local file descriptors obtained through Android's picker. It respects the provider's offset and length. Non-seekable pipes, protected content and network URLs are outside this path. The bundled demuxers cover MOV/MP4, AVI, Matroska/WebM, MXF, WAV, AIFF, AAC, FLAC, Ogg and MP3. Container names alone do not guarantee a decodable track.
+- Video decoders include ProRes, DNxHD/DNxHR, FFV1, HuffYUV, FFVHuff, QuickTime Animation, raw video, MJPEG, PNG video, VP9, H.264 and HEVC. The reader handles rotated frames, selected alpha formats, Lanczos scaling, matrix and range conversion, repeated pictures and seeks by presentation time. Audio support includes AAC, ALAC, FLAC, MP3, Opus, Vorbis and selected PCM formats.
+- For a center crop the decoder considers both axes. A 3840 × 2160 video covering a 1080 × 1080 project can be decoded at 1920 × 1080 before cropping. Extra decode area is bounded by source size, memory and dimensions. Contain and Timeline proxy choices remain available. Preview proxies never become export input.
+- **Frame cache limit** controls a shared LRU budget of Off, 16, 32, 64 or 128 MiB, capped at one sixth of the heap limit. Entries include the reader, media, timestamp and dimensions. Aliases of one bitmap count once. Dedicated still-image and static render caches have separate limits. **Clear frame cache** empties the shared seek cache. Session close and memory pressure also release cached work.
+- MP4 creation remains in the Android foreground export service with Media3 and MediaCodec. C++ raster operations accelerate eligible weighted blurs and Timeline curves or 3D LUTs. The software FFmpeg build contains no encoders.
+- **Direct GPU export · beta** is opt-in and disabled by default. It is a separate Android Surface and OpenGL path for Auto and optimized or Turbo Nodes export. A single unedited AVC/HEVC SDR BT.709 source must match the project dimensions, orientation, pixel aspect, duration and complete presentation clock. It accepts eligible Level, Invert, Blur and Pixelate operations. Metadata uncertainty, HDR, VFR, missing or duplicate samples, nontrivial crop, an incompatible effect or a long scan selects ordinary rendering. The scan is limited to 216,000 samples and two seconds of sample traversal.
+- On the direct path no full-resolution Bitmap is read back for encoding. A small preview is rendered separately for progress. Hardware color rounding may differ. If the direct encoder rejects the job or its output fails the frame-count, codec or size checks, the exporter retries the graph through the regular route before copying the final output. Timeline and complex graphs keep their regular frame-based export.
+
+## Build and verify
+
+Use JDK 17, Android SDK Platform 35 and Build Tools 35.0.0. The source archive includes prebuilt JNI libraries, so a standard Gradle build does not need a local NDK. Set `ANDROID_HOME` and `JAVA_HOME`. On the first build allow Gradle to obtain its wrapper, plugins and Media3 dependencies.
+
+```sh
+./gradlew assembleDebug :app:lintDebug
+```
+
+To rebuild or modify the native code, use Linux x86-64, the full Android NDK r27c, GNU Make, GNU coreutils, sed, tar and xz. Use a writable executable directory with free space. The NDK provides Clang, headers, `glslc` and `spirv-val`.
+
+```sh
+export ANDROID_NDK_HOME=/path/to/android-ndk-r27c
+export WORK="$PWD/build/native"
+JOBS=2 bash tools/native/build.sh
+./gradlew assembleDebug
+```
+
+`build.sh engine` rebuilds the shaders and CPU rasterizer. `build.sh codec` builds the local media readers. `deps` only builds the configured FFmpeg archives. A complete build updates all four ABIs in `app/src/main/jniLibs`. An `ABIS` override, for example `ABIS=arm64-v8a`, is useful for local iteration. Rebuild all four before distribution. Use a new empty `WORK` after changing FFmpeg sources, configure flags or NDK versions. The build script verifies the upstream tarball on extraction. Rebuild modified sources by editing the extracted tree in `$WORK/ffmpeg-7.1.6` before running `build.sh codec` in that workspace. This relinks the component into `libtscodec.so`. Repackage with Gradle and sign with your own Android key. Gradle debug builds use the machine's local debug certificate.
+
+### Host checks
+
+These commands run without any Android runtime. Supply the real `android-json-0.0.20131108.vaadin1.jar` from Maven Central as `JSON_JAR`. Use a Linux C++17 compiler, zlib development headers, a Vulkan loader with a working ICD and the desktop FFmpeg 7 CLI for fixture generation. The host CLI needs x264, x265, libvpx, MP3, Opus and Vorbis encoders. A software Vulkan ICD is suitable for functional checks. Set `VK_ICD_FILENAMES` if your system needs an explicit driver selection.
+
+```sh
+export JSON_JAR=/path/to/android-json-0.0.20131108.vaadin1.jar
+bash tools/export-check/run.sh
+bash tools/native/vulkan-check.sh
+bash tools/native/video-check.sh
+bash tools/native/integration-check.sh
+bash tools/native/render-example.sh "$PWD/build/chroma-drift.mp4"
+```
+
+- The host tests use the Android app classes, real JNI functions, generated fixtures and small substitutes for Android framework I/O. They check planner eligibility, color and opacity, transformed edges, alpha fallback, repeated seeks, rate conversion, stereo channels, frame durations, cache limits, timeline edits and export coordination.
+- `render-example.sh` is optional and requires a new output filename. It renders all 180 frames of Chroma Drift with the app's FP16 graph and sends BGRA pixels to the host encoder. The script checks for repeated pictures and unexpected fallback. The video demonstrates the graph renderer. Android MediaCodec requires separate device measurements.
+- Hardware-only checks remain important. On a phone, compare Auto and FP16, seek a rotated clip, export a square Timeline mix with different left and right tones, cancel a job, test a low-memory project and compare direct Surface export to standard MP4 with the same SDR source. Check frame count, colors, audio timing and thermal behavior.
+
+## Source and licensing
+
+The app's own sources are covered by the [MIT license](LICENSE). FFmpeg 7.1.6 is a separate LGPL 2.1-or-later component. The build links selected libavformat, libavcodec, libavutil, libswscale and libswresample components into `libtscodec.so`. Network protocols, external libraries, GPL components, encoders and command-line programs are disabled in this build. The Linux test encoders are separate system tools.
+
+- [Complete upstream archive](third_party/ffmpeg/ffmpeg-7.1.6.tar.xz) · [Original distribution](https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz)
+- SHA-256 `d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f`
+- [Native build recipe](tools/native/build.sh) · [Notices](app/src/main/assets/licenses/NOTICE.txt) · [LGPL v2.1](app/src/main/assets/licenses/FFmpeg-LGPL-2.1.txt)
+- Native sources live in `app/src/main/cpp`. Distribute the complete corresponding source and build scripts with the APK, including the unmodified archive and relinking instructions.

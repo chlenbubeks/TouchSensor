@@ -19,6 +19,15 @@ public class Matrix {
         postScale(after.scaleX, after.scaleY);
         return postTranslate(after.translateX, after.translateY);
     }
+    public boolean invert(Matrix out) {
+        if (scaleX == 0 || scaleY == 0) return false;
+        out.setScale(1f/scaleX, 1f/scaleY);
+        return out.postTranslate(-translateX/scaleX,-translateY/scaleY);
+    }
+    public void getValues(float[] values) {
+        float[] result = {scaleX,0,translateX,0,scaleY,translateY,0,0,1};
+        System.arraycopy(result,0,values,0,9);
+    }
     public boolean isIdentity() { return scaleX == 1 && scaleY == 1 && translateX == 0 && translateY == 0; }
     public void mapPoints(float[] xy) {
         for (int i = 0; i < xy.length; i += 2) {

@@ -41,11 +41,11 @@ public class Bitmap {
     }
     public Bitmap copy(Config config, boolean mutable) { return createBitmap(pixels, width, height, config); }
     public boolean isMutable(){return true;}
-    public void setHasAlpha(boolean a){}
-    public boolean hasAlpha() {
-        return true;
-    }
-    public ColorSpace getColorSpace() { return null; }
+    public boolean isPremultiplied() { return true; }
+    private boolean alpha = true;
+    public void setHasAlpha(boolean alpha) { this.alpha = alpha; }
+    public boolean hasAlpha() { return alpha; }
+    public ColorSpace getColorSpace() { return ColorSpace.SRGB; }
     public void setPixel(int x, int y, int rgba) { pixels[y * width + x] = rgba; }
     public void eraseColor(int color) { Arrays.fill(pixels, color); }
     public void recycle() {}

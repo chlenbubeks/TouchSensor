@@ -2093,7 +2093,13 @@ public final class GraphDocument {
             boolean needsTextureSampling = node.type == Type.TRANSFORM
                     && (node.sampling < .5f || node.transformExtend >= .5f || node.backgroundA > 0f
                     || node.translateUnit >= .5f || node.pivotUnit >= .5f || node.growPixels != 0f);
-            if (node.type.advanced() || node.hasCommon() || !node.expressions.isEmpty()
+            boolean preferCompute = node.type == Type.VIDEO && EngineOptions.current.decoder == EngineOptions.SOFTWARE
+                    || EngineOptions.current.mode == EngineOptions.PRECISION && switch (node.type) {
+                        case BLUR, INVERT, LEVEL, PIXELATE, TRANSFORM, EDGE_DETECT,
+                                THRESHOLD, HSV_ADJUST, CHROMA_KEY -> true;
+                        default -> false;
+                    };
+            if (preferCompute || node.type.advanced() || node.hasCommon() || !node.expressions.isEmpty()
                     || needsSourceProcessing || needsTextureSampling) {
                 TopProgram program = TopProgram.compile(this, id);
                 if (program == null) {
