@@ -1,0 +1,47 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Chroma Drift",
+  "settings": {
+    "width": 1080, "height": 1080, "fps": 30,
+    "durationUnit": "FRAMES", "durationFrames": 180
+  },
+  "selectedNodeId": "palette",
+  "graph": {
+    "previewId": "out", "outputId": "out",
+    "nodes": [
+      {"id": "pulse", "type": "LFO", "name": "Drift", "x": 20, "y": 18,
+        "values": [0, 0.16666667, 1, 0, 0, 0, 0, 0]},
+      {"id": "flow", "type": "NOISE", "name": "Flow", "x": 20, "y": 187,
+        "values": [1.98, 71, 0.235, 4, 1, 0, 1.1, 0.3, -0.16, 1, 0.32, 1, 1],
+        "bindings": {"7": "0.3 + Drift.chan1 * 0.18"}},
+      {"id": "levels", "type": "LEVEL", "name": "Depth", "x": 248, "y": 187,
+        "values": [0, 1.22, 1, 1, 0, 1, 0.03, 0.97, 0]},
+      {"id": "palette", "type": "RAMP", "name": "Palette", "x": 248, "y": 351,
+        "values": [0, 0, 10.2, 0, 2, 0.5, 0.5, 0.029, 0.011, 0.102, 0.93, 0.99, 0.94, 1, 1, 1],
+        "bindings": {"3": "-0.18 + Drift.chan1 * 0.27"}},
+      {"id": "lookup", "type": "LOOKUP", "name": "Contours", "x": 475, "y": 196,
+        "values": [0, 0.5, 0, 1, 1, 0, 0, 0.5, 1, 0.5, 0, 1]},
+      {"id": "light", "type": "RAMP", "name": "Light", "x": 475, "y": 351,
+        "values": [0, 42, 1.25, -0.22, 0, 0.5, 0.5, 1, 0.06, 0.13, 0.01, 0.75, 1, 1, 1, 1]},
+      {"id": "foil", "type": "COMPOSITE", "name": "Foil", "x": 705, "y": 196,
+        "values": [8, 0.98, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]},
+      {"id": "edge", "type": "EDGE_DETECT", "name": "Pearl", "x": 934, "y": 196,
+        "values": [0.12, 0, 1, 1, 1, 0.88, 0.76]},
+      {"id": "hue", "type": "HSV_ADJUST", "name": "Iridescence", "x": 1162, "y": 196,
+        "values": [15, 1.35, 1.25, 120, 360, 0],
+        "bindings": {"0": "18 + Drift.chan1 * 24"}},
+      {"id": "out", "type": "OUTPUT", "name": "Output", "x": 1390, "y": 196}
+    ],
+    "connections": [
+      {"from": "flow", "to": "levels", "input": 0},
+      {"from": "levels", "to": "lookup", "input": 0},
+      {"from": "palette", "to": "lookup", "input": 1},
+      {"from": "lookup", "to": "foil", "input": 0},
+      {"from": "light", "to": "foil", "input": 1},
+      {"from": "foil", "to": "edge", "input": 0},
+      {"from": "edge", "to": "hue", "input": 0},
+      {"from": "hue", "to": "out", "input": 0}
+    ]
+  }
+}
