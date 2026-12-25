@@ -22,36 +22,13 @@ final class StereoPcm {
             throw new IOException("Invalid PCM layout");
         if (rate != sampleRate && sampleRate != 0) finish();
         sampleRate = rate;
-        int size = switch (encoding) {
-            case AudioFormat.ENCODING_PCM_8BIT -> 1;
-            case AudioFormat.ENCODING_DEFAULT, AudioFormat.ENCODING_PCM_16BIT -> 2;
-            case AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3;
-            case AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_32BIT -> 4;
-            default -> throw new IOException("Unsupported PCM encoding");
-        };
+        int size = byteWidth(encoding);
+        if (size == 0) throw new IOException("Unsupported PCM encoding");
+        float[] pair = new float[2];
         source.order(ByteOrder.LITTLE_ENDIAN);
         while (source.remaining() >= channels * size) {
-            float left = read(source, encoding);
-            float right = channels > 1 ? read(source, encoding) : left;
-            if (channels > 2) {
-                float center = read(source, encoding) * .70710678f;
-                left += center;
-                right += center;
-                // Preserve the front pair. For Android 5.1 and 7.1 the next
-                // channel is LFE, then surround pairs in ascending mask order.
-                for (int i = 3; i < channels; i++) {
-                    float surround = read(source, encoding);
-                    if (i == 3) {
-                        left += surround * .5f;
-                        right += surround * .5f;
-                    } else if ((i & 1) == 0) left += surround * .70710678f;
-                    else right += surround * .70710678f;
-                }
-                float divisor = 1.70710678f + (channels >= 4 ? .5f : 0) +
-                        Math.max(0, (channels - 3) / 2) * .70710678f;
-                left /= divisor;
-                right /= divisor;
-            }
+            readPair(source, encoding, channels, pair);
+            float left = pair[0], right = pair[1];
             long now = frames++ * RATE;
             if (rate == RATE) {
                 write(left, right);
@@ -65,6 +42,43 @@ final class StereoPcm {
             previousRight = right;
         }
         if (source.hasRemaining()) throw new IOException("Incomplete PCM frame");
+    }
+
+    static int byteWidth(int encoding) {
+        return switch (encoding) {
+            case AudioFormat.ENCODING_PCM_8BIT -> 1;
+            case AudioFormat.ENCODING_DEFAULT, AudioFormat.ENCODING_PCM_16BIT -> 2;
+            case AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3;
+            case AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_32BIT -> 4;
+            default -> 0;
+        };
+    }
+
+    /** Use the same stereo downmix for both file metering and audio playback. */
+    static void readPair(ByteBuffer source, int encoding, int channels, float[] out) {
+        float left = read(source, encoding);
+        float right = channels > 1 ? read(source, encoding) : left;
+        if (channels > 2) {
+            float center = read(source, encoding) * .70710678f;
+            left += center;
+            right += center;
+            // Preserve the front pair. For Android 5.1 and 7.1 the next
+            // channel is LFE, then surround pairs in ascending mask order.
+            for (int i = 3; i < channels; i++) {
+                float surround = read(source, encoding);
+                if (i == 3) {
+                    left += surround * .5f;
+                    right += surround * .5f;
+                } else if ((i & 1) == 0) left += surround * .70710678f;
+                else right += surround * .70710678f;
+            }
+            float divisor = 1.70710678f + (channels >= 4 ? .5f : 0) +
+                    Math.max(0, (channels - 3) / 2) * .70710678f;
+            left /= divisor;
+            right /= divisor;
+        }
+        out[0] = left;
+        out[1] = right;
     }
 
     private static float read(ByteBuffer data, int encoding) {

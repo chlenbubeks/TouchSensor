@@ -237,6 +237,7 @@ public final class ScreenSessionService extends Service {
         Mode mode = outputMode(program.screenInput, selectedApp);
         requireOverlayPermission(context);
         if (program.deviceInput) {
+            if (program.gyroInput) throw new IllegalArgumentException(TopProgram.gyroHint());
             throw new IllegalArgumentException(tr("Overlay output does not support graphs with a camera or microphone", "Вывод поверх приложений не поддерживает графы с камерой или микрофоном"));
         }
         Intent consent = program.screenInput ? checkedConsent(resultCode, resultData) : null;

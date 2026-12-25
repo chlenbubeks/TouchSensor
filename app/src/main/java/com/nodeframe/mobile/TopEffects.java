@@ -291,7 +291,7 @@ public final class TopEffects {
             opaqueBox(input, output, lines, length, lineStep, pixelStep, offsets, extend);
             return;
         }
-        if (EngineOptions.current.mode != EngineOptions.COMPATIBLE && input.length >= 65536
+        if (EngineOptions.effective().mode != EngineOptions.COMPATIBLE && input.length >= 65536
                 && NativeRaster.apply(input, output, lines, length, pixelStep != 1 || lineStep == 1 && length > 1,
                         offsets, weights, total, extend)) return;
         for (int line = 0; line < lines; line++) {

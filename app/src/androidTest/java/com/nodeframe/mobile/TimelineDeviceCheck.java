@@ -22,7 +22,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -57,12 +56,15 @@ public final class TimelineDeviceCheck extends Instrumentation {
             if ("all".equals(mode) || "art".equals(mode)) graphics();
             if ("all".equals(mode) || "video".equals(mode)) export(false);
             if ("all".equals(mode) || "audio".equals(mode)) export(true);
+            if ("all".equals(mode) || "delivery".equals(mode))
+                DeliveryDeviceCheck.run(getTargetContext(), this::report);
             check(
                     "all".equals(mode)
                             || "ui".equals(mode)
                             || "art".equals(mode)
                             || "video".equals(mode)
                             || "audio".equals(mode)
+                            || "delivery".equals(mode)
                             || "regression".equals(mode),
                     "unknown mode");
             result.putString("stream", "PASS TimelineDeviceCheck " + mode + "\n");
@@ -221,10 +223,7 @@ public final class TimelineDeviceCheck extends Instrumentation {
         Context ctx = getTargetContext();
         File dest = File.createTempFile("check-", ".mp4", ctx.getCacheDir());
         String uri = "content://device-check/" + UUID.randomUUID();
-        File tone =
-                new File(
-                        ctx.getCacheDir(),
-                        UUID.nameUUIDFromBytes(uri.getBytes(StandardCharsets.UTF_8)) + ".tlpcm");
+        File tone = new TimelineAudio(ctx).cacheFile(uri);
         try {
             int size = 256, fps = 30, frames = 12;
             Timeline cut =
@@ -234,10 +233,14 @@ public final class TimelineDeviceCheck extends Instrumentation {
                 // Start with a known decoded 44.1 kHz buffer and test mixing and encoding
                 // independently of a picker.
                 int samples = TimelineAudio.RATE * frames / fps;
-                ByteBuffer pcm = ByteBuffer.allocate(samples * 2).order(ByteOrder.LITTLE_ENDIAN);
-                for (int i = 0; i < samples; i++)
-                    pcm.putShort(
-                            (short) (10000 * Math.sin(2 * Math.PI * i * 440 / TimelineAudio.RATE)));
+                ByteBuffer pcm =
+                        ByteBuffer.allocate(samples * TimelineAudio.STRIDE)
+                                .order(ByteOrder.LITTLE_ENDIAN);
+                for (int i = 0; i < samples; i++) {
+                    short sample =
+                            (short) (10000 * Math.sin(2 * Math.PI * i * 440 / TimelineAudio.RATE));
+                    pcm.putShort(sample).putShort((short) -sample);
+                }
                 try (FileOutputStream out = new FileOutputStream(tone)) {
                     out.write(pcm.array());
                 }

@@ -56,6 +56,10 @@ final class GraphHistory {
         return true;
     }
 
+    void collectSnapshots(List<String> sink) {
+        for (Revision r : revisions) sink.add(r.json);
+    }
+
     boolean canUndo() { return cursor > 0; }
     boolean canRedo() { return cursor + 1 < revisions.size(); }
 

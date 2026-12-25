@@ -23,7 +23,7 @@ final class TimelineRenderer implements AutoCloseable {
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final TopProgram.Session.BitmapCache<String> stills = new TopProgram.Session.BitmapCache<>(
             4, Math.min(64L << 20, Runtime.getRuntime().maxMemory() / 5));
-    final EngineOptions options = EngineOptions.current;
+    final EngineOptions options = EngineOptions.effective();
     final EngineOptions.Frames seekCache = new EngineOptions.Frames();
     final LruCache<String, MovieSource> fallback =
             new LruCache<>(3) {
@@ -101,7 +101,8 @@ final class TimelineRenderer implements AutoCloseable {
         if (!image && c.optInt("freeze", -1) < 0 && !active(c, frame)) {
             int offset = frame - start(c);
             int raw = c.optInt("in") + (c.optBoolean("reverse") ? len(c) - 1 - offset : offset);
-            sample = Math.max(0, Math.min(c.optInt("sourceFrames", len(c)) - 1, raw));
+            sample = c.has(Retime.FIELD) ? (int)Retime.of(c).position(c,offset)
+                    : Math.max(0, Math.min(c.optInt("sourceFrames", len(c)) - 1, raw));
         }
         int edge = Math.max(w, h);
         if (!export && (proxy == 360 || proxy == 540 || proxy == 720)) edge = proxy;
@@ -175,10 +176,14 @@ final class TimelineRenderer implements AutoCloseable {
     }
 
     Bitmap render(Timeline t, int at, int w, int h) throws IOException {
+        return render(t,at,w,h,false);
+    }
+
+    Bitmap render(Timeline t,int at,int w,int h,boolean transparent)throws IOException {
         video.beginPicture();
         float[] levels = audio.bands(t, at);
         Bitmap result = blank(w, h);
-        result.eraseColor(Color.BLACK);
+        if (!transparent) result.eraseColor(Color.BLACK);
         if (t != lastProject || lanes.size() != t.clips.length()) {
             graphKeys.clear();
             lastProject = t;
@@ -203,6 +208,7 @@ final class TimelineRenderer implements AutoCloseable {
             }
             if (a == null
                     && MotionClip.graphic(c)
+                    && !LayerMotion.extra(c)
                     && !MotionLayers.enabled(c)
                     && MotionRig.drawGraphic(c, result, at, t.fps, levels)) continue;
             Bitmap layer;
@@ -236,8 +242,10 @@ final class TimelineRenderer implements AutoCloseable {
             }
         }
         if (!result.isMutable()) result = result.copy(Bitmap.Config.ARGB_8888, true);
-        new Canvas(result).drawColor(Color.BLACK, PorterDuff.Mode.DST_OVER);
-        result.setHasAlpha(false);
+        if(!transparent) {
+            new Canvas(result).drawColor(Color.BLACK, PorterDuff.Mode.DST_OVER);
+            result.setHasAlpha(false);
+        }
         return result;
     }
 
@@ -399,6 +407,7 @@ final class TimelineRenderer implements AutoCloseable {
             cv.drawBitmap(cur, 0, 0, null);
             cur = out;
         }
+        if(LayerMotion.extra(c))return LayerMotion.render(t,c,cur,back,offset,bands,paint);
         return MotionRig.render(c, cur, back, adjust, offset, t.fps, bands, paint);
     }
 

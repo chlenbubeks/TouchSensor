@@ -45,9 +45,16 @@ final class GeoScene {
         final int[] indices;
         private final Bounds bounds;
         private final float red, green, blue;
+        final GeoSurface surface;
 
         private Mesh(float[] positions, float[] normals, int[] indices, Bounds bounds,
                      float red, float green, float blue) {
+            this(positions,normals,indices,bounds,red,green,blue,null);
+        }
+        private Mesh(float[] positions,float[] normals,int[] indices,Bounds bounds,
+                     float red,float green,float blue,GeoSurface material) {
+            if(material!=null&&material.attrs.length!=positions.length/3*GeoSurface.STRIDE)throw Timeline.invalid();
+            this.surface=material;
             this.positions = positions;
             this.normals = normals;
             this.indices = indices;
@@ -68,7 +75,7 @@ final class GeoScene {
 
         private Mesh color(float newRed, float newGreen, float newBlue) {
             if (red == newRed && green == newGreen && blue == newBlue) return this;
-            return new Mesh(positions, normals, indices, bounds, newRed, newGreen, newBlue);
+            return new Mesh(positions, normals, indices, bounds, newRed, newGreen, newBlue,surface);
         }
     }
 
@@ -86,7 +93,13 @@ final class GeoScene {
     Bounds bounds() { return bounds; }
 
     static Mesh meshLike(Mesh source, float[] positions, float[] normals, int[] indices) {
-        return new Mesh(positions, normals, indices, Bounds.measure(positions), source.red, source.green, source.blue);
+        return meshLike(source,positions,normals,indices,source.surface);
+    }
+    static Mesh meshLike(Mesh source,float[] positions,float[] normals,int[] indices,GeoSurface material){
+        return new Mesh(positions,normals,indices,Bounds.measure(positions),source.red,source.green,source.blue,material);
+    }
+    static Mesh imported(float[] positions,float[] normals,int[] indices,float[] tint,GeoSurface material){
+        return new Mesh(positions,normals,indices,Bounds.measure(positions),tint[0],tint[1],tint[2],material);
     }
 
     static GeoScene evaluate(GraphDocument.Step step, GeoScene[] inputs) {
@@ -102,6 +115,7 @@ final class GeoScene {
             case GEO_NULL -> first(inputs);
             case GEO_SWITCH -> input(inputs, switchPort(step));
             case GEO_COPY -> first(inputs).copy(step);
+            case GEO_FIELD -> first(inputs).field(step,input(inputs,1));
             case GEO_MIRROR -> first(inputs).mirror(step);
             case GEO_ALIGN -> first(inputs).align(step);
             case GEO_SUBDIVIDE, GEO_WELD, GEO_FLAT_NORMALS, GEO_REVERSE, GEO_TRIANGLE_FILTER ->
@@ -165,7 +179,7 @@ final class GeoScene {
         return transform(tx, ty, tz, rx, ry, rz, sx, sy, sz);
     }
 
-    private GeoScene transform(double tx, double ty, double tz, double rx, double ry, double rz,
+    GeoScene transform(double tx, double ty, double tz, double rx, double ry, double rz,
                                double sx, double sy, double sz) {
         if (meshes.isEmpty()) return this;
         if (tx == 0 && ty == 0 && tz == 0 && rx == 0 && ry == 0 && rz == 0 && sx == 1 && sy == 1 && sz == 1) {
@@ -209,9 +223,45 @@ final class GeoScene {
                     indices[i + 2] = swap;
                 }
             }
-            transformed.add(new Mesh(positions, normals, indices, Bounds.measure(positions), mesh.red, mesh.green, mesh.blue));
+            transformed.add(meshLike(mesh, positions, normals, indices));
         }
         return new GeoScene(transformed);
+    }
+
+    private GeoScene field(GraphDocument.Step step,GeoScene center){
+        if(meshes.isEmpty())return this;
+        double x=step.safeValue(0),y=step.safeValue(1),z=step.safeValue(2);
+        double radius=Math.max(.0001,step.safeValue(3));
+        if(center!=null&&!center.meshes.isEmpty()){
+            Bounds b=center.bounds;
+            x+=(b.minX+b.maxX)*.5;y+=(b.minY+b.maxY)*.5;z+=(b.minZ+b.maxZ)*.5;
+            if(step.safeValue(18)>=.5)radius=Math.max(.0001,.5*Math.max(b.maxX-b.minX,Math.max(b.maxY-b.minY,b.maxZ-b.minZ)));
+        }
+        List<Mesh> result=new ArrayList<>();
+        for(Mesh m:meshes){
+            Bounds b=m.bounds;
+            double cx=(b.minX+b.maxX)*.5,cy=(b.minY+b.maxY)*.5,cz=(b.minZ+b.maxZ)*.5;
+            double dist=Math.hypot(cx-x,Math.hypot(cy-y,cz-z));
+            if(dist>=radius){result.add(m);continue;}
+            double u=Math.min(1,(1-dist/radius)/Math.max(.0001,1-channel(step,4)));
+            u=switch(Math.round(step.safeValue(17))){
+                case 1->u;
+                case 2->1;
+                case 3->.5-.5*Math.cos(Math.PI*u);
+                default->u*u*(3-2*u);
+            };
+            double k=u*limit(step.safeValue(5),-100,100,1);
+            double rx=k*angle(step,9),ry=k*angle(step,10),rz=k*angle(step,11);
+            Rotation r=new Rotation(rx,ry,rz);
+            double s=Math.max(.0001,Math.min(1000,1+k*(step.safeValue(12)-1)));
+            double tx=cx-s*r.x(cx,cy,cz)+k*step.safeValue(6);
+            double ty=cy-s*r.y(cx,cy,cz)+k*step.safeValue(7);
+            double tz=cz-s*r.z(cx,cy,cz)+k*step.safeValue(8);
+            Mesh q=new GeoScene(Collections.singletonList(m)).transform(tx,ty,tz,rx,ry,rz,s,s,s).meshes.get(0);
+            float f=(float)Math.min(1,Math.abs(k)*channel(step,13));
+            result.add(q.color(q.red+(channel(step,14)-q.red)*f,q.green+(channel(step,15)-q.green)*f,q.blue+(channel(step,16)-q.blue)*f));
+        }
+        return new GeoScene(result);
     }
 
     private GeoScene copy(GraphDocument.Step step) {

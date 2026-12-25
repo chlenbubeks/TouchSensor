@@ -19,18 +19,40 @@ import java.util.function.BooleanSupplier;
 final class TimelineAudio {
     static final int RATE = 44100, STEP = 441, STRIDE = 4;
     private static final int BLOCK = 4096;
-    private final int profile = EngineOptions.current.decoder;
+    private final int profile = EngineOptions.effective().decoder;
     private final Context app;
     private final ConcurrentHashMap<String, Sound> sounds = new ConcurrentHashMap<>();
 
+    private final DeliveryInputs.Versions versions;
+
     TimelineAudio(Context c) {
+        this(c, DeliveryInputs.Versions.UNCHECKED);
+    }
+
+    TimelineAudio(Context c, DeliveryInputs.Versions versions) {
         app = c.getApplicationContext();
+        this.versions = versions;
     }
 
     static final class Sound {
         final File file;
         final int count;
         final float[][] levels;
+        final LinkedHashMap<String,float[]> custom=new LinkedHashMap<String,float[]>(6,.75f,true){
+            protected boolean removeEldestEntry(Map.Entry<String,float[]> e){return size()>4;}
+        };
+        synchronized float level(AudioBand band,int frame,int fps){
+            float[] bins=custom.get(band.key);
+            if(bins==null){
+                try{bins=band.analyze(file,count);}catch(IOException ex){throw new IllegalStateException("Band analysis",ex);}
+                custom.put(band.key,bins);
+            }
+            int a=(int)((long)frame*100/fps);
+            int b=(int)Math.max(a+1,(frame+1L)*100/fps);
+            float peak=0;
+            for(int i=Math.max(0,a);i<Math.min(b,bins.length);i++)peak=Math.max(peak,bins[i]);
+            return peak;
+        }
 
         Sound(File src, BooleanSupplier stop) throws IOException {
             file = src;
@@ -120,7 +142,7 @@ final class TimelineAudio {
     File cacheFile(String uri) {
         // Never misread the old mono cache as stereo, or reuse samples
         // produced by a different decoder after changing settings.
-        String key = "stereo1:" + profile + ":" + uri;
+        String key = "stereo1:" + profile + ":" + versions.key(uri);
         return new File(app.getCacheDir(), UUID.nameUUIDFromBytes(
                 key.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".tl2pcm");
     }
@@ -237,16 +259,24 @@ final class TimelineAudio {
     }
 
     float[] bands(Timeline project, int at) {
-        float[] levels = new float[3];
+        JSONObject frequencies=project.data.optJSONObject("frequencyBands");
+        JSONObject root=project.data.optJSONObject("mixer");
+        float[] levels = new float[frequencies==null?3:7];
         for (int i = 0; i < project.clips.length(); i++) {
             JSONObject c = project.clips.optJSONObject(i);
             if (track(c) >= 0 || !active(c, at) || !project.enabled(track(c))) continue;
             Sound a = get(c);
             if (a == null) continue;
             int point = source(c, at);
+            float gain=f(c,"gain",1)*MixBus.gain(root,MixBus.group(root,c));
+            if(gain<=0)continue;
+            if(frequencies!=null)for(int j=3;j<=6;j++){
+                JSONObject def=frequencies.optJSONObject(""+j);
+                if(def!=null)levels[j]=clamp(levels[j]+a.level(new AudioBand(def),point,project.fps)*3*gain);
+            }
             for (int j = 0; j < 3; j++)
                 levels[j] =
-                        clamp(levels[j] + a.peak(j + 1, point, project.fps) * 3 * f(c, "gain", 1));
+                        clamp(levels[j] + a.peak(j + 1, point, project.fps) * 3 * gain);
         }
         return levels;
     }
@@ -256,6 +286,8 @@ final class TimelineAudio {
         final List<JSONObject> clips;
         final Map<Sound, RandomAccessFile> readers = new HashMap<>();
         final long samples;
+        final MixBus.Duck duck;
+        final Map<Sound,MixBus.Page> pages=new HashMap<>();
         final byte[] part = new byte[BLOCK * STRIDE];
         final float[] buffer = new float[BLOCK * 2];
 
@@ -264,6 +296,7 @@ final class TimelineAudio {
             clips = t.ordered();
             clips.removeIf(c -> track(c) >= 0 || !t.enabled(track(c)));
             samples = pos(t.duration());
+            duck=new MixBus.Duck(TimelineAudio.this,t,clips);
         }
 
         long pos(int frame) {
@@ -285,16 +318,39 @@ final class TimelineAudio {
                 }
                 int d = (int) Math.max(0, from - p), num = (int) Math.min(count - d, until - p - d);
                 boolean rev = c.optBoolean("reverse");
+                int group=MixBus.group(duck.root,c);
+                float gain=f(c,"gain",1)*MixBus.gain(duck.root,group);
+                if(gain==0)continue;
+                float pan=f(MixBus.bus(duck.root,group),"pan",0);
+                float left=gain*clamp(1-pan),right=gain*clamp(1+pan);
+                Retime map=Retime.of(c);
+                if(map!=null){
+                    MixBus.Page page=pages.get(s);
+                    if(page==null){page=new MixBus.Page(r,s.count);pages.put(s,page);}
+                    int off=c.optInt("timeOffset");
+                    double fp=project.fps/(double)RATE;
+                    long anchor=pos(start(c)-off);
+                    double prev=map.boundary(c,(p+d-anchor)*fp-off)/fp;
+                    for(int i=0;i<num;i++){
+                        long cursor=p+d+i;
+                        double next=map.boundary(c,(cursor+1-anchor)*fp-off)/fp;
+                        float m=group==MixBus.MUSIC?duck.at(cursor):1;
+                        page.read(prev-(rev?1:0),next-prev,buffer,(d+i)*2,left*m,right*m);
+                        prev=next;
+                    }
+                    continue;
+                }
                 long offset = pos(c.optInt("in")) + (rev ? until - (p + d + num) : p + d - from);
                 if (offset >= s.count || offset < 0 || num < 1) continue;
                 int n = (int) Math.min(num, s.count - offset);
                 r.seek(offset * STRIDE);
                 r.readFully(part, 0, n * STRIDE);
-                float gain = f(c, "gain", 1);
+
                 for (int i = 0; i < n; i++) {
                     int target = (d + (rev ? num - i - 1 : i)) * 2, k = i * STRIDE;
-                    buffer[target] += gain * ((part[k] & 255) | (part[k + 1] << 8));
-                    buffer[target + 1] += gain * ((part[k + 2] & 255) | (part[k + 3] << 8));
+                    float m=group==MixBus.MUSIC?duck.at(p+target/2):1;
+                    buffer[target] += left*m * ((part[k] & 255) | (part[k + 1] << 8));
+                    buffer[target + 1] += right*m * ((part[k + 2] & 255) | (part[k + 3] << 8));
                 }
             }
             for (int i = 0; i < count * 2; i++) {

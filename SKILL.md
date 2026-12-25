@@ -3,15 +3,102 @@ name: touchsensor
 description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.5 for AI agents and developers
+# TouchSensor 1.6 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-**Quick links** · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--102-types) · [MATH](#math--16-types) · [AUDIO](#audio--7-types) · [GEO](#geo--29-types)
+**Quick links** · [Authoring for 1.6](#authoring-for-16) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--103-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
 
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
+
+### Authoring for 1.6
+
+The fastest safe workflow is to choose a project type, copy a matching example, modify the smallest possible set of fields and reopen the saved result. Use [the machine-readable catalog](docs/nodes.json) for all 161 node IDs, 968 fixed parameter slots, channel names and choice values. [The Russian catalog](docs/nodes.ru.json) uses the same keys. For a `TRANSFORM` use the named fields under `named`. A `PLUGIN` gets its inputs and parameters from its embedded manifest. Read `common` separately. Never translate JSON keys or type IDs.
+
+| Goal | Start here | Inspect or change |
+| --- | --- | --- |
+| Move a field of objects with a finger | [Phase Array](examples/phase-array.touchsensor.json) | `FieldPad` drives two fields and the camera. `Palette` reads CSV. |
+| Use a textured model and phone angles | [Gyro Knot](examples/gyro-knot.touchsensor.zip) | `Tilt` starts in fixed mode for repeatable renders. Select an object inside `Knot`. |
+| Render an animated landscape | [First Light](examples/first-light.touchsensor.zip) | `Camera` uses `Time.seconds`. A GLB carries 45,418 vertices and 89,808 triangles. |
+| Draw a transparent data overlay | [Ridge Line](examples/ridge-line.touchsensor.json) | Replace the single table `Ascent`, then inspect the six views. |
+| Combine that overlay and footage | [North Ridge](examples/north-ridge.touchsensor.zip) | The video is inside the package. Inspect the clip’s `nodes`, eight Y curves, `speedMap` and `beatGrid`. |
+| Animate letters and warped layers | [Signal Relay](examples/signal-relay.touchsensor.json) | Inspect `art`, `parentId`, `xyPad`, `mesh`, `linkId` and the per-clip strengths. |
+
+#### A small complete Nodes project
+
+This 90-frame test drives a circle from live XY values and its radius from four CSV rows. The TOP output has a transparent background. Change the pad or record a gesture. A binding refers to a **name** and connections use **IDs**. Output binding keys on a node are strings containing zero-based parameter indices.
+
+```json
+{
+  "format":"TouchSensorProject","version":2,"name":"Orbit sample",
+  "settings":{"width":1280,"height":720,"fps":30,"durationUnit":"FRAMES","durationFrames":90},
+  "selectedNodeId":"pad",
+  "graph":{
+    "previewId":"out","outputId":"out",
+    "nodes":[
+      {"id":"pad","name":"Control","type":"MATH_PAD","x":0,"y":0,"values":[0.5,0.5,120]},
+      {"id":"csv","name":"Radii","type":"MATH_TABLE","x":0,"y":174,
+       "text":"Radius\n0.08\n0.24\n0.14\n0.08\n","values":[0,30,0,0,1,1,0]},
+      {"id":"dot","name":"Disc","type":"CIRCLE","x":235,"y":72,
+       "values":[0.5,0.5,0.08,0.08,0,0,0.46,1,0.78,1],
+       "bindings":{"0":"0.2 + Control.x * 0.6","1":"0.8 - Control.y * 0.6","2":"Radii.chan1","3":"Radii.chan1"}},
+      {"id":"out","name":"Output","type":"OUTPUT","x":470,"y":72}
+    ],
+    "connections":[{"from":"dot","to":"out","input":0}]
+  }
+}
+```
+
+- **Authoring a take.** A `MATH_PAD` has X and Y in [0,1], with Y increasing upward, followed by record BPM. Recording creates two ordinary `MATH_ANIMATION` nodes. For editable takes, leave an axis unbound or use an unmodified single reference such as `PathX.chan1`. Each axis needs its own curve without an input wire, gain 1 and offset 0. Apply gain or arithmetic at the **destination**. Never persist a live override. Punch replaces the intersecting four-beat bar and preserves the other frames.
+- **Sensor.** `MATH_GYRO` takes live, gain, smoothing in ms and three fixed angles. A portable default is `[0,1,70,0,0,0]`. In a live edit, set the reference pose, then freeze the displayed angles for offline rendering. Fixed angular velocities are zero. Mapping `Tilt.pitch` and `Tilt.roll` into camera X and Y changes position, so include distance and an appropriate multiplier.
+- **Table.** Store UTF-8 data in `text`. Use a header line for CSV, an array of objects for JSON, an array of rows with headers, or an object whose `rows` or `data` contains such an array. Keep cells flat. Limits are 1 MiB, 128 columns, 100,000 cells and 8,192 characters per cell. `MATH_TABLE` sends up to six numeric columns starting at the selected column. Its optional numeric input supplies a row index. A `TOP_TABLE` can own its own data, accept an index or share a `MATH_TABLE`. Shared timing comes from the input. Use column −1 to follow it, or a zero-based column to show another field. The view modes are text, number, bars and line. Use manual Y limits for stable charts. The last three parameters set area opacity, bold and reveal.
+- **Frequency.** Connect `AUDIO_FILE` or `AUDIO_IN` to `AUDIO_BAND`. A useful starting point for bass is `[45,85,12,175,1]`. Bind `Bass.chan1` to several destinations with distinct gain. Microphone and motion sensors are live inputs. Use recorded assets or fixed data for repeatability.
+- **Geometry.** `GEO_GLB` needs a self-contained glTF 2.0 binary, triangles, embedded PNG/JPEG and a real picker URI or packed asset. Select all with 0 or a named part via the inspector. Use the authored transform with normalization off. A scene fits 60,000 vertices, 90,000 triangles and 128 meshes, also subject to texture memory. Bake skinning, animation, compression and external dependencies beforehand. `GEO_FIELD` transforms each mesh about its own center. Feed individual copies on input 0 and optionally a moving center on input 1. Parameters 0–5 define center, radius, inner fraction and strength. Parameters 6–12 move, rotate and scale. Parameters 13–18 control tint, falloff and second-input radius. Send GEO through `GEO_RENDER` to obtain a TOP.
+- **Inspect a wire.** Tap the connection to check the latest numeric value and two seconds of live samples, or open RGB/alpha on a TOP. UI history does not belong in the project.
+
+#### A small complete Timeline project
+
+This example moves a layer with two curves and applies a shutter. The same XY assignment can drive several properties. Clip time starts at zero and the cut clock is `timeOffset + localFrame`. In the project clock, quarter-note spacing at 30 fps and 120 BPM is 15 frames. The grid rounds each absolute position independently.
+
+```json
+{
+  "format":"TouchSensor.Timeline","version":1,"name":"Pad practice",
+  "width":960,"height":540,"fps":30,"videoTracks":2,"audioTracks":1,
+  "beatGrid":{"snap":true,"sub":2,"tempo":[{"frame":0,"bpm":120},{"frame":60,"bpm":100}]},
+  "clips":[
+    {"id":"base","name":"Ink","kind":"solid","track":0,"start":0,"frames":120,"in":0,"color":-15657956,"fx":[]},
+    {"id":"card","name":"Jade","kind":"solid","track":1,"start":0,"frames":120,"in":0,
+     "color":-6357041,"fx":[],"zoom":0.32,"shutter":180,"shutterSamples":8,
+     "xyPad":{"curves":{
+       "x":[{"frame":0,"value":0,"shape":"Smooth"},{"frame":60,"value":1,"shape":"Smooth"},{"frame":119,"value":0}],
+       "y":[{"frame":0,"value":0.5,"shape":"Smooth"},{"frame":60,"value":1,"shape":"Smooth"},{"frame":119,"value":0.5}]}},
+     "xyRoutes":{
+       "angle":{"axis":0,"min":-22,"max":22},
+       "x":{"axis":0,"min":-0.2,"max":0.2},
+       "zoom":{"axis":1,"min":0,"max":0.18,"add":true}}}
+  ],
+  "markers":[{"at":60,"name":"Turn","color":-11521}]
+}
+```
+
+#### Timeline fields and edit rules
+
+1. **Clocks and tempo.** `beatGrid.tempo` stores `{frame,bpm}` sections. A section begins a new 4/4 bar. `sub` 1 marks quarters and 2 marks eighths. `snap` controls key snapping. Keep 20–400 BPM, at most 4,096 tempo points. For a clip with existing media, place `speedMap` on that video or audio clip, for example `{"base":0,"origin":0,"rate":1,"curves":{"rate":[{"frame":0,"value":0.5,"shape":"Smooth"},{"frame":60,"value":1.5}]}}`. The renderer integrates rate over time. `base` is the source boundary at `origin`, both in frame units at project FPS. For reverse, use the upper exclusive boundary. Use 0.05–16× and at most 16,384 rate keys. A speed change alters the pitch of time-mapped audio. To line up a hit, use **Align source frame here** and apply the timing to matching audio. Keep `sourceFrames` accurate. Trimming and splitting preserve the original clock.
+2. **Pad routes.** Put `xyPad` on the clip. Put `xyRoutes` on the parameter owner, for example a clip, its `art` or an effect. Use `axis` 0 or 1, `min`, `max` and optional `add`. Evaluation order is ordinary value and keys, then XY, then audio modulation. Never store the temporary `live` member. For linked cards keep IDs stable.
+3. **Parents and effects.** `parentId` refers to another picture clip's ID or the shared `motionRoot` of split pieces. Preserve this root when splitting, drop it on independent duplication and reject missing parents or cycles. Keep chain length at most 48. A linked effect is a full `fx[]` object on each clip with the same unique `linkId`. Keep `graph` and all node IDs consistent. Use a different `mix` from 0 to 1 on each copy. Mix, bypass, animation and audio can differ. The app propagates edits made in its inspector. When editing raw JSON, update the shared graph in every copy.
+4. **Deformation.** `mesh` stores `side` and `keys`. Each key has `frame` and a flat row-major `xy` array of `2 × side²` normalized coordinates. The UI offers 3, 4, 5, 6 and 8. The reader accepts 2–12. `plane` stores eight coordinates per key, ordered top left, top right, bottom right, bottom left. The identity is `[0,0,1,0,1,1,0,1]`. `stabilize` stores corrections, `crop`, `auto` and `amount`. Analyze again after changing the footage or its timing. Check tracked corners after occlusion. `shutterSamples` from 2 to 32 averages subframe poses. Default `shutter` 180° covers half a frame. Set one sample to switch it off. This models layer motion, including animated warps.
+5. **Type and charts.** Set `art.letterField` true on a text graphic. Use `letterSweep` false to key `letterCenter`, or true to run the automatic sweep. Adjust `letterRadius`, `letterFalloff` (`Smooth`, `Linear`, `Hard`, `Cosine`), `letterLift`, `letterSlide`, `letterWidth`, `letterHeight`, `letterAngle`, `letterOpacity` and `letterTint`. Use `art.table` with `raw`, `column`, `step`, `offset`, `loop` and for charts `interpolate` and `count`. In a clip graph, Data View can be composited above `IMAGE` with `uri` set to `clip:A`. The first Composite input is foreground in Over. The other input carries the underlying clip.
+6. **Mixer and frequency control.** Set root `"mixer":{"tracks":{"-1":1,"-2":2,"-3":3},"1":{"gain":1,"pan":0},"2":{"gain":0.8},"duck":0.65,"threshold":0.055,"attack":30,"release":320}` for three existing audio tracks. Group 0 is main, 1 voice, 2 music, 3 effects. `solo` is a group ID or −1. `mute` is a group flag. Voice ducks music. Durations are in ms. For F1 add root `"frequencyBands":{"3":{"low":45,"high":85,"attack":12,"release":180}}` and place `"bands":{"zoom":{"band":3,"gain":0.18}}` on a clip. F1–F4 use indices 3–6. Share a definition across the project with a separate gain per binding.
+
+#### Storage and delivery in 1.6
+
+- Use `.touchsensor.json` for manual changes. For file-backed scenes choose **Pack with media…** and reopen via **Open project archive**. A `.touchsensor.zip` contains `manifest.json`, `project.json`, payloads under `media/` and `luts/` and a final `complete.json`. The app assigns local URIs and LUT IDs on import. Plugin definitions stay embedded. Use `PortableProject.write` and `read` to rebuild or verify packages. Preserve archive order. Never invent file authorizations, package host paths or persist live capture sessions.
+- To export data, choose **More export options**. Resumable MP4 and the format queue keep a frozen project in private storage and verify full source checksums on restart. Resume the saved job from **Projects**. Some stateful nodes replay frames to restore history before encoding more video. Transparent ZIP output contains numbered RGBA PNGs and `sequence.json`, straight sRGB alpha, no soundtrack. Use transparent project backgrounds and remove opaque bottom layers first.
+- HDR is opt-in. Match source and project FPS. Use compatible 10-bit BT.2020 PQ or HLG, a supported HEVC Main 10 encoder and Android 13+ for HDR retention. Use supported SDR tone mapping on Android 10+ via GL or Android 12+ via codec. Only single-source linear graphs or contiguous video cuts with the supported transforms and effects pass this pipeline. It rejects unsupported composites and checks the output bitstream and timestamps. Do not promise HDR for arbitrary graphs.
+- Run the [host tests](tools/export-check/README.md) for a reproducible round trip. Real picker access, orientation and hardware HDR still require a compatible physical device.
+
 
 ### Rendering engine in 1.5
 
@@ -201,7 +288,7 @@ Picture Frame graphs use the effect-level `fitMedia` flag to preserve the full s
 [Signal Bloom](examples/signal-bloom.touchsensor.json) contains nine 54-frame clips and eight transitions. It runs for 16.2 seconds at 30 FPS without external media. Open **Projects → Examples → Signal Bloom**. Tap the transition icon at a cut. Hold a tile to preview it on the current frame and tap once to apply.
 
 - The gallery contains 100 built-in effects. `TimelineGraph.LIBRARY` defines 16 basics and `TimelineLooks.make(id, offset, length)` builds the other 84, with preset IDs 0–83. Copy the actual effect from an example or generator. Preserve its `graph`, `name`, position and length. `look` identifies the original preset. The ID alone cannot reconstruct the graph. Save the modified graph after editing.
-- The Timeline graph editor supports 63 TOPs. Check `TimelineGraph` for supported types. Preserve `clip:A` and `clip:B` paths, output and wiring. `TimelineLooks.transition(index, frames)` builds eight transition graphs with indices 0–7. `Progress` runs from 0 to 1. Verify clean A and B endpoints and a visible effect at the midpoint.
+- The Timeline graph editor supports 64 addable TOPs, plus Table and Timeline from MATH. Check `TimelineGraph` for supported types. Preserve `clip:A` and `clip:B` paths, output and wiring. `TimelineLooks.transition(index, frames)` builds eight transition graphs with indices 0–7. `Progress` runs from 0 to 1. Verify clean A and B endpoints and a visible effect at the midpoint.
 - The optional root field `"disabledTracks":{"0":true,"-1":true}` hides V1 and mutes A1. For V2 and A2 use keys `"1"` and `"-2"`. This affects preview and export. Muted audio is excluded from the mix and frequency bindings. Remove a key to re-enable that track.
 - After changing the gallery or graphs, run `bash tools/export-check/run.sh` as described in `tools/export-check/README.md`. `TimelineLookCheck` and `TimelineCheck` compare results on the JVM. Test gestures, real media decoding and hardware export on a phone separately.
 
@@ -261,7 +348,7 @@ For a multitrack edit, use the standalone `TouchSensor.Timeline` root format, ve
 
 ### Montage in 0.9
 
-For sequences inside a graph, use [TOP_MONTAGE](#top_montage). [Prism Cut](examples/prism-cut.touchsensor.json) demonstrates generators and effects without external media. Open **Projects → Examples → Prism Cut**. For your own media, choose **Projects → New montage**. The editor has 154 node types including 102 TOPs.
+For sequences inside a graph, use [TOP_MONTAGE](#top_montage). [Prism Cut](examples/prism-cut.touchsensor.json) demonstrates generators and effects without external media. Open **Projects → Examples → Prism Cut**. For your own media, choose **Projects → New montage**. The editor has 161 node types including 103 TOPs.
 
 ### Interface and export folder in 0.8.9
 
@@ -668,6 +755,10 @@ Choose **Duplicate node** at the bottom of the inspector. The copy gets a unique
 
 | Source nodes | Channel names and meaning |
 | --- | --- |
+| `MATH_PAD` | `x` equals `chan1` and `y` equals `chan2`. Up is positive Y. Assign either axis to multiple destinations. |
+| `MATH_TABLE` | `chan1` to `chan6` read six consecutive numeric columns starting with the selected column. |
+| `MATH_GYRO` | `pitch`, `roll`, `yaw` are angles in degrees. `wx`, `wy`, `wz` measure degrees per second. Fixed mode has zero angular rates. |
+| `AUDIO_BAND` | `chan1` is the smoothed amplitude of the chosen frequency range after gain. |
 | `MATH_CONSTANT`, `MATH_NULL`, `MATH_OP`, `MATH_RANGE` | `chan1`–`chan6` in index order. `value` aliases `chan1`. |
 | `MATH_CLAMP`, `MATH_QUANTIZE`, `MATH_LOGIC`, `MATH_COMPARE`, `MATH_TRIG`, `MATH_MIX` | `chan1`–`chan6`. Each matching channel pair is evaluated separately. Mix reads the mixing fraction from `chan1` on input 2. |
 | `MATH_RANDOM` | `chan1` or `value` depends on seed and time. Zero frequency produces a constant. |
@@ -680,7 +771,7 @@ Choose **Duplicate node** at the bottom of the inspector. The copy gets a unique
 | `AUDIO_IN`, `AUDIO_FILE`, `AUDIO_ANALYZE`, `AUDIO_NULL` | `chan1` is the primary channel. `rms` / `level` / `chan2` is root mean square. `peak` / `chan3` gives peak level. `bass` / `low` / `chan4`, `mid` / `middle` / `chan5` and `treble` / `high` / `chan6` give frequency bands. `AUDIO_ANALYZE.values[0]` selects the feature copied to `chan1`. |
 | `AUDIO_OUT` | Playback endpoint. Read expression channels from the source or analyzer. |
 
-`AUDIO_IN` measures microphone levels after system permission. `AUDIO_LFO`, `AUDIO_COUNT` and MATH produce control values. For audible playback use `AUDIO_FILE → AUDIO_OUT`. `AUDIO_NULL`, `MATH_NULL` and `AUDIO_ANALYZE` can pass this route through. Playback volume uses stored file and output settings clamped to 0–1. Processing numeric features affects expressions separately. For playback, capture and other system functions check `MainActivity` and `GraphDocument.resolveAudioRoute`. An evaluated graph value can differ from the stored value sent to Android.
+`AUDIO_IN` measures microphone levels after system permission. `AUDIO_LFO`, `AUDIO_COUNT` and MATH produce control values. For audible playback use `AUDIO_FILE → AUDIO_OUT`. `AUDIO_NULL`, `MATH_NULL`, `AUDIO_BAND` and `AUDIO_ANALYZE` can pass this route through. Playback volume uses stored file and output settings clamped to 0–1. Processing numeric features affects expressions separately. For playback, capture and other system functions check `MainActivity` and `GraphDocument.resolveAudioRoute`. An evaluated graph value can differ from the stored value sent to Android.
 
 ## 8. Node and parameter catalog
 
@@ -705,10 +796,11 @@ These tables give type IDs and field order. Indices start at **zero**. Omit trai
 | `4` | Output filter | `1` | 0 = Nearest, 1 = Linear |
 | `5` | Output opacity | `1` | `0…1`, step `0.01` |
 
-### TOP · 102 types
+### TOP · 103 types
 
 | Type ID | Name | Inputs and purpose | Output |
 | --- | --- | --- | --- |
+| [`TOP_TABLE`](#top_table) | Data View | 0 = Table or row index (optional) | RGBA texture |
 | [`TOP_REGION`](#top_region) | Region FX | 0 = texture | RGBA texture |
 | [`TOP_BALANCE`](#top_balance) | Image Balance | 0 = texture | RGBA texture |
 | [`TOP_CLEANUP`](#top_cleanup) | Detail Repair | 0 = texture | RGBA texture |
@@ -1619,6 +1711,39 @@ Shows the graph result over other apps with adjustable opacity.
 
 ### TOP · Additions in 1.2
 
+#### TOP_TABLE
+
+Draw a table as text, numbers or a chart. Connect a Table node to share its data and clock.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Column (-1 = input) | `-1` | `-1…127`, step `1` |
+| `1` | Frames per row | `10` | `1…300`, step `1` |
+| `2` | Row offset | `0` | `-100…100`, step `1` |
+| `3` | Loop | `1` | 0 = Off, 1 = On |
+| `4` | Interpolate | `0` | 0 = Off, 1 = On |
+| `5` | Display | `0` | 0 = Text, 1 = Number, 2 = Bars, 3 = Line |
+| `6` | Row window | `16` | `2…128`, step `1` |
+| `7` | Text size | `0.15` | `0.01…0.85`, step `0.001` |
+| `8` | Red | `0.43` | `0…1`, step `0.01` |
+| `9` | Green | `0.92` | `0…1`, step `0.01` |
+| `10` | Blue | `1` | `0…1`, step `0.01` |
+| `11` | Alpha | `1` | `0…1`, step `0.01` |
+| `12` | Decimals | `1` | `0…6`, step `1` |
+| `13` | X position | `0.5` | `0…1`, step `0.001` |
+| `14` | Y position | `0.5` | `0…1`, step `0.001` |
+| `15` | Width | `1` | `0.01…1`, step `0.001` |
+| `16` | Height | `1` | `0.01…1`, step `0.001` |
+| `17` | Text alignment | `1` | 0 = Left, 1 = Center, 2 = Right |
+| `18` | Y axis | `0` | 0 = Auto, 1 = Manual |
+| `19` | Y minimum | `0` | `-100…100`, step `0.01` |
+| `20` | Y maximum | `100` | `-100…100`, step `0.01` |
+| `21` | Line width | `0.011` | `0.001…0.12`, step `0.001` |
+| `22` | Points | `1` | 0 = None, 1 = All, 2 = Last |
+| `23` | Area opacity | `0` | `0…1`, step `0.01` |
+| `24` | Bold | `0` | 0 = Off, 1 = On |
+| `25` | Plot width | `0` | 0 = Fit, 1 = Reveal |
+
 #### TOP_REGION
 
 Applies blur, mosaic, magnification, an outline or background dimming to a selected region. Takes one TOP and returns RGBA at the same size.
@@ -2245,10 +2370,13 @@ Input 0 is an optional numeric signal. With no input, energy is 1. Otherwise `cl
 
 **Vortex**, **Fireworks**, **Snow** and **Fountain** replace only unbound values. A full reset also removes expressions. Store actual values in JSON. The project does not save the preset name.
 
-### MATH · 16 types
+### MATH · 19 types
 
 | Type ID | Name | Inputs and purpose | Output |
 | --- | --- | --- | --- |
+| [`MATH_PAD`](#math_pad) | XY Pad | No inputs | x, y |
+| [`MATH_GYRO`](#math_gyro) | Gyroscope | No inputs | pitch, roll, yaw, wx, wy, wz |
+| [`MATH_TABLE`](#math_table) | Table · CSV / JSON | 0 = row index (optional) | chan1–chan6 |
 | [`MATH_CONSTANT`](#math_constant) | Constant | No inputs | chan1–chan6 |
 | [`MATH_NULL`](#math_null) | Null | 0 = numeric signal | chan1–chan6 |
 | [`MATH_OP`](#math_op) | Math | 0 = A, 1 = B | chan1–chan6 |
@@ -2265,6 +2393,43 @@ Input 0 is an optional numeric signal. With no input, energy is 1. Otherwise `cl
 | [`MATH_SEQUENCER`](#math_sequencer) | Step Sequencer | 0 = beats (optional) | value, index, phase, gate, raw, cycle |
 | [`MATH_TIMELINE`](#math_timeline) | Timeline | No inputs | seconds, frame, phase, milliseconds |
 | [`MATH_ANIMATION`](#math_animation) | Animation | 0 = position (optional) | chan1 |
+
+#### MATH_PAD
+
+Map X and Y to several nodes, record your gestures and edit each axis in Animation.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | X | `0.5` | `0…1`, step `0.001` |
+| `1` | Y | `0.5` | `0…1`, step `0.001` |
+| `2` | Record BPM | `120` | `20…400`, step `0.1` |
+
+#### MATH_GYRO
+
+Drive 3D or effect parameters with pitch, roll and yaw in degrees. wx, wy, wz are angular rates.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Live sensor | `1` | 0 = Off, 1 = On |
+| `1` | Gain | `1` | `-4…4`, step `0.01` |
+| `2` | Smoothing, ms | `70` | `0…1000`, step `1` |
+| `3` | Fixed pitch | `0` | `-180…180`, step `0.1` |
+| `4` | Fixed roll | `0` | `-90…90`, step `0.1` |
+| `5` | Fixed yaw | `0` | `-180…180`, step `0.1` |
+
+#### MATH_TABLE
+
+Import CSV or JSON. The selected column and next five feed chan1 to chan6. Connect a number to select the row.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Column | `0` | `0…127`, step `1` |
+| `1` | Frames per row | `10` | `1…300`, step `1` |
+| `2` | Row offset | `0` | `-100…100`, step `1` |
+| `3` | Loop | `1` | 0 = Off, 1 = On |
+| `4` | Interpolate | `0` | 0 = Off, 1 = On |
+| `5` | Gain | `1` | `-10…10`, step `0.01` |
+| `6` | Bias | `0` | `-10…10`, step `0.01` |
 
 #### MATH_CONSTANT
 
@@ -2520,10 +2685,11 @@ In [Orbit](examples/keyframe-orbit.touchsensor.json), `Orbit.chan1` sets an angl
 
 `AnimationCurve` is immutable. Retain it in `GraphDocument.Step` snapshots, including value replacement and program comparisons. Use integer project frames in `ValueSignals` when available. `TopProgram` evaluates the curve and dependent branches for every frame. `KeyframeGraph` and `CurvePlot` display curves. `tools/export-check/AnimationCheck.java` compares each Orbit frame in normal and optimized sessions and tests seeking, bindings and history.
 
-### AUDIO · 7 types
+### AUDIO · 8 types
 
 | Type ID | Name | Inputs and purpose | Output |
 | --- | --- | --- | --- |
+| [`AUDIO_BAND`](#audio_band) | Audio Band | 0 = Audio File In / Audio In | chan1 |
 | [`AUDIO_IN`](#audio_in) | Audio In | No inputs | chan1, rms, peak, bass, mid, treble |
 | [`AUDIO_FILE`](#audio_file) | Audio File In | No inputs | chan1, rms, peak, bass, mid, treble |
 | [`AUDIO_ANALYZE`](#audio_analyze) | Audio Analyze | 0 = numeric signal | chan1, rms, peak, bass, mid, treble |
@@ -2531,6 +2697,18 @@ In [Orbit](examples/keyframe-orbit.touchsensor.json), `Orbit.chan1` sets an angl
 | [`AUDIO_NULL`](#audio_null) | Null | 0 = numeric signal | chan1, rms, peak, bass, mid, treble |
 | [`AUDIO_COUNT`](#audio_count) | Count | 0 = signal to count, 1 = reset signal, 2 = step size | chan1 (count) |
 | [`AUDIO_LFO`](#audio_lfo) | LFO | 0 = frequency offset in octaves, 1 = phase reset | chan1 |
+
+#### AUDIO_BAND
+
+Separate a frequency band from Audio File In or Audio In. chan1 follows energy with its own attack and release.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Low, Hz | `45` | `10…19990`, step `1` |
+| `1` | High, Hz | `85` | `11…20000`, step `1` |
+| `2` | Attack, ms | `15` | `0…3000`, step `1` |
+| `3` | Release, ms | `140` | `0…5000`, step `1` |
+| `4` | Gain | `1` | `0…20`, step `0.01` |
 
 #### AUDIO_IN
 
@@ -2611,12 +2789,14 @@ Produces a slow repeating numeric signal with adjustable frequency and phase for
 | `6` | Reset condition | `0` | 0 = Rising, 1 = While On, 2 = Falling, 3 = While Off |
 | `7` | Reset | `0` | 0 = Off, 1 = On |
 
-### GEO · 29 types
+### GEO · 31 types
 
 All nodes in this section output geometry. Transform 3D, Color, Merge and Null produce an empty scene without input models. Dimensions use scene units. Integer segment counts determine polygon density. See the [20 additional GEO types](#geo--additions-in-083) after the first nine.
 
 | Type ID | Name | Inputs and purpose |
 | --- | --- | --- |
+| [`GEO_GLB`](#geo_glb) | GLB Model | No inputs |
+| [`GEO_FIELD`](#geo_field) | Sphere Field | 0 = meshes, 1 = optional center and radius |
 | [`GEO_BOX`](#geo_box) | Box | No inputs |
 | [`GEO_SPHERE`](#geo_sphere) | Sphere | No inputs |
 | [`GEO_PLANE`](#geo_plane) | Plane | No inputs |
@@ -2626,6 +2806,48 @@ All nodes in this section output geometry. Transform 3D, Color, Merge and Null p
 | [`GEO_MERGE`](#geo_merge) | Merge | 0–3 = models or groups. No parameters |
 | [`GEO_COLOR`](#geo_color) | Color | 0 = model or group |
 | [`GEO_NULL`](#geo_null) | Null | 0 = model or group. No parameters |
+
+#### GEO_GLB
+
+Import a binary glTF 2.0 model with embedded materials and textures. Pick a named object and bind rotation to audio.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Object (0 = all) | `0` | `0…128`, step `1` |
+| `1` | Normalize size | `1` | 0 = Off, 1 = On |
+| `2` | Size | `2` | `0.01…20`, step `0.01` |
+| `3` | Rotate X, ° | `0` | `-360…360`, step `0.1` |
+| `4` | Rotate Y, ° | `0` | `-360…360`, step `0.1` |
+| `5` | Rotate Z, ° | `0` | `-360…360`, step `0.1` |
+| `6` | Translate X | `0` | `-10…10`, step `0.01` |
+| `7` | Translate Y | `0` | `-10…10`, step `0.01` |
+| `8` | Translate Z | `0` | `-10…10`, step `0.01` |
+
+#### GEO_FIELD
+
+Move, scale, rotate and tint nearby meshes. Connect a moving sphere to the second input or animate the center directly.
+
+| Index | Parameter | Default | UI range and step or enum values |
+| ---: | --- | ---: | --- |
+| `0` | Center X | `0` | `-10…10`, step `0.01` |
+| `1` | Center Y | `0` | `-10…10`, step `0.01` |
+| `2` | Center Z | `0` | `-10…10`, step `0.01` |
+| `3` | Radius | `2` | `0.001…15`, step `0.01` |
+| `4` | Inner fraction | `0.2` | `0…1`, step `0.01` |
+| `5` | Strength | `1` | `-2…2`, step `0.01` |
+| `6` | Translate X | `0` | `-5…5`, step `0.01` |
+| `7` | Translate Y | `1` | `-5…5`, step `0.01` |
+| `8` | Translate Z | `0` | `-5…5`, step `0.01` |
+| `9` | Rotate X, ° | `0` | `-360…360`, step `0.1` |
+| `10` | Rotate Y, ° | `35` | `-360…360`, step `0.1` |
+| `11` | Rotate Z, ° | `0` | `-360…360`, step `0.1` |
+| `12` | Scale | `1` | `0.01…5`, step `0.01` |
+| `13` | Tint mix | `0.65` | `0…1`, step `0.01` |
+| `14` | Red | `1` | `0…1`, step `0.01` |
+| `15` | Green | `0.35` | `0…1`, step `0.01` |
+| `16` | Blue | `0.08` | `0…1`, step `0.01` |
+| `17` | Falloff | `0` | 0 = Smooth, 1 = Linear, 2 = Hard, 3 = Cosine |
+| `18` | Use radius of input 2 | `0` | 0 = Off, 1 = On |
 
 #### GEO_BOX
 

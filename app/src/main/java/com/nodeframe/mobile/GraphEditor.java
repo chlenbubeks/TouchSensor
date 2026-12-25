@@ -29,6 +29,8 @@ public final class GraphEditor extends View {
         default void onConnectionRejected(String reason) {
         }
 
+        default void onWireTapped(String source,String target,int port) {}
+
         default void onNodeTapped(String nodeId) {
         }
     }
@@ -534,11 +536,7 @@ public final class GraphEditor extends View {
 
     private void drawLink(Canvas canvas, float x1, float y1, float x2, float y2,
                           int color, boolean emphasized) {
-        float gap = x2 - x1;
-        float ease = Math.min(112f, Math.abs(gap) * .58f);
-        if (gap < 0f) {
-            ease = Math.max(26f, ease);
-        }
+        float ease = WireSignal.control(x2-x1);
         path.reset();
         path.moveTo(x1, y1);
         path.cubicTo(x1 + ease, y1, x2 - ease, y2, x2, y2);
@@ -711,7 +709,9 @@ public final class GraphEditor extends View {
                 case PAN:
                     if (!moved) {
                         armedOutputId = null;
-                        updateSelection(null);
+                        Port wire=findLink(worldX(x),worldY(y));
+                        if(wire==null)updateSelection(null);
+                        else listener.onWireTapped(wire.node.input(wire.index),wire.node.id,wire.index);
                     }
                     break;
                 default:
@@ -722,6 +722,21 @@ public final class GraphEditor extends View {
         clearGesture();
     }
 
+    private Port findLink(float x,float y){
+        Port found=null;float nearest=13f/zoom;
+        for(GraphDocument.Node target:document.nodes()){
+            for(int i=0;i<target.inputCount();i++){
+                GraphDocument.Node source=document.find(target.input(i));
+                if(source==null)continue;
+                float a=source.x+NODE_WIDTH,b=source.y+PORT_Y,c=target.x,d=inputPortY(target,i);
+                if(y<Math.min(b,d)-nearest||y>Math.max(b,d)+nearest
+                    ||x<Math.min(a,c)-112-nearest||x>Math.max(a,c)+112+nearest)continue;
+                float distance=WireSignal.distance(a,b,c,d,x,y);
+                if(distance<=nearest){nearest=distance;found=new Port(target,i);}
+            }
+        }
+        return found;
+    }
     private void endPortGesture(float x, float y) {
         GraphDocument.Node node = pressedPort.node;
         if (pressedPort.isOutput()) {

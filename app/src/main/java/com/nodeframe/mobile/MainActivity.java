@@ -102,9 +102,26 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int SCREEN_NOTIFICATIONS_REQUEST = 33;
     private static final int PICK_EXPORT_FOLDER = 34;
     private static final int PICK_MONTAGE = 35;
-    private static final int TIMELINE_EDITOR = 36;
+    private static final int TIMELINE_EDITOR = 36, PICK_TABLE=37, PICK_GLB=38;
     private Dialog montageImport;
     private ExportFolder exportFolder;
+    private DeliveryPanel deliveryPanel;
+    private DeliveryPanel deliveryPanel(){
+        if(deliveryPanel!=null)deliveryPanel.close();
+        return deliveryPanel=new DeliveryPanel(this,light,id->{
+            observedExportId=id;
+            openExportProgress();
+        });
+    }
+    private void specialExport(ExportSettings options){
+        flushLiveChanges();
+        int[] dims=projectSettings.previewSize(640);
+        Bitmap image=null;
+        try{if(outputVisible)image=preview.captureFrame(dims[0],dims[1]);}
+        catch(RuntimeException | OutOfMemoryError ignored){}
+        deliveryPanel().open(openProjectId,projectStore.current().name,projectSettings,options,document.toJson(),
+                document.previewId(),(int)preview.currentTimelineFrame(),image);
+    }
     private Dialog preparingMp4;
     private boolean choosingFolder;
     private static final String LIGHT = "light_theme";
@@ -138,6 +155,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int DEFAULT_RECORDING_RATE = 60;
     private static final List<GraphDocument.Type> GEO_MENU_ORDER = Collections.unmodifiableList(Arrays.asList(
             GraphDocument.Type.GEO_BOX, GraphDocument.Type.GEO_SPHERE, GraphDocument.Type.GEO_TRANSFORM,
+            GraphDocument.Type.GEO_GLB,GraphDocument.Type.GEO_FIELD,
             GraphDocument.Type.GEO_MERGE, GraphDocument.Type.GEO_SWITCH, GraphDocument.Type.GEO_COPY,
             GraphDocument.Type.GEO_MIRROR, GraphDocument.Type.GEO_ALIGN, GraphDocument.Type.GEO_COLOR,
             GraphDocument.Type.GEO_NULL, GraphDocument.Type.GEO_PLANE, GraphDocument.Type.GEO_CYLINDER,
@@ -178,7 +196,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private ImageButton timelinePlay;
     private boolean scrubbing;
     private boolean playAfterScrub;
-    private String pendingJsonFile;
+    private String pendingJsonFile,archiveProject;
+    private boolean archiveTimeline;
     private String pendingScreenProject;
     private String pendingScreenOutput;
     private ScreenRequest pendingScreenAction;
@@ -303,6 +322,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             microphoneNodeId = state.getString("active_microphone_node");
             homeTab = state.getInt("home_tab");
             pendingJsonFile = state.getString("pending_json");
+            archiveProject=state.getString("archive_id");archiveTimeline=state.getBoolean("archive_timeline");
             pendingScreenProject = state.getString("pending_screen_project");
             pendingScreenOutput = state.getString("pending_screen_output");
             String screenAction = state.getString("pending_screen_action");
@@ -646,6 +666,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     protected void onResume() {
         super.onResume();
         editorResumed = true;
+        syncGyro();
         updateScreenForeground();
         hideSystemBars();
     }
@@ -653,6 +674,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     @Override
     protected void onPause() {
         editorResumed = false;
+        PhoneMotion.INSTANCE.watch(this,false);
         updateScreenForeground();
         super.onPause();
     }
@@ -748,6 +770,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(menu, format, 3, -2);
         menuItem(menu, StudioIcon.Kind.HOME, tr("Home", "Стартовое меню"), this::showHome);
         menuItem(menu, StudioIcon.Kind.SLIDERS, tr("Project settings", "Настройки проекта"), this::showProjectSettings);
+        menuItem(menu,StudioIcon.Kind.FOLDER,ArchiveTransfer.title(),()->{
+            flushLiveChanges();packProject(openProjectId,projectStore.current().name,false);
+        });
         menuItem(menu, StudioIcon.Kind.EXPORT, tr("Export video", "Экспорт видео"), this::beginExport);
         menuItem(menu, StudioIcon.Kind.RECORD, tr("Record output", "Запись вывода"), this::openRecordingPanel);
         if (Build.VERSION.SDK_INT >= 26) {
@@ -857,6 +882,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     tr("Vulkan, video decoder and frame cache", "Vulkan, декодер видео и кэш кадров"),
                     false, this::showEngineSettings, null, null);
             addFolderSetting(page);
+            addHomeEntry(page, StudioIcon.Kind.FOLDER, tr("Archive storage", "Медиа из архивов"),
+                    tr("Review local copies and free unused space", "Проверить локальные копии и освободить место"),
+                    false, () -> archiveStorage(null), null, null);
             addHomeEntry(page, StudioIcon.Kind.PREVIEW, tr("Preview", "Предпросмотр"),
                     tr("Output and node card rendering", "Настройки вывода и карточек нод"),
                     false, this::showPreviewSettings, null, null);
@@ -911,6 +939,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeAction(actions, StudioIcon.Kind.IMPORT, tr("Open project JSON", "Открыть проект JSON"), false,
                 () -> openDocument(IMPORT_PROJECT, "application/json", false));
         addRow(content, actions, 0, -2);
+        addHomeEntry(content,StudioIcon.Kind.EXPORT,tr("Paused exports","Прерванные экспорты"),
+                tr("Resume a saved MP4 or format queue","Продолжить MP4 или очередь форматов"),false,()->deliveryPanel().history(),null,null);
+        addHomeEntry(content,StudioIcon.Kind.FOLDER,tr("Open project archive","Открыть архив проекта"),
+                tr("ZIP · project, media, LUTs and plug-ins","ZIP · проект, медиа, LUT и плагины"),false,()->ArchiveTransfer.open(this),null,null);
         addHomeEntry(content, StudioIcon.Kind.MONTAGE, tr("New montage", "Новый монтаж"),
                 tr("Pick up to 6 videos or photos · 30 FPS", "Выбери до 6 видео или фото · 30 FPS"),
                 false, this::pickMontage, null, null);
@@ -933,6 +965,27 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.SPARK, "Phase Array · Nodes",
+                tr("XY pad · CSV palette · two 3D fields", "Пульт XY · палитра CSV · два поля 3D"),
+                false, () -> openMotionExample("phase-array"), null, null);
+        addHomeEntry(content, StudioIcon.Kind.SPARK, "Gyro Knot · Nodes",
+                tr("Textured GLB · switch Tilt to Live to rotate", "Текстура GLB · включи Live в Tilt для поворота"),
+                false, () -> openPortableExample("gyro-knot"), null, null);
+        addHomeEntry(content, StudioIcon.Kind.SPARK, "First Light · Nodes",
+                tr("3D mountain range · animated camera · sunset palette",
+                        "Горы в 3D · движение камеры · палитра заката"),
+                false, () -> openPortableExample("first-light"), null, null);
+        addHomeEntry(content, StudioIcon.Kind.MOTION, "North Ridge · Timeline",
+                tr("Video included · speed curve · data overlay",
+                        "Видео внутри · кривая скорости · плашка с данными"),
+                false, () -> openPortableExample("north-ridge"), null, null);
+        addHomeEntry(content, StudioIcon.Kind.SPARK, "Ridge Line · Nodes",
+                tr("CSV chart · transparent title · export a PNG sequence",
+                        "График CSV · прозрачный титр · экспорт серии PNG"),
+                false, () -> openMotionExample("ridge-line"), null, null);
+        addHomeEntry(content, StudioIcon.Kind.MOTION, "Signal Relay · Timeline",
+                tr("Type · parented layers · linked effects · mesh", "Буквы · привязка слоёв · связанные эффекты · сетка"),
+                false, () -> openMotionExample("signal-relay"), null, null);
         addHomeEntry(content, StudioIcon.Kind.SPARK, "Chroma Drift · Nodes",
                 tr("Animated noise · palettes · try Vulkan FP16", "Анимация шума · палитры · попробуй Vulkan FP16"),
                 false, () -> openMotionExample("chroma-drift"), null, null);
@@ -966,6 +1019,76 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeAction(examples, StudioIcon.Kind.EXPORT, tr("Save 3D sample JSON", "Сохранить 3D-пример JSON"), false,
                 () -> saveProjectExample("geometry-scene"));
         addRow(content, examples, 6, -2);
+    }
+
+    private void archiveStorage(String removeId) {
+        if (ExportService.isRunning() || ScreenSessionService.isRunning() || (recorder != null && recorder.isRunning())) {
+            toast(tr("Finish recording or exporting first", "Сначала заверши запись или экспорт"));
+            return;
+        }
+        List<String> revisions = new java.util.ArrayList<>();
+        for (GraphHistory h : histories.values()) h.collectSnapshots(revisions);
+        for (Object value : preferences.getAll().values()) if (value instanceof String text) revisions.add(text);
+        if (pendingJsonFile != null) revisions.add(pendingJsonFile);
+        String title = tr("Archive storage", "Медиа из архивов");
+        StudioDialog busy = prompt().icon(StudioIcon.Kind.FOLDER).setTitle(title)
+                .setMessage(tr("Checking saved projects, versions and paused exports…",
+                        "Проверяю проекты, сохранённые версии и приостановленные экспорты…")).create();
+        busy.setCancelable(removeId == null);
+        showImmersive(busy);
+        Thread worker = new Thread(() -> {
+            try {
+                File files = getFilesDir(), jobs = RenderJournal.root(this);
+                boolean removed = removeId != null && !isDestroyed() && !isFinishing()
+                        && !ExportService.isRunning() && ArchiveStorage.remove(files, jobs, revisions, removeId);
+                List<ArchiveStorage.Pack> list = ArchiveStorage.scan(files, jobs, revisions);
+                runOnUiThread(() -> {
+                    if (isDestroyed() || !busy.isShowing()) return;
+                    busy.dismiss();
+                    if (removeId != null) toast(removed ? tr("Local copy removed", "Локальная копия удалена")
+                            : tr("Already removed or back in use", "Копия уже удалена или используется"));
+                    long total = 0, available = 0;
+                    String[] rows = new String[list.size()];
+                    for (int i = 0; i < list.size(); i++) {
+                        ArchiveStorage.Pack item = list.get(i);
+                        total += item.bytes();
+                        if (!item.referenced()) available += item.bytes();
+                        rows[i] = item.name() + " · " + formatStorage(item.bytes())
+                                + (item.referenced() ? tr(" · in use", " · используется") : tr(" · unused", " · свободно"));
+                    }
+                    String details = list.isEmpty() ? tr("No imported media.", "Нет импортированных файлов.")
+                            : String.format(AppLanguage.locale(), tr("Imported %1$s. Up to %2$s can be freed. Tap an unused copy to review it.",
+                                "Занято %1$s. Можно освободить до %2$s. Выбери неиспользуемую копию."),formatStorage(total),formatStorage(available));
+                    showImmersive(prompt().setTitle(title).setMessage(details)
+                            .setNegativeButton(tr("Close", "Закрыть"), null)
+                            .setItems(rows, (dialog, pos) -> {
+                                ArchiveStorage.Pack p = list.get(pos);
+                                if (p.referenced()) {
+                                    toast(tr("A project, version, preset or export uses these files",
+                                            "Эти файлы нужны проекту, версии, пресету или экспорту"));
+                                    return;
+                                }
+                                showImmersive(prompt().destructive().setTitle(p.name() + " · " + formatStorage(p.bytes()))
+                                        .setMessage(tr("Remove this local copy? Original files and ZIPs stay intact. JSON files outside the app may need to be relinked.",
+                                                "Удалить локальную копию? Исходники и ZIP сохранятся. Для JSON вне приложения может потребоваться новая привязка."))
+                                        .setNegativeButton(tr("Cancel", "Отмена"), null)
+                                        .setPositiveButton(tr("Remove", "Удалить"), (d, key) -> archiveStorage(p.id())).create());
+                            }).icon(StudioIcon.Kind.FOLDER).create());
+                });
+            } catch (IOException | RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (isDestroyed() || !busy.isShowing()) return;
+                    busy.dismiss();
+                    toast(tr("Could not check archive storage", "Не удалось проверить хранилище архивов"));
+                });
+            }
+        }, "TouchSensor-storage");
+        busy.setOnCancelListener(d -> worker.interrupt());
+        worker.start();
+    }
+
+    private String formatStorage(long n) {
+        return android.text.format.Formatter.formatShortFileSize(this, n);
     }
 
     private TextView sectionHeading(String title) {
@@ -1041,6 +1164,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         return Math.max(dp(46), dp(48 / uiScale));
     }
 
+    private void packProject(String id,String name,boolean timeline){
+        archiveProject=id;archiveTimeline=timeline;
+        dismissSettings();ArchiveTransfer.choose(this,name);
+    }
     private void showProjectActions(ProjectStore.Project project) {
         LinearLayout content = dialogContent(project.name);
         addRow(content, button(tr("Open", "Открыть"), true, false, () -> {
@@ -1051,6 +1178,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             dismissSettings();
             renderHome();
         }), 6, dp(42));
+        addRow(content,button(ArchiveTransfer.title(),false,false,()->packProject(project.id,project.name,false)),6,dp(42));
         addRow(content, button(tr("Save .touchsensor.json…", "Сохранить .touchsensor.json…"), false, false, () ->
                 chooseJsonDestination(SHARE_PROJECT, project.name, projectStore.exportProject(project.id))), 6, dp(42));
         addRow(content, button(tr("Delete…", "Удалить…"), false, true, () -> showImmersive(prompt().destructive()
@@ -1089,6 +1217,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 Timeline.put(value.data, "name", item.name() + tr(" copy", " копия"));
                 newTimeline(value);
             }), 6, dp(42));
+            addRow(content,button(ArchiveTransfer.title(),false,false,()->packProject(item.id(),item.name(),true)),6,dp(42));
             addRow(content, button(tr("Save JSON", "Сохранить JSON"), false, false, () -> {
                 try { chooseJsonDestination(SHARE_PROJECT, item.name(), value.data.toString(2)); }
                 catch (org.json.JSONException e) { toast(e.getMessage()); }
@@ -1213,6 +1342,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             editorAccessibility.clear();
         }
         openCurrentProject();
+        syncGyro();
         reveal(editor, 0, 10);
         reveal(timeline, 0, 16);
         showOutput(outputVisible, false);
@@ -1323,6 +1453,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         for (KeyframeGraph graph : curvePreviews) {
             if (graph != null) graph.update((int) frame, (int) projectSettings.durationFrames());
         }
+        for(GestureSurface surface:padViews)if(surface!=null)surface.invalidate();
         if (keyframeSheet != null && preview.isTimelinePlaying()) keyframeSheet.sync((int) frame);
         String position = (frame + 1) + " / " + projectSettings.durationFrames();
         if (!position.contentEquals(timelinePosition.getText())) timelinePosition.setText(position);
@@ -2192,6 +2323,55 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
+    @Override public void onWireTapped(String source,String target,int port){
+        GraphDocument.Node src=document.find(source),dest=document.find(target);
+        if(src==null||dest==null)return;
+        dismissSettings();
+        LinearLayout body=dialogContent(src.name()+"  →  "+dest.name()+"  ·  "+(port+1),this::dismissSettings);
+        WireViewer view=new WireViewer(this,nodePreviews,src);
+        body.addView(view,new LinearLayout.LayoutParams(-1,0,1f));
+        int count=src.type.signalChannelCount();
+        LinearLayout channels=row();
+        TextView[] tabs = new TextView[count == 0 ? 2 : count];
+        for (int i=0; i<tabs.length; i++) {
+            int axis=i;
+            String label = count==0 ? (i==0?"RGBA":tr("Alpha","Альфа"))
+                    : BindingChannelMenu.channelName(src.type, i);
+            String shortLabel = label.startsWith("chan") ? "ch"+(i+1)
+                    : label.equals("milliseconds") ? "ms" : label.equals("seconds") ? "s" : label;
+            tabs[i]=button(shortLabel,i==0,false,()->{
+                if (count==0) view.alpha=axis==1;
+                else view.channel=axis;
+                for (int k=0; k<tabs.length; k++) {
+                    styleButton(tabs[k],k==axis,false);
+                    tabs[k].setSelected(k==axis);
+                }
+                view.invalidate();
+            });
+            tabs[i].setSelected(i==0);
+            tabs[i].setPadding(dp(2),0,dp(2),0);
+            tabs[i].setSingleLine(true);
+            if (count>0) {
+                tabs[i].setContentDescription(BindingChannelMenu.channelDescription(src.type,i));
+                tabs[i].setTextSize((count>=6?11:13)*uiScale);
+            }
+            LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,dp(42),1);
+            if (i>0) cell.leftMargin=dp(2);
+            channels.addView(tabs[i],cell);
+        }
+        addRow(body,channels,6,dp(42));
+        if(!showThumbnails)nodePreviews.setDocument(document,source);
+        nodePreviews.focusOutput(source);nodePreviews.setRenderWidth(count==0?720:180);
+        nodePreviews.setFrameRate(30);
+        Dialog d=showPanelDialog(body,true,false);settingsDialog=d;
+        d.setOnDismissListener(ignored->{
+            nodePreviews.focusOutput(null);nodePreviews.setRenderWidth(cardWidth);nodePreviews.setFrameRate(cardRate);
+            if(!showThumbnails)nodePreviews.setDocument(new GraphDocument());
+            if(settingsDialog==d)settingsDialog=null;
+            hideSystemBars();
+        });
+    }
+
     @Override
     public void onNodeTapped(String id) {
         flushLiveChanges();
@@ -2327,6 +2507,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         inspectors[slot] = null;
         curvePreviews[slot] = null;
         stepPads[slot] = null;
+        padViews[slot] = null;
         inspectorInputs[slot] = null;
         inspectorIds[slot] = null;
         inspectorMediaNames[slot] = null;
@@ -2364,6 +2545,66 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         leading(remove, StudioIcon.Kind.TRASH, palette().onErrorContainer());
         addRow(content, remove, 6, dp(43));
 
+        if(node.type==GraphDocument.Type.MATH_TABLE||node.type==GraphDocument.Type.TOP_TABLE){
+            GraphDocument.Node input=document.find(node.inputId);
+            boolean linked=node.type==GraphDocument.Type.TOP_TABLE&&input!=null&&input.type==GraphDocument.Type.MATH_TABLE;
+            DataTable table=DataTable.of(linked?input.text:node.text);
+            String summary=(linked?input.name():node.text.isEmpty()?tr("Example","Пример"):tr("Embedded","В проекте"))+" · "+table.rows.length+" × "+table.headers.length;
+            addRow(content,label(summary,12,false),5,-2);
+            if(!linked)addRow(content,button(tr("Open CSV / JSON","Открыть CSV / JSON"),true,false,()->{
+                pendingMediaId=node.id;
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),PICK_TABLE);
+            }),6,dp(43));
+            String name=linked&&node.value(0)<0?tr("Follow input","Следовать за входом"):table.headers[table.column(node.value(0))];
+            addRow(content,button(name,false,false,()->{
+                showImmersive(prompt().setTitle(tr("Column","Столбец")).setItems(table.headers,(dlg,index)->{
+                    updateParameter(node,0,index);flushLiveChanges();showInspector(node,panel);
+                }).setNegativeButton(tr("Cancel","Отмена"),null).create());
+            }),6,dp(42));
+            addRow(content,label(NodeHelp.description(node.type),12,false),5,-2);
+        }
+        if(node.type==GraphDocument.Type.GEO_GLB){
+            if(node.uri!=null)addRow(content,label(node.label==null?"GLB":node.label,13,false),6,-2);
+            addRow(content,button(tr("Open GLB model","Открыть модель GLB"),true,false,
+                    () -> pickMedia(node)),6,dp(44));
+            if(node.uri!=null)addRow(content,button(tr("Select object by name","Выбрать объект по имени"),false,false,()->openGlb(node,Uri.parse(node.uri),false)),6,dp(42));
+            addRow(content,label(NodeHelp.description(node.type),12,false),7,-2);
+        }
+        if(node.type==GraphDocument.Type.MATH_GYRO){
+            syncGyro();
+            boolean live=node.value(0)>=.5f;
+            addRow(content,label(live&&!PhoneMotion.INSTANCE.available()?tr("Orientation sensor unavailable. Use fixed values.","Датчик недоступен. Используй фиксированные углы."):NodeHelp.description(node.type),12,false),6,-2);
+            addRow(content,button(tr("Zero all gyro nodes","Обнулить все гироскопы"),true,false,()->{
+                toast(PhoneMotion.INSTANCE.zero()?tr("Zero set","Ноль установлен"):tr("Enable a motion sensor first","Сначала включи датчик"));
+            }),6,dp(41));
+            addRow(content,button(tr("Freeze angles for export","Зафиксировать углы для экспорта"),false,false,()->{
+                if(node.binding(0)!=null||node.binding(3)!=null||node.binding(4)!=null||node.binding(5)!=null){
+                    toast(tr("Unlink Live sensor and Fixed angles first","Сначала убери привязки с датчика и фиксированных углов"));
+                    return;
+                }
+                if(!PhoneMotion.INSTANCE.freeze(node)){
+                    toast(tr("Enable Live sensor and wait for a reading","Включи датчик и дождись первого отсчёта"));
+                    return;
+                }
+                onGraphChanged();showInspector(node,panel);
+            }),6,dp(41));
+            addRow(content,button(tr("Bind to 3D camera","Привязать к камере 3D"),false,false,()->{
+                java.util.ArrayList<GraphDocument.Node> targets=new java.util.ArrayList<>();
+                for(GraphDocument.Node target:document.nodes())if(target.type==GraphDocument.Type.GEO_RENDER
+                        &&target.binding(1)==null&&target.binding(2)==null&&document.canBindFrom(target.id,node.id))targets.add(target);
+                if(targets.isEmpty()){toast(tr("Add a Render 3D with unbound camera X/Y","Добавь Render 3D со свободными X и Y камеры"));return;}
+                String[] options=new String[targets.size()];for(int i=0;i<options.length;i++)options[i]=targets.get(i).name();
+                showImmersive(prompt().setTitle(tr("Camera X/Y","Камера X/Y")).setItems(options,(dlg,i)->{
+                    GraphDocument.Node target=targets.get(i);
+                    for(int slot=1;slot<=2;slot++){
+                        document.bindParameter(target.id,slot,node.id,slot==1?"roll":"pitch");
+                        target.setBindingGain(slot,slot==1?.08f:-.08f);target.setBindingOffset(slot,target.value(slot));
+                    }
+                    onGraphChanged();toast(target.name());
+                }).setNegativeButton(tr("Cancel","Отмена"),null).create());
+            }),6,dp(41));
+        }
+        if(node.type==GraphDocument.Type.MATH_PAD)new GraphPad(node,panel,content);
         if (node.type == GraphDocument.Type.MATH_SEQUENCER) {
             stepPads[panel] = new StepPads(node, content);
         }
@@ -2493,7 +2734,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addRow(content, button(tr("Node help", "Справка о ноде"), false, false,
                     () -> showNodeHelp(title, NodeHelp.description(node.type), name)), 7, dp(36));
         } else {
-            boolean screenNode = node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT;
+            boolean screenNode = node.type == GraphDocument.Type.SCREEN_IN || node.type == GraphDocument.Type.SCREEN_OUT || node.type==GraphDocument.Type.MATH_GYRO;
             addRow(content, button(screenNode ? tr("Android help ↗", "Справка Android ↗") : tr("Derivative help ↗", "Справка Derivative ↗"), false, false, () -> {
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NodeReference.url(node.type))));
@@ -2697,6 +2938,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     "Входам 0–7 соответствуют семплеры uTexture0–uTexture7.");
             case TOP_MOVIE_FILE_OUT: return tr("Connect a TOP image. Export uses the project resolution, FPS, and timeline.",
                     "Подключи изображение TOP. Экспорт использует разрешение, FPS и таймлайн проекта.");
+            case AUDIO_BAND: case GEO_FIELD: return NodeHelp.description(type);
             case GEO_TRANSFORM: return tr("Connect a GEO mesh to transform it in 3D.",
                     "Подключи меш GEO, чтобы изменить его в 3D.");
             case GEO_MERGE: return tr("Connect up to four GEO meshes to combine them. Unconnected inputs are ignored.",
@@ -2880,6 +3122,128 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     /** A pad toggles its level. Holding it opens the usual precise number and binding editor. */
+    private final GestureSurface[] padViews = new GestureSurface[2];
+    private final class GraphPad implements GestureSurface.Host {
+        final GraphDocument.Node pad;
+        final int panel;
+        final String[] choices={tr("Live · set value","Пульт · задать значение"),tr("Record gesture","Запись движения"),tr("Punch one bar","Перезапись такта")};
+        int mode,start,stop;
+        PadTake take;
+        float lastX,lastY;
+        boolean blocked;
+        GraphPad(GraphDocument.Node pad,int panel,LinearLayout content){
+            this.pad=pad;this.panel=panel;
+            mode=padRecordModes.getOrDefault(pad.id,0);
+            GestureSurface surface=new GestureSurface(MainActivity.this,this,mode!=0);
+            padViews[panel]=surface;
+            addRow(content,surface,7,dp(176));
+            addRow(content,button(choices[mode],mode!=0,false,()->showImmersive(prompt().setTitle(tr("Touch behavior","При касании"))
+                .setItems(choices,(d,i)->{padRecordModes.put(pad.id,i);showInspector(pad,panel);})
+                .setNegativeButton(tr("Cancel","Отмена"),null).create())),6,dp(42));
+            addRow(content,label(mode==0?tr("Each axis can control many nodes. Edit ranges on each binding.",
+                    "Каждую ось можно связать с несколькими нодами. Диапазоны настраиваются отдельно."):
+                tr("Hold and drag to record. Release to finish. A bar is four beats, starting at frame 1.",
+                    "Удерживай и веди палец для записи. Отпусти для завершения. Такт — четыре доли, начало с кадра 1."),12,false),6,-2);
+            for(int i=0;i<2;i++){
+                int axis=i;
+                addRow(content,button((axis==0?"X":"Y")+tr("  →  Bind parameter","  →  Привязать параметр"),false,false,()->target(axis)),5,dp(40));
+                GraphDocument.Node animation=document.boundAnimation(pad,i);
+                if(animation!=null)addRow(content,button("◆  "+(i==0?"X":"Y")+" · "+animation.name(),false,false,()->openKeyframes(animation)),4,dp(38));
+            }
+        }
+        int frame(){return (int)preview.currentTimelineFrame();}
+        @Override public boolean playing(){return preview.isTimelinePlaying();}
+        @Override public float read(int axis){
+            GraphDocument.Node anim=document.boundAnimation(pad,axis);
+            return anim==null ? pad.value(axis) : anim.curve().sample(frame(),
+                    Math.round(anim.value(0)), Math.round(anim.value(1)));
+        }
+        @Override public void down(float x,float y){
+            blocked = !document.canRecordPad(pad);
+            if (blocked) {
+                toast(tr("Use a separate unscaled animation for each axis or disconnect the expressions.",
+                         "Для каждой оси нужна отдельная анимация без усиления. Можно отвязать выражения."));
+                return;
+            }
+            flushLiveChanges();preview.setTimelinePlaying(false);
+            start=frame();stop=(int)projectSettings.durationFrames();
+            if(mode==2){
+                int[] bounds=PadTake.measure(start,0,pad.value(2),projectSettings.frameRate,0,stop);
+                start=bounds[0];stop=bounds[1];preview.seekToFrame(start);
+            }
+            take=new PadTake(start,stop);
+            lastX=lastY=Float.NaN;
+            if(mode!=0)preview.setTimelinePlaying(true);
+            move(start,x,y);
+        }
+        private void move(int at,float x,float y){
+            take.sample(at,x,y);
+            if(x!=lastX||y!=lastY){
+                pad.padOverride=new float[]{x,y};lastX=x;lastY=y;
+                if(showThumbnails)nodePreviews.setDocument(document);
+                preview.setRenderPlan(document.resolvePreview());
+            }
+        }
+        @Override public boolean hold(float x,float y){
+            if(blocked)return false;
+            int f=frame();
+            if(mode!=0&&(f<start||f>=stop||f<take.last()))return false;
+            move(f,x,y);return true;
+        }
+        @Override public void up(float x,float y,boolean cancel){
+            if(blocked||take==null)return;
+            pad.padOverride=null;
+            if(document.find(pad.id)!=pad)return;
+            preview.setTimelinePlaying(false);
+            if(cancel){refreshGraph();return;}
+            if(mode!=0&&frame()>=take.last()&&frame()<stop)take.sample(frame(),x,y);
+            else take.sample(take.last(),x,y);
+            for(int axis=0;axis<2;axis++){
+                float v=axis==0?x:y;
+                GraphDocument.Node anim=document.boundAnimation(pad,axis);
+                if(anim==null&&mode!=0)anim=document.animateParameter(pad,axis,0,pad.x-320,pad.y+axis*190);
+                if(anim==null)pad.setValue(axis,v);
+                else if(mode==0)anim.setCurve(anim.curve().put(new AnimationCurve.Key(start,v,AnimationCurve.Shape.SMOOTH)));
+                else anim.setCurve(take.splice(anim.curve(),axis,(int)projectSettings.durationFrames(),mode==2));
+            }
+            preview.seekToFrame(take.last());
+            onGraphChanged();updateTimeline();showInspector(pad,panel);
+        }
+        void target(int axis){
+            java.util.ArrayList<GraphDocument.Node> targets=new java.util.ArrayList<>();
+            for(GraphDocument.Node n:document.nodes())if(document.canBindFrom(n.id,pad.id)&&n.supportsBinding(0))targets.add(n);
+            if(targets.isEmpty()){toast(tr("Add a node with a parameter first","Добавь ноду с параметром"));return;}
+            String[] names=new String[targets.size()];
+            for(int i=0;i<names.length;i++)names[i]=targets.get(i).name();
+            showImmersive(prompt().setTitle(tr("Target node","Целевая нода")).setItems(names,(dlg,i)->parameters(axis,targets.get(i)))
+                .setNegativeButton(tr("Cancel","Отмена"),null).create());
+        }
+        void parameters(int axis,GraphDocument.Node dest){
+            boolean transform=dest.type==GraphDocument.Type.TRANSFORM;
+            String[] names=new String[transform?8:dest.parameters().size()];
+            for(int i=0;i<names.length;i++)names[i]=(transform?transformParameterLabel(i):dest.parameters().get(i).label())+(dest.binding(i)==null?"":"  · ƒ");
+            showImmersive(prompt().setTitle(dest.name()).setItems(names,(dlg,i)->{
+                float low=transform?TRANSFORM_MIN[i]:dest.parameters().get(i).min;
+                float high=transform?TRANSFORM_MAX[i]:dest.parameters().get(i).max;
+                LinearLayout form=column();
+                String left=axis==0?tr("Left","Слева"):tr("Bottom","Внизу"),right=axis==0?tr("Right","Справа"):tr("Top","Вверху");
+                EditText from=input(left,Float.toString(low),true),to=input(right,Float.toString(high),true);
+                addField(form,left,from);addField(form,right,to);
+                showImmersive(prompt().setTitle(names[i]).setView(form)
+                    .setPositiveButton(dest.binding(i)==null?tr("Bind","Связать"):tr("Replace binding","Заменить связь"),(confirm,button)->{
+                        try{
+                            float lo=Float.parseFloat(from.getText().toString().replace(',','.')),hi=Float.parseFloat(to.getText().toString().replace(',','.'));
+                            if(!Float.isFinite(hi-lo)||!document.bindParameter(dest.id,i,pad.id,axis==0?"x":"y"))throw new IllegalArgumentException();
+                            dest.setBindingGain(i,hi-lo);dest.setBindingOffset(i,lo);onGraphChanged();
+                            for(int slot=0;slot<2;slot++)if(dest.id.equals(inspectorIds[slot]))showInspector(dest,slot);
+                            toast(dest.name()+" · "+names[i]);
+                        }catch(IllegalArgumentException e){toast(tr("Check range and connections","Проверь диапазон и связи"));}
+                    }).setNegativeButton(tr("Cancel","Отмена"),null).create());
+            }).setNegativeButton(tr("Cancel","Отмена"),null).create());
+        }
+    }
+    private final Map<String,Integer> padRecordModes=new HashMap<>();
+
     private final class StepPads {
         private final GraphDocument.Node node;
         private final TextView[] pads = new TextView[Rhythm.STEPS];
@@ -4094,9 +4458,22 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         toast(message == null ? tr("Could not start screen capture or output", "Не удалось открыть режим захвата или вывода экрана") : message);
     }
 
+    private void openPortableExample(String file) {
+        ArchiveTransfer.example(this,file,timeline->{
+            if(timeline!=null){
+                if(home!=null)renderHome();
+                openTimeline(timeline);
+            }else{
+                enterEditor();
+                showOutput(true,true);
+                editor.post(editor::fitGraph);
+            }
+        });
+    }
+
     private void openMotionExample(String file) {
         try (InputStream input = getAssets().open(file + ".touchsensor.json")) {
-            if ("tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file) || "kinetic".equals(file) || "motion-lab".equals(file)) {
+            if ("signal-relay".equals(file) || "tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file) || "kinetic".equals(file) || "motion-lab".equals(file)) {
                 newTimeline(new Timeline(readProjectText(input)));
                 return;
             }
@@ -4130,7 +4507,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String project = openProjectId;
         Map<String, String> sources = new java.util.LinkedHashMap<>();
         for (GraphDocument.Node node : document.nodes()) {
-            if (node.type.isMediaFile()) sources.put(node.id, node.uri);
+            if (node.type.isMediaFile() || node.type == GraphDocument.Type.GEO_GLB) sources.put(node.id, node.uri);
         }
         if (sources.isEmpty()) return;
         new Thread(() -> {
@@ -4158,7 +4535,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         List<String> names = new java.util.ArrayList<>();
         for (String id : missing) {
             GraphDocument.Node node = document.find(id);
-            if (node != null && node.type.isMediaFile()) {
+            if (node != null && (node.type.isMediaFile() || node.type == GraphDocument.Type.GEO_GLB)) {
                 nodes.add(node);
                 names.add(node.name() + (node.label == null ? "" : " · " + node.label));
             }
@@ -4274,7 +4651,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
         picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try {
-            startActivityForResult(picker, PICK_MEDIA);
+            startActivityForResult(picker, node.type == GraphDocument.Type.GEO_GLB ? PICK_GLB : PICK_MEDIA);
         } catch (android.content.ActivityNotFoundException ex) {
             pendingMediaId = null;
             toast(tr("No system file picker is available", "Системное приложение выбора файлов недоступно"));
@@ -4286,12 +4663,44 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         super.onActivityResult(code, result, data);
         hideSystemBars();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
-        if (code == TIMELINE_EDITOR) {
+        if(code==DeliveryPanel.FOLDER){
+            if(deliveryPanel!=null)deliveryPanel.picked(uri,data==null?0:data.getFlags());
+            return;
+        }
+        if(code==ArchiveTransfer.UNPACK){
+            if(uri!=null)new ArchiveTransfer(this,uri,null,false,timeline->{
+                if(timeline!=null){if(home!=null)renderHome();openTimeline(timeline);}
+                else {
+                    enterEditor();
+                    editor.post(editor::fitGraph);
+                }
+            });
+        }else if(code==ArchiveTransfer.PACK){
+            if(uri!=null&&archiveProject!=null)new ArchiveTransfer(this,uri,archiveProject,archiveTimeline,null);
+            archiveProject=null;
+        }else if (code == TIMELINE_EDITOR) {
             if (home != null) renderHome();
         } else if (code == PICK_MONTAGE) {
             if (result == RESULT_OK && data != null) importMontage(data);
         } else if (code == PICK_EXPORT_FOLDER) {
             if (uri != null) saveExportFolder(uri, data.getFlags());
+        } else if(code==PICK_GLB){
+            GraphDocument.Node target=document.find(pendingMediaId);pendingMediaId=null;
+            if(uri!=null&&target!=null&&target.type==GraphDocument.Type.GEO_GLB)openGlb(target,uri,true);
+        } else if(code==PICK_TABLE){
+            GraphDocument.Node node=document.find(pendingMediaId);pendingMediaId=null;
+            if(uri!=null&&node!=null&&(node.type==GraphDocument.Type.MATH_TABLE||node.type==GraphDocument.Type.TOP_TABLE)){
+                new Thread(()->{
+                    try{
+                        String raw=DataTable.load(this,uri);
+                        handler.post(()->{
+                            if(isDestroyed()||document.find(node.id)!=node)return;
+                            node.text=raw;node.setValue(0,0);onGraphChanged();
+                            for(int i=0;i<2;i++)if(node.id.equals(inspectorIds[i]))showInspector(node,i);
+                        });
+                    }catch(Exception e){handler.post(()->{if(!isDestroyed())toast(DataTable.bad().getMessage());});}
+                },"TouchSensor-table").start();
+            }
         } else if (code == PICK_MEDIA) {
             GraphDocument.Node target = document.find(pendingMediaId);
             pendingMediaId = null;
@@ -4386,6 +4795,32 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         load.start();
     }
 
+    private void openGlb(GraphDocument.Node node,Uri uri,boolean replace){
+        String before=node.uri;
+        new Thread(()->{
+            try{
+                GlbModel model=GlbModel.load(this,uri.toString(),replace);
+                String filename=displayName(uri);
+                handler.post(()->{
+                    if(isDestroyed()||isFinishing()||document.find(node.id)!=node||!Objects.equals(before,node.uri))return;
+                    if(replace){
+                        try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+                        catch(SecurityException e){toast(tr("Temporary access. Pack the project for offline use.","Доступ временный. Собери архив проекта для переноса."));}
+                        int selection = Math.round(node.value(0));
+                        if (!Objects.equals(filename,node.label) || selection < 0 || selection >= model.names().length)
+                            node.setValue(0,0);
+                        node.uri=uri.toString();node.label=filename;onGraphChanged();
+                        for(int i=0;i<2;i++)if(node.id.equals(inspectorIds[i]))showInspector(node,i);
+                    }
+                    showImmersive(prompt().setTitle(model.describe()).setItems(model.names(),(d,i)->{
+                        if(document.find(node.id)!=node)return;
+                        updateParameter(node,0,i);flushLiveChanges();
+                        for(int slot=0;slot<2;slot++)if(node.id.equals(inspectorIds[slot]))showInspector(node,slot);
+                    }).setNegativeButton(tr("Close","Закрыть"),null).create());
+                });
+            }catch(Exception e){handler.post(()->{if(!isDestroyed())toast(e.getMessage()==null?tr("Cannot open GLB","Не удалось открыть GLB"):e.getMessage());});}
+        },"TouchSensor-GLB").start();
+    }
     private void importMedia(GraphDocument.Node node, Uri uri) {
         String file = displayName(uri);
         if (!isSupportedMedia(node.type, uri, file)) {
@@ -4503,7 +4938,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
+    private void syncGyro(){
+        boolean active=false;
+        if(document!=null&&editorResumed&&home==null)for(GraphDocument.Node n:document.nodes()){
+            if(n.type==GraphDocument.Type.MATH_GYRO&&(n.value(0)>=.5f||n.binding(0)!=null)){active=true;break;}
+        }
+        PhoneMotion.INSTANCE.watch(this,active);
+    }
     private void reconcileLiveDevices() {
+        syncGyro();
         GraphDocument.Node camera = document.find(cameraNodeId);
         if (camera == null || camera.type != GraphDocument.Type.DEVICE_IN) {
             if (cameraNodeId != null) liveInputs.disableCamera();
@@ -4526,6 +4969,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void stopLiveDevices() {
+        PhoneMotion.INSTANCE.watch(this,false);
         cameraNodeId = null;
         microphoneNodeId = null;
         liveInputs.disableCamera();
@@ -4576,10 +5020,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private boolean canExport(GraphDocument.RenderPlan plan) {
         if (plan.program == null || !plan.program.liveInput) return true;
-        String source = plan.program.screenInput ? tr("screen capture", "захват экрана")
-                : plan.program.networkInput ? tr("a live network source", "живой сетевой источник")
-                : tr("a camera or microphone", "камера или микрофон");
-        toast(tr("This graph uses ", "В графе используется ") + source + tr(". Use output recording to save it", ". Открой запись предпросмотра"));
+        toast(plan.program.liveExportHint());
         return false;
     }
 
@@ -4656,8 +5097,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         path.setMaxLines(2);
         path.setEllipsize(TextUtils.TruncateAt.END);
         addRow(content, path, 10, -2);
-        TextView saveButton = button(recording ? tr("Save", "Сохранить")
-                : automatic ? tr("Export MP4", "Экспортировать MP4") : tr("Choose file", "Выбрать файл"), true, false, () -> {
+        java.util.function.Consumer<Boolean> saveChoice=extended->{
             ExportSettings settings;
             try {
                 int rate = optionalInteger(fps);
@@ -4677,8 +5117,16 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             saveExportSettings(settings, key);
             dismissSettings();
             if (recording) updateRecordingPanel();
+            else if(extended)specialExport(settings);
             else chooseExportDestination();
-        });
+        };
+        if(!recording){
+            addRow(content,button(DeliveryPanel.label(),false,false,()->saveChoice.accept(true)),10,dp(42));
+            TextView other=label(DeliveryPanel.hint(),12,false);other.setTextColor(mutedColor());
+            addRow(content,other,5,-2);
+        }
+        TextView saveButton = button(recording ? tr("Save", "Сохранить")
+                : automatic ? tr("Export MP4", "Экспортировать MP4") : tr("Choose file", "Выбрать файл"), true, false, () ->saveChoice.accept(false));
         settingsDialog = showDialog(content, saveButton);
     }
 
@@ -5007,6 +5455,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(panel, exportPreviewFrame, 4, -2);
         LinearLayout actions = row();
         addWeighted(actions, button(tr("Minimize", "Свернуть"), true, false, this::closeExport), dp(40), 0);
+        if(ExportService.canPause())addWeighted(actions,button(tr("Pause","Пауза"),false,false,()->ExportService.pause(this)),dp(40),6);
         addWeighted(actions, button(tr("Cancel", "Отмена"), false, true, () -> ExportService.cancel(this)), dp(40), 6);
         observedExportId = snapshot.jobId;
         exportDialog = showDialog(panel, actions);
@@ -5047,7 +5496,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     case SAVING -> tr("Saving", "Сохранение");
                     case COMPLETE -> tr("Finishing", "Завершение");
                 };
-                String status = phase + " · " + exportFrameText(snapshot);
+                String status = (snapshot.message==null?phase:snapshot.message) + " · " + exportFrameText(snapshot);
                 if (snapshot.progress >= 0) status += " · " + snapshot.progress + "%";
                 if (!status.contentEquals(exportProgress.getText())) exportProgress.setText(status);
                 boolean indeterminate = snapshot.progress < 0;
@@ -5510,6 +5959,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         flushLiveChanges();
         super.onSaveInstanceState(state);
         state.putString("pending_media", pendingMediaId);
+        state.putString("archive_id",archiveProject);state.putBoolean("archive_timeline",archiveTimeline);
         state.putString("pending_export", pendingExportId);
         state.putBoolean("output_visible", outputVisible);
         state.putStringArray("inspected_nodes", inspectorIds.clone());
@@ -5543,6 +5993,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     @Override
     protected void onDestroy() {
+        if(deliveryPanel!=null)deliveryPanel.close();
         if (montageImport != null) montageImport.dismiss();
         if (preparingMp4 != null) preparingMp4.dismiss();
         closePopup();

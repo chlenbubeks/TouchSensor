@@ -64,6 +64,10 @@ final class AnimationCurve {
         return new AnimationCurve(start, new Key(length / 2, 1, Shape.SMOOTH), new Key(length - 1, 0, Shape.SMOOTH));
     }
 
+    static AnimationCurve ordered(java.util.Collection<Key> keys) {
+        return new AnimationCurve(keys.toArray(new Key[0]));
+    }
+
     static AnimationCurve single(int frame, float value, Shape shape) {
         return new AnimationCurve(new Key(frame, value, shape));
     }

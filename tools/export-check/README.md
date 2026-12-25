@@ -4,7 +4,27 @@ Run the debug build first. Use Bash, JDK 17, Android SDK 35, the Gradle dependen
 
 The harness loads the Android application's compiled Java classes. Test doubles provide array-backed bitmaps, simplified scaling, a simulated media timeline and an artificial Media3 consumer. It checks matching frames, binding/feedback history, precise presentation timestamps, source-frame reuse, queue retries, aspect ratios and cache limits. The two JSON files in `projects` are ordinary TouchSensor documents with visually identical animated output.
 
-Treat times as comparisons of CPU algorithms on the same host. These checks do not execute Android graphics, EGL, codecs, real media decoding, audio playback or MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
+Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
+
+## Version 1.6 coverage
+
+Run from the root after `./gradlew assembleDebug`. Supply a local `JSON_JAR` as described above. For the optional splice test install Python 3, FFmpeg and ffprobe with libx264, libx265 and AAC. `RIDGE_OUT` enables the slower example renderer, which also needs FFmpeg with libx264, room for 180 raw 720p frames and a fresh output directory.
+
+```bash
+SPLICE_CHECK=1 bash tools/export-check/run.sh
+RIDGE_OUT="$PWD/build/landscapes" bash tools/export-check/run.sh
+```
+
+| Tests | What they verify |
+| --- | --- |
+| CatalogCheck, GuideCheck | English and Russian JSON catalogs, 161 node IDs, 968 fixed value slots, defaults, eight complete projects per guide and renders of the new Nodes and Timeline examples. |
+| ControlCheck, EnvelopeCheck, StudioCheck, BandCheck | Channel routing, wire history, recorded gestures, interpolation outside a punch, tempo sections, speed integration and source alignment, clip splits, linked effects, mixer groups, stereo, envelopes and multiple sample formats. |
+| ArchiveCheck, Geometry16Check | Actual ZIP streams, duplicate references, LUT and plugin round trips, storage ownership, corrupt input and rollback. Binary GLB, materials, texture mapping, named objects and fields. |
+| WarpCheck, Studio16Examples, RidgeFilm | Homography, tracking, smoothing, crop, mesh deformation, parent transforms, shutter sampling, text ranges and editable scenes. The optional generator builds the original mountain GLB, a portable video project and an RGBA sequence. |
+| DeliverySignalCheck, DeliveryCheck | Actual HEVC SPS bit-depth parsing, HDR eligibility, clocks, input fingerprints, pause during the first scan, renderer and decoder policy, cache identity, corruption, resume, effect history, format framing and decoded transparent PNG pixels. |
+| SpliceCheck | Production packet scheduling through a host adapter and a Java Media3 MP4 writer. FFmpeg compares the decoded frames and packet payloads on both sides of two joins including a one-frame last part. The adapter verifies presentation timestamps before conversion to Media3's 48,000-tick track clock. |
+
+Use [the physical device checklist](PHONE-CHECKS.md) for foreground notification actions, real MediaCodec and MediaMuxer behavior, project storage permissions, gestures, sensors, texture memory and HDR playback. Native Vulkan and FFmpeg integration tests have separate [instructions](../../ENGINE.md#host-checks).
 
 ## Multitrack Timeline
 
@@ -45,7 +65,7 @@ The optional generator renders original project frames on the JVM. It encodes th
 
 ## Android instrumentation
 
-The 1.41 source includes a small independent test runner. Use an isolated Android emulator or a test device with a compatible debug signing key. Set `ANDROID_SERIAL` when multiple devices are connected. Start the emulator separately. The commands below install the two debug packages and run the tests on that device.
+The test APK contains a separate instrumentation runner. Use a physical test phone with USB debugging and a matching debug certificate. Set `ANDROID_SERIAL` if more than one device is connected. The commands below install both debug packages and run the tests on that phone. The editor test creates a temporary project. Save any open edits first.
 
 ```bash
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
@@ -54,6 +74,8 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb shell am instrument -w -r -e mode all com.nodeframe.mobile.test/com.nodeframe.mobile.TimelineDeviceCheck
 ```
 
-Look for `PASS TimelineDeviceCheck all` and `INSTRUMENTATION_CODE: -1`. To isolate a failure, replace `all` with `ui`, `art`, `video` or `audio`. The UI test opens a temporary Timeline, inserts a scene, splits it, checks undo, redo, full screen, reload, fade phase, template timing and the keyframed value after a seek. The graphics test draws each graphic at frame 40 on Android Canvas and compares scene midpoints at 160 × 90 using the preview and export renderers. Each MP4 check runs the production VideoExporter directly into a temporary cache file and reads its tracks and timestamps with MediaExtractor. The audio fixture uses decoded mono PCM from a 440 Hz tone and exercises reverse, split, mixing and AAC encoding. These checks do not exercise the system picker, foreground service lifecycle, real audio input or hardware-specific encoders. The test APK is separate from the application.
+Look for `PASS TimelineDeviceCheck all` and `INSTRUMENTATION_CODE: -1`. To isolate a failure, replace `all` with `ui`, `art`, `video`, `audio` or `delivery`. The UI test opens a temporary Timeline, inserts a scene, splits it, checks undo, redo, full screen, reload, fade phase, template timing and the keyframed value after a seek. The graphics test draws each graphic at frame 40 on Android Canvas and compares scene midpoints at 160 × 90 using the preview and export renderers. Each MP4 check runs the production VideoExporter directly into a temporary cache file and reads its tracks and timestamps with MediaExtractor. The audio fixture uses the current stereo PCM cache with opposite polarity across channels and exercises reverse, split, mixing and AAC encoding.
+
+The `delivery` test uses private, temporary copies of Gyro Knot and North Ridge to check the asset provider, texture loading, source decoding and the Timeline graph. It decodes three transparent PNGs using Android, restarts a private job before its source check and after 96 encoded frames, writes one final blue frame and muxes a silent stereo AAC track. It inspects the MP4 timestamps and decodes both boundary colors. It uses the phone's available encoders and does not require a user-selected folder. It does not call the system picker or run a foreground service. Verify those and HDR editing separately using [the device checklist](PHONE-CHECKS.md).
 
 The host suite now also runs `EditTimingCheck` for repeated splits, one-frame cuts, in/out animation, trails, graphic template timing, reverse trims, mask and effect keys, trimmed curve boundaries and a transient in the final 10 ms of a source frame.

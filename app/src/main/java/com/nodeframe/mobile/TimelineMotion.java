@@ -521,6 +521,30 @@ final class TimelineMotion {
                 });
     }
 
+    void table(){
+        JSONObject art=a.clip().optJSONObject("art"),spec=art.optJSONObject("table");
+        a.panel(tr("Table","Таблица"));a.action("‹ "+tr("Back","Назад"),this::edit);
+        a.action(tr("Open CSV / JSON","Открыть CSV / JSON"),true,()->a.pick(TimelineActivity.TABLE));
+        if(spec==null){
+            a.action(tr("Try example","Пример"),()->{
+                put(art,"table",obj("raw",DataTable.EXAMPLE,"step",a.project.fps/2,"loop",true));a.changed();table();
+            });
+            a.hint(tr("Use UTF-8. The first CSV row contains column names.","Кодировка UTF-8. В первой строке CSV — названия столбцов."));return;
+        }
+        DataTable data=DataTable.of(spec.optString("raw"));
+        a.hint(data.rows.length+tr(" rows"," строк"));
+        a.action(data.headers[data.column(spec.optInt("column"))],()->a.choices(tr("Column","Столбец"),data.headers,i->{
+            put(spec,"column",i);a.changed();table();
+        }));
+        a.slider(tr("Frames per row","Кадров на строку"),1,300,f(spec,"step",1),v->put(spec,"step",Math.max(1,Math.round(v))));
+        a.slider(tr("Offset","Сдвиг"),-100,100,f(spec,"offset",0),v->put(spec,"offset",Math.round(v)));
+        toggle(spec,"loop",tr("Loop","Цикл"),false,this::table);
+        if(MotionClip.group(art)==MotionClip.CHARTS){
+            toggle(spec,"interpolate",tr("Interpolate values","Интерполяция"),false,this::table);
+            a.slider(tr("Row window","Окно строк"),2,24,f(spec,"count",8),v->put(spec,"count",Math.round(v)));
+        }
+        a.action(tr("Disconnect table","Отключить таблицу"),()->{art.remove("table");a.changed();edit();});
+    }
     void edit() {
         JSONObject c = a.clip();
         if (!MotionClip.graphic(c)) return;
@@ -534,6 +558,7 @@ final class TimelineMotion {
                     tr("Scene layers", "Слои сцены") + "   ·   " + c.optString("sceneName"),
                     a.scenes::layers);
         boolean type = group == 0 || group == MotionClip.TYPE;
+        if(type||group==MotionClip.CHARTS||group==MotionClip.CAPTIONS)a.action(tr("Table · CSV / JSON","Таблица · CSV / JSON"),g.has("table"),this::table);
         if (type || group == MotionClip.CAPTIONS || group == 3 && !id.equals("timer")) {
             boolean suffix = id.equals("counter") || id.equals("dial");
             String title = suffix ? tr("Suffix", "Суффикс") : tr("Text", "Текст");
@@ -1526,6 +1551,8 @@ final class TimelineMotion {
     }
 
     void motionHead(JSONObject c) {
+        a.action(tr("XY pad · record gestures","Пульт XY · запись движений"),c.has("xyPad"),()->new TimelinePad(a).show());
+        new WarpEditor(a,c).menu();
         pair(
                 tr("Position", "На кадре"),
                 () -> handles(false, a.tools::motion),

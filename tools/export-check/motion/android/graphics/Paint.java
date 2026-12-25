@@ -39,6 +39,10 @@ public final class Paint {
         color = (color & 0xffffff) | (a << 24);
     }
 
+    public int getColor() {
+        return color;
+    }
+
     public void setColor(int c) {
         color = c;
     }

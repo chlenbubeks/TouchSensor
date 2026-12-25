@@ -152,7 +152,7 @@ final class TimelineTools {
                             writeValue(
                                     owner,
                                     key,
-                                    c == null ? 0 : c.optInt("timeOffset") + local(c, a.frame),
+                                    c == null ? 0 : BeatGrid.snapKey(a.project,c,c.optInt("timeOffset") + local(c, a.frame)),
                                     v,
                                     false);
                         },
@@ -194,6 +194,7 @@ final class TimelineTools {
                         band(owner, key, name, back);
                     });
         }
+        new SoundPanel(a).custom(bands,key,()->band(owner,key,name,back));
         if (selected != null) {
             a.slider(
                     tr("Gain", "Усиление"),
@@ -232,6 +233,7 @@ final class TimelineTools {
                 tr(
                         "Tap to add. Drag keys or orange Bézier handles.",
                         "Коснись графика для ключа. Тяни точки и оранжевые ручки Безье."));
+        if(owner==c.optJSONObject(Retime.FIELD))a.lab.sourceReadout(c);
         TimelinePlots.Curve plot = new TimelinePlots.Curve(a, keys, offset, length, min, max);
         a.row(plot, 148);
         plot.setOnClickListener(
@@ -258,7 +260,7 @@ final class TimelineTools {
                 tr("Add key here", "Поставить ключ"),
                 true,
                 () -> {
-                    int frame = offset + local(c, a.frame);
+                    int frame = BeatGrid.snapKey(a.project,c,offset + local(c, a.frame));
                     a.input(
                             caption,
                             num(Timeline.curve(keys, frame, f(owner, name, def))),
@@ -329,9 +331,28 @@ final class TimelineTools {
                     a.changed();
                     back.run();
                 });
-        for (int i = 0; i < keys.length(); i++) {
-            int index = i;
-            JSONObject k = keys.optJSONObject(i);
+        // Gesture recordings may contain thousands of samples. Keep all keys
+        // editable without constructing thousands of Android Views on the UI thread.
+        List<Integer> order=new ArrayList<>();
+        for(int i=0;i<keys.length();i++)order.add(i);
+        order.sort(Comparator.comparingInt(i->keys.optJSONObject(i).optInt("frame")));
+        int point=offset+local(c,a.frame),before=0;
+        while(before<order.size()&&keys.optJSONObject(order.get(before)).optInt("frame")<point)before++;
+        int page=Math.max(0,Math.min(before-24,order.size()-48));
+        if(order.size()>48){
+            a.hint((page+1)+"–"+(page+48)+" / "+order.size());
+            for(int step:new int[]{-1,1}){
+                int at=step<0?Math.max(0,page-24):Math.min(order.size()-1,page+72);
+                TextView arrow=a.action(step<0?tr("Earlier keys","Назад по ключам"):tr("Later keys","Дальше по ключам"),()->{
+                    a.seek(start(c)+keys.optJSONObject(order.get(at)).optInt("frame")-offset);
+                    a.strip.follow();open.run();
+                });
+                arrow.setEnabled(step<0?page>0:page+48<order.size());
+            }
+        }
+        for (int i=page;i<Math.min(order.size(),page+48);i++) {
+            int index=order.get(i);
+            JSONObject k = keys.optJSONObject(index);
             a.action(
                     "◇ "
                             + (k.optInt("frame") - offset)
@@ -882,6 +903,7 @@ final class TimelineTools {
         if (item == null) return;
         Runnable reload = () -> effectAt(index);
         a.panel(fxName(item));
+        a.lab.activeFx=item;
         a.action("‹ " + tr("Effects", "Эффекты"), this::effects);
         a.action(
                         tr("Remove", "Удалить"),
@@ -928,6 +950,8 @@ final class TimelineTools {
                                     + " → Audio.",
                             "Зум следует за басом включённых аудиодорожек. Усиление меняется в"
                                     + " параметре «Масштаб» через значок звука."));
+        a.action(tr("Linked copies", "Связанные копии")+" · "+LinkedEffects.count(a.project,item),
+                item.has("linkId"),()->a.lab.links(item,reload));
         param(item, "mix", tr("Strength", "Сила"), 0, 1, 1, reload);
         LinearLayout ops = a.layout(true);
         TimelineUI.cell(a, ops, a.button("Nodes", true, () -> graph(item, false, reload)), 38, 6);

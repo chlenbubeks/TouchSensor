@@ -731,7 +731,8 @@ final class MotionStudio extends MotionArt {
     }
 
     private void chart() {
-        float[] values = values(art.optString("series", "40 76 54 88 43 63"));
+        float[] values = art.has("table")?DataTable.chart(art.optJSONObject("table"),clock):values(art.optString("series", "40 76 54 88 43 63"));
+        if(values.length==0)return;
         int n = values.length;
         float max = 0, total = 0;
         for (float value : values) {

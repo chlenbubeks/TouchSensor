@@ -20,6 +20,7 @@ final class TimelineMonitor extends View {
     Bitmap picture, audition;
     TimelineRegion region;
     MotionGizmo gizmo;
+    WarpEditor warp;
     final StudioIcon addIcon = new StudioIcon(StudioIcon.Kind.NEW, TimelineActivity.MINT, 24);
     int mode; // 1 draw, 2 track, 3..5 scopes
     final ArrayList<PointF> points = new ArrayList<>();
@@ -96,6 +97,7 @@ final class TimelineMonitor extends View {
         bounds.set(l, top, w - l, h - top);
         brush.setColor(Color.WHITE);
         canvas.drawBitmap(picture, null, bounds, brush);
+        if(warp!=null){warp.draw(canvas,bounds);return;}
         if (gizmo != null) {
             gizmo.draw(canvas, bounds);
             return;
@@ -145,6 +147,7 @@ final class TimelineMonitor extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if(warp!=null)return warp.touch(e,bounds);
         if (gizmo != null) return gizmo.touch(e, bounds);
         if (region != null) return region.touch(e, bounds);
         if (mode != 1 && mode != 2) {

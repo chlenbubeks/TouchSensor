@@ -370,6 +370,15 @@ final class TimelineStrip extends View {
                 cv.drawLine(tick, ruler - 3 * dp, tick, ruler, p);
             }
         }
+        if(t.data.has("beatGrid")){
+            host.displayBeats().visit(at(gutter),at(getWidth()),dp*6/zoom,(frame,weight)->{
+                float xx=x(frame);
+                p.setColor(weight==2?0x9989f6cc:weight==1?0x6089f6cc:0x3689f6cc);
+                p.setStrokeWidth(weight==2?dp*1.5f:1);
+                cv.drawLine(xx,ruler-(weight+1)*dp*2,xx,getHeight(),p);
+            });
+            p.setStrokeWidth(1);
+        }
         for (int i = 0; i < t.markers.length(); i++) {
             JSONObject m = t.markers.optJSONObject(i);
             float xx = x(m.optInt("at"));
@@ -575,6 +584,13 @@ final class TimelineStrip extends View {
         int best = pos;
         float d = 9 * dp / zoom;
         int extent = action == 4 ? len(hit) : 0;
+        if(host.project.data.has("beatGrid")){
+            BeatGrid g=host.displayBeats();
+            if(g.snap)for(int side=0;side<2;side++){
+                int val=g.nearest(pos+side*extent)-side*extent;
+                if(val>=0&&Math.abs(val-pos)<d){best=val;d=Math.abs(val-pos);}
+            }
+        }
         for (int i = 0; i < host.project.markers.length(); i++) {
             int marker = host.project.markers.optJSONObject(i).optInt("at");
             for (int side = 0; side < 2; side++) {

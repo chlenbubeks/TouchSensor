@@ -137,7 +137,7 @@ abstract class MotionArt {
         h = height;
         unit = Math.min(w, h);
         id = art.optString("style");
-        text = art.optString("text");
+        text = DataTable.caption(art.optJSONObject("table"),clock,art.optString("text"));
         sub = art.optString("sub");
         ink = art.optInt("color", MotionClip.LIGHT);
         accent = art.optInt("accent", MotionClip.MINT);
@@ -261,9 +261,12 @@ abstract class MotionArt {
         cv.restore();
     }
 
+    private LetterField field;
+
     private void type() {
         String[] lines = text.split("\\n", -1);
         int rows = Math.min(5, lines.length);
+        field = art.optBoolean("letterField") ? new LetterField(this, lines, rows) : null;
         float distance = v("leading", 1.14f, .5f, 3);
         float px = Math.min(size, h * .93f / (1 + (rows - 1) * distance));
         float tracking = spacing + (id.equals("tracking") ? (1 - progress) * .48f * amount : 0);
@@ -271,9 +274,11 @@ abstract class MotionArt {
         face(font, px);
         float widest = 0;
         for (int i = 0; i < rows; i++) {
-            int n = lines[i].codePointCount(0, lines[i].length());
+            int n = field == null ? lines[i].codePointCount(0, lines[i].length()) : field.units[i].length;
             total += n;
-            widest = Math.max(widest, p.measureText(lines[i]) + Math.max(0, n - 1) * tracking * px);
+            widest = Math.max(widest, field == null
+                    ? p.measureText(lines[i]) + Math.max(0, n - 1) * tracking * px
+                    : field.lineWidth(p, i, tracking * px));
         }
         if (widest > w * .91f) px *= w * .91f / widest;
         face(font, px);
@@ -284,11 +289,16 @@ abstract class MotionArt {
         int index = 0, shown = Math.round(clamp(progress) * total);
         for (int l = 0; l < rows; l++) {
             String row = lines[l];
-            int len = row.codePointCount(0, row.length());
-            float width = p.measureText(row) + Math.max(0, len - 1) * tracking * px;
+            int len = field == null ? row.codePointCount(0, row.length()) : field.units[l].length;
+            float width = field == null ? p.measureText(row) + Math.max(0, len - 1) * tracking * px
+                    : field.lineWidth(p, l, tracking * px);
             float x = align == 0 ? -w * .45f : align == 2 ? w * .45f - width : -width * .5f;
             float y = (l - (rows - 1) * .5f) * px * distance;
             float word = 0;
+            if (field != null) {
+                field.begin(l, index);
+                index += len;
+            }
             if (id.equals("wipe")) {
                 float end = x + width * clamp(progress);
                 cv.save();
@@ -340,9 +350,14 @@ abstract class MotionArt {
                 continue;
             }
             float cursor = x;
+            if (field != null) {
+                field.whole = false;
+                index = field.start;
+            }
             for (int j = 0; j < row.length(); ) {
-                int end = row.offsetByCodePoints(j, 1);
-                String ch = row.substring(j, end);
+                String ch = field == null ? row.substring(j, row.offsetByCodePoints(j, 1))
+                        : field.units[l][index - field.start];
+                int end = j + ch.length();
                 boolean space = Character.isWhitespace(row.codePointAt(j));
                 if (j == 0 || Character.isWhitespace(row.codePointBefore(j))) word = index;
                 float position = id.equals("words") ? word : index;
@@ -421,6 +436,7 @@ abstract class MotionArt {
                 if (!space && a > 0) {
                     cv.save();
                     cv.translate(x + advance * .5f + dx, cy);
+                    if (field != null) fill = field.apply(cv, index, px, fill);
                     if (turn != 0) cv.rotate(turn);
                     cv.scale(scale * xScale, scale);
                     glyph(ch, -advance * .5f, baseline, px, alpha(fill, a), 0);
@@ -439,6 +455,10 @@ abstract class MotionArt {
     }
 
     private void run(String row, float x, float y, float px, float tracking) {
+        if (field != null && field.whole) {
+            field.draw(cv, p, x, y, px, tracking);
+            return;
+        }
         if (tracking == 0) {
             cv.drawText(row, x, y, p);
             return;

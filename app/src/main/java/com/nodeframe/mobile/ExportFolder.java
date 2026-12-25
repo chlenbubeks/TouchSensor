@@ -98,13 +98,16 @@ final class ExportFolder {
 
     /** ACTION_CREATE_DOCUMENT handles one-off saves. Never open an existing file for auto-save. */
     synchronized Uri create(Uri selected, String filename) throws IOException {
+        return create(selected,filename,"video/mp4");
+    }
+    synchronized Uri create(Uri selected,String filename,String mime) throws IOException {
         if (selected == null || !selected.equals(tree())) throw new IOException("Directory changed");
         if ((persisted(selected) & ACCESS) != ACCESS) {
             clear(selected);
             throw new IOException("Permission expired");
         }
         Uri parent = directory(selected);
-        Uri child = DocumentsContract.createDocument(resolver, parent, "video/mp4", filename);
+        Uri child = DocumentsContract.createDocument(resolver, parent, mime, filename);
         if (child == null || parent.equals(child) || selected.equals(child)
                 || !ContentResolver.SCHEME_CONTENT.equals(child.getScheme())
                 || !selected.getAuthority().equals(child.getAuthority())) throw new IOException("Cannot create MP4");

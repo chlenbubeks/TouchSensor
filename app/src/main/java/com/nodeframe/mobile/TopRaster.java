@@ -235,7 +235,7 @@ final class TopRaster {
         return alignment == 1 ? 0f : alignment == 2 ? space : space * .5f;
     }
 
-    private static int over(int base, int top, float opacity, int mode) {
+    static int over(int base, int top, float opacity, int mode) {
         float alpha = alpha(top) * INV_BYTE * opacity;
         if (alpha == 0f) {
             return base;
@@ -494,7 +494,7 @@ final class TopRaster {
         float scaleY = scale * (aspectCorrect ? Math.max(1f, height / (float) width) : 1f);
         // Keep older project appearance in Auto, including the historical noise grid.
         // Precision renders the same full-size grid even on a device without Vulkan.
-        int[] dimensions = EngineOptions.current.mode == EngineOptions.PRECISION
+        int[] dimensions = EngineOptions.effective().mode == EngineOptions.PRECISION
                 ? new int[]{width, height} : reducedDimensions(width, height, MAX_WORK_EDGE);
         int workWidth = dimensions[0];
         int workHeight = dimensions[1];

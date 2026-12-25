@@ -88,6 +88,10 @@ final class Timeline {
                 case "graphic":
                     MotionClip.validate(c);
                     JSONObject art = c.optJSONObject("art");
+                    if(art.has("table")){
+                        if(art.optJSONObject("table")==null)throw invalid();
+                        DataTable.of(art.optJSONObject("table").optString("raw"));
+                    }
                     checkCurves(art);
                     if (art.has("repeater")) {
                         JSONObject group = art.optJSONObject("repeater");
@@ -104,6 +108,7 @@ final class Timeline {
                     throw invalid();
             }
             MotionRig.validate(c);
+            if(c.has("xyPad")){if(c.optJSONObject("xyPad")==null)throw invalid();checkCurves(c.optJSONObject("xyPad"));PadMapping.index(c);}
             if (c.optJSONObject("loop") != null) checkCurves(c.optJSONObject("loop"));
             if (c.optJSONObject("path") != null) checkCurves(c.optJSONObject("path"));
             if (c.has("nodes")) checkGraph(c.optJSONObject("nodes"));
@@ -128,10 +133,16 @@ final class Timeline {
                         || mask.optJSONArray("points").length() < 6
                         || mask.optJSONArray("points").length() % 2 != 0) throw invalid();
             }
+            if(c.has(Retime.FIELD)) {
+                if(Retime.of(c)==null)throw invalid();
+                checkCurves(c.optJSONObject(Retime.FIELD));
+            }
             checkCurves(c);
         }
         for (int i = 0; i < markers.length(); i++)
             if (markers.optJSONObject(i) == null) throw invalid();
+        LayerMotion.validate(this);
+        if(data.has("beatGrid")) new BeatGrid(this);
         settings();
     }
 
@@ -229,6 +240,7 @@ final class Timeline {
 
     static int source(JSONObject c, int frame) {
         int offset = local(c, frame);
+        if(c.has(Retime.FIELD)&&c.optInt("freeze",-1)<0) return (int)Retime.of(c).position(c,offset);
         return c.optInt("freeze", -1) >= 0
                 ? c.optInt("freeze")
                 : c.optInt("in") + (c.optBoolean("reverse") ? len(c) - 1 - offset : offset);
@@ -319,6 +331,7 @@ final class Timeline {
         JSONObject copy = parse(c.toString());
         put(copy, "id", UUID.randomUUID().toString());
         MotionCollection.detach(copy);
+        copy.remove("motionRoot");
         put(copy, "start", pos);
         clips.put(copy);
         return copy;
@@ -341,7 +354,13 @@ final class Timeline {
         int in = clip.optInt("in"),
                 tail = Math.max(0, clip.optInt("sourceFrames", len(clip)) - in - len(clip));
         boolean reverse = clip.optBoolean("reverse");
-        if (finite) {
+        if(finite&&clip.has(Retime.FIELD)){
+            Retime r=Retime.of(clip);
+            int raw=clip.optInt("sourceFrames",len(clip));
+            from=Math.max(0,a+(int)Math.ceil(r.offset(clip,reverse?raw:0)-1e-7));
+            from=Math.min(a,from);
+            to=(int)Math.min(MAX,Math.max((long)b,(long)a+r.duration(clip)));
+        }else if (finite) {
             from = Math.max(0, a - (reverse ? tail : in));
             to = Math.min(MAX, b + (reverse ? in : tail));
         }
@@ -362,6 +381,7 @@ final class Timeline {
     JSONObject split(JSONObject c, int at) {
         if (at <= start(c) || at >= end(c)) throw invalid();
         JSONObject tail = duplicate(c, start(c));
+        put(tail,"motionRoot",LayerMotion.root(c));
         if (c.has("sceneId")) {
             put(tail, "sceneId", c.optString("sceneId"));
             put(tail, "sceneName", c.optString("sceneName"));
@@ -413,7 +433,9 @@ final class Timeline {
                 || free(c, track(c), start(c), frames) != start(c)) throw invalid();
         boolean finite = (track(c) < 0 || "video".equals(c.optString("kind"))) && !c.has("freeze");
         int extra = frames - len(c);
-        if (finite && extra > 0) {
+        if(finite&&c.has(Retime.FIELD)){
+            if(extra>0&&frames>Retime.of(c).duration(c))throw invalid();
+        }else if (finite && extra > 0) {
             int available =
                     c.optBoolean("reverse")
                             ? c.optInt("in")
@@ -445,6 +467,11 @@ final class Timeline {
             JSONObject c = byId(m.optString("source"));
             if (c == null) {
                 markers.remove(i);
+                continue;
+            }
+            if(c.has(Retime.FIELD)){
+                int pos=Retime.of(c).beatOffset(c,m.optInt("sampleFrame"));
+                if(pos<0||pos>=len(c))markers.remove(i);else put(m,"at",start(c)+pos);
                 continue;
             }
             int offset = m.optInt("sampleFrame") - c.optInt("in");
@@ -557,8 +584,12 @@ final class Timeline {
     }
 
     static float value(JSONObject o, String name, float base, int frame, float[] bands) {
+        return value(o,name,base,(float)frame,bands);
+    }
+    static float value(JSONObject o, String name, float base, float frame, float[] bands) {
         JSONObject curves = o.optJSONObject("curves");
         float v = curve(curves == null ? null : curves.optJSONArray(name), frame, f(o, name, base));
+        if(o.has("xyRoutes"))v=PadMapping.route(o,name,v,frame,bands);
         JSONObject bindings = o.optJSONObject("bands");
         JSONObject bind = bindings == null ? null : bindings.optJSONObject(name);
         if (bind != null && bands != null) {

@@ -45,6 +45,7 @@ public final class TimelineActivity extends Activity {
         playheadUpdates.clear();
         gallery = null;
         if (monitor != null) monitor.gizmo = null;
+        if(monitor!=null&&monitor.warp!=null){monitor.warp=null;request();}
         if (filters != null) {
             sidebar.removeView(filters);
             filters = null;
@@ -67,6 +68,7 @@ public final class TimelineActivity extends Activity {
     TimelineRenderer renderer;
     TimelineMonitor monitor;
     TimelineTools tools;
+    final EditLab lab=new EditLab(this);
     final TimelineMotion graphics = new TimelineMotion(this);
     final TimelineSceneShelf scenes = new TimelineSceneShelf(this);
     LinearLayout stack, body, column, inspector, topbar;
@@ -86,6 +88,8 @@ public final class TimelineActivity extends Activity {
     volatile boolean destroyed;
     boolean playing, rendering, repeat, full, snap, started, hevc, noAudio, needsSave;
     Timeline exportProject;
+    private DeliveryPanel deliveryPanel;
+    private TextView deliveryStatus;
     ImageView exportPreview;
 
     @Override
@@ -178,6 +182,7 @@ public final class TimelineActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if(deliveryPanel!=null)deliveryPanel.close();
         destroyed = true;
         if (strip != null) strip.film.close();
         main.removeCallbacksAndMessages(null);
@@ -197,6 +202,7 @@ public final class TimelineActivity extends Activity {
             fullscreen();
             return;
         }
+        if(monitor!=null&&monitor.warp!=null){monitor.warp.back();return;}
         if (monitor != null && monitor.gizmo != null) {
             monitor.gizmo.back.run();
             return;
@@ -915,7 +921,19 @@ public final class TimelineActivity extends Activity {
         request();
     }
 
+    private BeatGrid displayBeats;
+    private Timeline gridProject;
+    BeatGrid displayBeats(){
+        if(displayBeats==null||gridProject!=project){
+            displayBeats=new BeatGrid(project);
+            gridProject=project;
+        }
+        return displayBeats;
+    }
+
     void edited() {
+        Retime.dirty(clip());
+        lab.sync();
         pendingEdit = true;
         revision++;
         strip.invalidate();
@@ -923,7 +941,11 @@ public final class TimelineActivity extends Activity {
     }
 
     void changed() {
+        displayBeats=null;
+        Retime.dirty(clip());
+        lab.sync();
         pendingEdit = false;
+        LayerMotion.cleanup(project);
         project.updateBeats();
         String next = project.data.toString();
         if (!next.equals(current)) {
@@ -1051,6 +1073,8 @@ public final class TimelineActivity extends Activity {
         String model =
                 modelRevision == rev ? null : pendingEdit ? project.data.toString() : current;
         TimelineRegion editing = monitor.region;
+        WarpEditor warp = monitor.warp;
+        String solo=warp==null?"":warp.solo();
         worker.execute(
                 () -> {
                     Bitmap result = null;
@@ -1065,7 +1089,11 @@ public final class TimelineActivity extends Activity {
                         if (renderer == null)
                             renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
                         JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
-                        if (focus != null
+                        JSONObject isolated=solo.isEmpty()?null:snapshot.byId(solo);
+                        if(isolated!=null&&active(isolated,at)){
+                            renderer.video.beginPicture();
+                            result=renderer.sourceFrame(isolated,at,snapshot.fps,size[0],size[1],0);
+                        }else if (focus != null
                                 && active(focus, at)
                                 && !"adjust".equals(focus.optString("kind"))) {
                             result =
@@ -1085,7 +1113,7 @@ public final class TimelineActivity extends Activity {
                                 if (destroyed) return;
                                 rendering = false;
                                 if (rev == revision
-                                        && editing == monitor.region
+                                        && editing == monitor.region && warp==monitor.warp
                                         && previewWidth == requestedWidth
                                         && (playing || at == frame)) {
                                     if (!error.isEmpty() && !lastError.equals(error))
@@ -1174,11 +1202,13 @@ public final class TimelineActivity extends Activity {
                     tr("+ Video", "+ Видео"),
                     tr("+ Audio", "+ Звук"),
                     tr("Fit timeline", "Весь таймлайн"),
-                    tr("Snapping", "Привязка") + (snap ? " ✓" : "")
+                    tr("Snapping", "Привязка") + (snap ? " ✓" : ""),
+                    tr("Audio mixer","Аудиомикшер")
                 },
                 i -> {
                     if (i < 2) addLane(i == 1);
                     else if (i == 2) strip.fit();
+                    else if(i==4)new SoundPanel(this).show();
                     else {
                         snap = !snap;
                         snapState();
@@ -1186,6 +1216,12 @@ public final class TimelineActivity extends Activity {
                 });
     }
 
+    static final int TABLE=109,GRAPH_TABLE=110;
+    private java.util.function.Consumer<String> graphTable;
+    void pickGraphTable(java.util.function.Consumer<String> receive){
+        graphTable=receive;
+        pick(GRAPH_TABLE);
+    }
     void pick(int code) {
         pause();
         pendingClip = selected;
@@ -1196,7 +1232,7 @@ public final class TimelineActivity extends Activity {
                                 Intent.FLAG_GRANT_READ_URI_PERMISSION
                                         | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                         .setType("*/*");
-        if (code != LUT) {
+        if (code != LUT&&code!=TABLE&&code!=GRAPH_TABLE) {
             boolean a = code == AUDIO || code == REPLACE && clip() != null && track(clip()) < 0;
             i.putExtra(
                     Intent.EXTRA_MIME_TYPES, new String[] {a ? "audio/*" : "image/*", "video/*", "application/mxf", "application/octet-stream"});
@@ -1231,8 +1267,42 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if(code==DeliveryPanel.FOLDER){
+            if(deliveryPanel!=null)deliveryPanel.picked(result==RESULT_OK&&data!=null?data.getData():null,data==null?0:data.getFlags());
+            return;
+        }
+        if(code==GRAPH_TABLE){
+            var receive=graphTable;
+            graphTable=null;
+            Uri file=result==RESULT_OK&&data!=null?data.getData():null;
+            if(receive!=null&&file!=null)io.execute(()->{
+                try{
+                    String raw=DataTable.load(this,file);
+                    main.post(()->{if(!destroyed)receive.accept(raw);});
+                }catch(Exception ex){main.post(()->{if(!destroyed)fail(ex);});}
+            });
+            return;
+        }
         if (result != RESULT_OK || data == null) return;
         Uri uri = data.getData();
+        if(code==ArchiveTransfer.PACK){
+            if(uri!=null)new ArchiveTransfer(this,uri,projectId,true,null);
+            return;
+        }
+        if(code==TABLE){
+            JSONObject target=project.byId(pendingClip);
+            if(uri!=null&&MotionClip.graphic(target))io.execute(()->{
+                try{
+                    String text=DataTable.load(this,uri);
+                    main.post(()->{
+                        if(destroyed||project.byId(target.optString("id"))!=target)return;
+                        put(target.optJSONObject("art"),"table",obj("raw",text,"step",Math.max(1,project.fps/2)));
+                        changed();if(clip()==target)graphics.table();
+                    });
+                }catch(Exception ex){main.post(()->{if(!destroyed)fail(ex);});}
+            });
+            return;
+        }
         if (code == MP4) {
             if (uri != null) startExport(uri);
             return;
@@ -1316,6 +1386,7 @@ public final class TimelineActivity extends Activity {
                     put(c, "kind", kind);
                     put(c, "name", name);
                     put(c, "uri", u.toString());
+                    c.remove(Retime.FIELD);
                     put(c, "in", 0);
                     put(c, "sourceFrames", frames);
                     c.remove("freeze");
@@ -1426,7 +1497,7 @@ public final class TimelineActivity extends Activity {
                 if (active(c, frame)) trim(c, start(c), frame + 1);
                 break;
             case 4:
-                put(c, "reverse", !c.optBoolean("reverse"));
+                Retime.reverse(c);
                 break;
             case 5:
                 if (!c.optString("kind").equals("video") && !MotionClip.graphic(c)) {
@@ -1527,6 +1598,8 @@ public final class TimelineActivity extends Activity {
                         () -> graphics.composite(this::inspect));
         }
         section(tr("Timing", "Время"));
+        if(("video".equals(c.optString("kind"))||track(c)<0)&&!c.has("freeze"))
+            action(tr("Speed curve","Скорость по кривой"),c.has(Retime.FIELD),lab::speed);
         action(
                 tr("Start", "Начало") + "  ·  " + start(c),
                 () ->
@@ -1559,6 +1632,7 @@ public final class TimelineActivity extends Activity {
         section(tr("Source", "Источник"));
         if (track(c) < 0) {
             action(tr("Find beats", "Найти биты"), true, this::findBeats);
+            action(tr("Audio mixer","Аудиомикшер"),()->new SoundPanel(this).show());
             slider(
                     tr("Volume", "Громкость"),
                     0,
@@ -1606,6 +1680,10 @@ public final class TimelineActivity extends Activity {
                                             len(c));
                             put(a, "in", c.optInt("in"));
                             put(a, "reverse", c.optBoolean("reverse"));
+                            if(c.has(Retime.FIELD)){
+                                put(a,Retime.FIELD,parse(c.optString(Retime.FIELD)));
+                                put(a,"timeOffset",c.optInt("timeOffset"));
+                            }
                             put(a, "sourceFrames", c.optInt("sourceFrames", len(c)));
                             decode(a);
                             changed();
@@ -1702,6 +1780,7 @@ public final class TimelineActivity extends Activity {
     void markers() {
         pause();
         panel(tr("Markers", "Маркеры"));
+        action(tr("Beat grid · Tap BPM", "Сетка тактов · Темп"),project.data.has("beatGrid"),lab::tempo);
         action(tr("Add here", "Добавить здесь"), true, () -> markerAt(frame));
         action(
                 tr("Remove beats", "Убрать биты"),
@@ -1731,6 +1810,9 @@ public final class TimelineActivity extends Activity {
 
     void settings() {
         panel("Timeline");
+        action(ArchiveTransfer.title(),()->{
+            pause();changed();if(!needsSave)ArchiveTransfer.choose(this,project.data.optString("name"));
+        });
         action(
                 project.data.optString("name"),
                 () ->
@@ -1842,6 +1924,14 @@ public final class TimelineActivity extends Activity {
                     noAudio = !noAudio;
                     exportMenu();
                 });
+        action(DeliveryPanel.label(),()->{
+            if(project.clips.length()==0){message(tr("Add media first","Сначала добавь медиа"));return;}
+            if(deliveryPanel!=null)deliveryPanel.close();
+            deliveryPanel=new DeliveryPanel(this,false,id->{job=id;showExport();});
+            deliveryPanel.open(projectId,project.data.optString("name"),project.settings(),deliveryOptions(project),
+                project.data.toString(),null,frame,monitor.picture);
+        });
+        hint(DeliveryPanel.hint());
         action(
                 tr("Export MP4", "Экспорт MP4"),
                 true,
@@ -1909,8 +1999,17 @@ public final class TimelineActivity extends Activity {
         Timeline snap =
                 exportProject == null ? new Timeline(project.data.toString()) : exportProject;
         exportProject = null;
-        ExportSettings options =
-                new ExportSettings(
+        ExportSettings options=deliveryOptions(snap);
+        try {
+            job = ExportService.startTimeline(this, snap, uri, options);
+            showExport();
+        } catch (RuntimeException ex) {
+            fail(ex);
+        }
+    }
+
+    private ExportSettings deliveryOptions(Timeline snap){
+        return new ExportSettings(
                         snap.data.optInt("width"),
                         snap.data.optInt("height"),
                         snap.fps,
@@ -1921,12 +2020,6 @@ public final class TimelineActivity extends Activity {
                         true,
                         true,
                         true);
-        try {
-            job = ExportService.startTimeline(this, snap, uri, options);
-            showExport();
-        } catch (RuntimeException ex) {
-            fail(ex);
-        }
     }
 
     void showExport() {
@@ -1938,6 +2031,11 @@ public final class TimelineActivity extends Activity {
         exportPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         exportPreview.setImageBitmap(state.preview);
         row(exportPreview, 102);
+        deliveryStatus=new TextView(this);
+        deliveryStatus.setTextColor(MINT);deliveryStatus.setTextSize(13);
+        deliveryStatus.setText(state.message==null?"":state.message);
+        row(deliveryStatus,32);
+        if(ExportService.canPause())action(tr("Pause & keep parts","Пауза с сохранением частей"),()->ExportService.pause(this));
         action(tr("Cancel export", "Отменить экспорт"), this::cancelExport).setTextColor(RED);
         hint(
                 tr(
@@ -1963,6 +2061,10 @@ public final class TimelineActivity extends Activity {
                         progress.setVisibility(View.VISIBLE);
                         meter.setVisibility(full ? View.GONE : View.VISIBLE);
                         meter.setProgress(Math.max(0, s.progress));
+                        if(exportPreview!=null&&deliveryStatus!=null){
+                            deliveryStatus.setText(s.message==null?"":s.message);
+                            deliveryStatus.setVisibility(s.message==null?View.GONE:View.VISIBLE);
+                        }
                         if (exportPreview != null && s.preview != null)
                             exportPreview.setImageBitmap(s.preview);
                         progress.setText(

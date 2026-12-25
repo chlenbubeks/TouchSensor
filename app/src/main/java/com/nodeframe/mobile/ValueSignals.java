@@ -50,6 +50,8 @@ final class ValueSignals implements AutoCloseable {
     float[] evaluate(String nodeId, GraphDocument.Step step, float[] first, float[] second, float[] third,
                      String uri, long ms, long projectFrame, double projectRate) {
         switch (step.type) {
+            case MATH_GYRO: return PhoneMotion.INSTANCE.sample(nodeId,step);
+            case MATH_PAD: return new float[]{step.value(0),step.value(1),0,0,0,0};
             case MATH_CONSTANT:
                 float[] constants = new float[CHANNELS];
                 for (int index = 0; index < CHANNELS; index++) constants[index] = step.value(index);
@@ -531,6 +533,22 @@ final class ValueSignals implements AutoCloseable {
         files.clear();
     }
 
+    float[] band(GraphDocument.Step band,GraphDocument.Step source,String uri,long ms){
+        if(source.type==GraphDocument.Type.AUDIO_IN&&devices!=null&&source.value(1)>=.5f){
+            return one(devices.bandValue(band)*source.value(0));
+        }
+        if(source.type!=GraphDocument.Type.AUDIO_FILE||source.value(2)<.5f||uri==null)return ZERO;
+        try{
+            AudioFile file=files.get(uri);
+            if(file==null){
+                file=new AudioFile(context,Uri.parse(uri));
+                files.put(uri,file);
+                if(files.size()>3)files.remove(files.keySet().iterator().next()).close();
+            }
+            long seek=(long)Math.max(0,ms*(double)GraphDocument.clipAudioSpeed(source.value(1))*1000);
+            return one(file.frequency(band,seek)*source.value(0));
+        }catch(IOException|RuntimeException unavailable){return ZERO;}
+    }
     private static final class AudioFile implements AutoCloseable {
         private final MediaExtractor input = new MediaExtractor();
         private final MediaCodec decoder;
@@ -580,12 +598,28 @@ final class ValueSignals implements AutoCloseable {
             return result;
         }
 
-        private float[] read(long requested) {
+        private BandWindow pcm;
+        private long chunk=-1;
+        float frequency(GraphDocument.Step spec,long time){
+            long seek=duration>0?time%duration:time;
+            long from=seek/500000*500000;
+            if(pcm==null||chunk!=from){
+                BandWindow prior=pcm;
+                pcm=null;
+                long requested=prior!=null && chunk+500000==from ? from : Math.max(0,from-750000);
+                read(requested,from+500000);
+                if(pcm!=null && requested==from)pcm.continueFrom(prior);
+                chunk=from;
+            }
+            return pcm==null?0:pcm.value(spec,seek);
+        }
+        private float[] read(long requested){return read(requested,-1);}
+        private float[] read(long requested,long until) {
             input.seekTo(requested, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             decoder.flush();
             boolean queuedEnd = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            long deadline = SystemClock.elapsedRealtime() + 450;
+            long deadline = SystemClock.elapsedRealtime() + (until>0?1800:450);
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (!queuedEnd) {
                     int next = decoder.dequeueInputBuffer(3000);
@@ -601,7 +635,7 @@ final class ValueSignals implements AutoCloseable {
                 int next = decoder.dequeueOutputBuffer(info, 5000);
                 if (next < 0) continue;
                 try {
-                    if (info.size > 1 && info.presentationTimeUs >= requested - 45_000) {
+                    if (info.size > 0) {
                         ByteBuffer decoded = decoder.getOutputBuffer(next);
                         if (decoded == null || info.offset < 0 || info.size > decoded.capacity() - info.offset) return ZERO;
                         ByteBuffer output = decoded.duplicate().order(ByteOrder.nativeOrder());
@@ -611,18 +645,30 @@ final class ValueSignals implements AutoCloseable {
                         MediaFormat format = decoder.getOutputFormat(next);
                         int channels = Math.max(1, format.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
                         int rate = Math.max(1, format.getInteger(MediaFormat.KEY_SAMPLE_RATE));
-                        boolean floats = format.containsKey(MediaFormat.KEY_PCM_ENCODING)
-                                && format.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT;
-                        int count = Math.min(4096, output.remaining() / (channels * (floats ? 4 : 2)));
-                        short[] mono = new short[count];
-                        for (int i = 0; i < count; i++) {
-                            float sum = 0;
-                            for (int j = 0; j < channels; j++) {
-                                sum += floats ? output.getFloat() * 32767 : output.getShort();
+                        int encoding=format.containsKey(MediaFormat.KEY_PCM_ENCODING)
+                                ?format.getInteger(MediaFormat.KEY_PCM_ENCODING):AudioFormat.ENCODING_PCM_16BIT;
+                        int width=StereoPcm.byteWidth(encoding);
+                        if(width==0||channels>32||rate<4000||rate>384000)return ZERO;
+                        int size=output.remaining()/(channels*width);
+                        long base=Math.round((info.presentationTimeUs-requested)*(double)rate/1e6);
+                        int skip=(int)Math.min(size,Math.max(0,-base));
+                        output.position(output.position()+skip*channels*width);
+                        if(until>0){
+                            if(info.presentationTimeUs>=until)return ZERO;
+                            if(pcm==null)pcm=new BandWindow(rate,requested,Math.max(1,(int)Math.round((until-requested)*rate/1e6)));
+                            if(pcm.rate!=rate)return ZERO;
+                            float[] pair=new float[2];
+                            for(int i=skip;i<size;i++){
+                                if(i+base>=pcm.frames)return ZERO;
+                                StereoPcm.readPair(output,encoding,channels,pair);
+                                int offset=2*(int)(i+base);
+                                pcm.stereo[offset]=pair[0]/32768f;
+                                pcm.stereo[offset+1]=pair[1]/32768f;
                             }
-                            mono[i] = (short) Math.max(-32768, Math.min(32767, sum / channels));
+                            if(base+size>=pcm.frames||(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0)return ZERO;
+                            continue;
                         }
-                        return LiveInputs.analyze(mono, count, rate);
+                        if(size>skip)return BandWindow.meter(output,channels,encoding,rate,Math.min(4096,size-skip));
                     }
                     if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
                 } finally {

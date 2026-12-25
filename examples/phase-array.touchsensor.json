@@ -1,0 +1,67 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Phase Array",
+  "settings": {
+    "width": 1440, "height": 1080, "fps": 30,
+    "durationUnit": "FRAMES", "durationFrames": 180
+  },
+  "selectedNodeId": "pad",
+  "graph": {
+    "previewId": "out", "outputId": "out",
+    "nodes": [
+      {"id":"x","type":"MATH_ANIMATION","name":"PathX","x":20,"y":-146,
+        "keys":[
+          {"frame":0,"value":0.36,"interpolation":"CUBIC"},
+          {"frame":22,"value":0.75,"interpolation":"CUBIC"},
+          {"frame":50,"value":0.94,"interpolation":"CUBIC"},
+          {"frame":93,"value":0.14,"interpolation":"CUBIC"},
+          {"frame":118,"value":0.54,"interpolation":"CUBIC"},
+          {"frame":154,"value":0.06,"interpolation":"CUBIC"},
+          {"frame":180,"value":0.36,"interpolation":"CUBIC"}
+        ]},
+      {"id":"y","type":"MATH_ANIMATION","name":"PathY","x":20,"y":14,
+        "keys":[
+          {"frame":0,"value":0.31,"interpolation":"CUBIC"},
+          {"frame":33,"value":0.82,"interpolation":"CUBIC"},
+          {"frame":61,"value":0.28,"interpolation":"CUBIC"},
+          {"frame":93,"value":0.71,"interpolation":"CUBIC"},
+          {"frame":117,"value":0.88,"interpolation":"CUBIC"},
+          {"frame":159,"value":0.15,"interpolation":"CUBIC"},
+          {"frame":180,"value":0.31,"interpolation":"CUBIC"}
+        ]},
+      {"id":"pad","type":"MATH_PAD","name":"FieldPad","x":250,"y":-65,
+        "values":[0.5,0.5,120],"bindings":{"0":"PathX.chan1","1":"PathY.chan1"}},
+      {"id":"color","type":"MATH_TABLE","name":"Palette","x":480,"y":-65,
+        "values":[0,30,0,1,1,1,0],
+        "text":"Red,Green,Blue,Radius\n1,0.61,0.28,2.3\n1,0.94,0.37,1.85\n0.42,1,0.82,2.4\n0.99,0.38,0.54,2.6\n1,0.54,0.12,1.95\n0.6,1,0.52,2.5\n"},
+      {"id":"box","type":"GEO_SUPERELLIPSOID","name":"Tile","x":20,"y":192,"values":[0.176,0.178,0.176,0.225,0.225,10,16]},
+      {"id":"ink","type":"GEO_COLOR","name":"Ceramic","x":250,"y":192,"values":[0.25,0.3,0.76]},
+      {"id":"row","type":"GEO_COPY","name":"Row","x":480,"y":192,"values":[12,0.425,0,0]},
+      {"id":"tiles","type":"GEO_COPY","name":"Array","x":710,"y":192,"values":[10,0,0,0.425]},
+      {"id":"center","type":"GEO_TRANSFORM","name":"Center","x":940,"y":192,"values":[-2.3375,0,-1.9125]},
+      {"id":"field","type":"GEO_FIELD","name":"Pulse","x":1170,"y":192,
+        "values":[0,0,0,2.1,0.12,1,0,1.24,0,20,75,12,0.87,1,1,0.28,0.06,3,0],
+        "bindings":{"0":"(FieldPad.x - 0.5) * 4.2","2":"(0.5 - FieldPad.y) * 3.6",
+          "3":"Palette.chan4","14":"Palette.chan1","15":"Palette.chan2","16":"Palette.chan3"}},
+      {"id":"echo","type":"GEO_FIELD","name":"Echo","x":1400,"y":192,
+        "values":[0,0,0,1.9,0.08,1,0,0.85,0,-10,-65,8,0.91,1,0.19,1,0.94,0,0],
+        "bindings":{"0":"(0.5 - FieldPad.x) * 4.2","2":"(FieldPad.y - 0.5) * 3.6",
+          "3":"3.5 - Palette.chan4 * 0.66"}},
+      {"id":"lens","type":"GEO_RENDER","name":"Lens","x":1630,"y":192,
+        "values":[1,5,6.5,8,0,0.28,0,40,5.78,0,0.28,-41,68,0.019,0.027,0.055,1],
+        "bindings":{"1":"3.1 + FieldPad.x * 3.8","2":"5.5 + FieldPad.y * 2.4"}},
+      {"id":"out","type":"OUTPUT","name":"Output","x":1860,"y":192}
+    ],
+    "connections": [
+      {"from":"box","to":"ink","input":0},
+      {"from":"ink","to":"row","input":0},
+      {"from":"row","to":"tiles","input":0},
+      {"from":"tiles","to":"center","input":0},
+      {"from":"center","to":"field","input":0},
+      {"from":"field","to":"echo","input":0},
+      {"from":"echo","to":"lens","input":0},
+      {"from":"lens","to":"out","input":0}
+    ]
+  }
+}

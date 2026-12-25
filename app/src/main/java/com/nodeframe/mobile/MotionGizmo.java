@@ -168,7 +168,7 @@ final class MotionGizmo {
     }
 
     private void write(String k, float val) {
-        writeValue(c, k, clock(), val, keys);
+        writeValue(c, k, BeatGrid.snapKey(a.project,c,clock()), val, keys);
     }
 
     private float offset(boolean horizontal) {
@@ -189,7 +189,7 @@ final class MotionGizmo {
         if (!activeHere()) return;
         a.pause();
         for (String name : new String[] {"x", "y", "zoom", "angle"})
-            writeValue(c, name, clock(), read(name, name.equals("zoom") ? 1 : 0), true);
+            writeValue(c, name, BeatGrid.snapKey(a.project,c,clock()), read(name, name.equals("zoom") ? 1 : 0), true);
         a.changed();
         a.message(tr("Key added", "Ключ добавлен"));
     }

@@ -81,12 +81,15 @@ final class GeoMeshOps {
             int size = (firstMidpoint + edgeCount()) * 3;
             float[] positions = Arrays.copyOf(mesh.positions, size);
             float[] normals = Arrays.copyOf(mesh.normals, size);
+            float[] attrs=mesh.surface==null?null:Arrays.copyOf(mesh.surface.attrs,size/3*GeoSurface.STRIDE);
             for (Map.Entry<Long, Integer> edge : midpoints.entrySet()) {
                 long key = edge.getKey();
                 int a = (int) (key >>> 32) * 3, b = (int) key * 3, mid = edge.getValue() * 3;
                 for (int axis = 0; axis < 3; axis++) {
                     positions[mid + axis] = (positions[a + axis] + positions[b + axis]) * .5f;
                 }
+                if(attrs!=null)for(int k=0;k<GeoSurface.STRIDE;k++)
+                    attrs[mid/3*GeoSurface.STRIDE+k]=(attrs[a/3*GeoSurface.STRIDE+k]+attrs[b/3*GeoSurface.STRIDE+k])*.5f;
                 writeNormal(normals, mid, normals[a] + normals[b], normals[a + 1] + normals[b + 1],
                         normals[a + 2] + normals[b + 2], normals[a], normals[a + 1], normals[a + 2]);
             }
@@ -99,7 +102,7 @@ final class GeoMeshOps {
                 writeTriangle(result, out + 6, ca, bc, c);
                 writeTriangle(result, out + 9, ab, bc, ca);
             }
-            return GeoScene.meshLike(mesh, positions, normals, result);
+            return GeoScene.meshLike(mesh,positions,normals,result,attrs==null?null:mesh.surface.remap(attrs));
         }
     }
 
@@ -143,7 +146,11 @@ final class GeoMeshOps {
             System.arraycopy(normals, target, normals, target + 6, 3);
             writeTriangle(indices, i, i, i + 1, i + 2);
         }
-        return GeoScene.meshLike(mesh, positions, normals, indices);
+        if(mesh.surface==null)return GeoScene.meshLike(mesh,positions,normals,indices);
+        float[] attrs=new float[indices.length*GeoSurface.STRIDE];
+        for(int i=0;i<indices.length;i++)
+            System.arraycopy(mesh.surface.attrs,mesh.indices[i]*GeoSurface.STRIDE,attrs,i*GeoSurface.STRIDE,GeoSurface.STRIDE);
+        return GeoScene.meshLike(mesh,positions,normals,indices,mesh.surface.remap(attrs));
     }
 
     private static GeoScene reverse(GeoScene input) {
@@ -216,6 +223,7 @@ final class GeoMeshOps {
                 representative = neighbors == null ? i : neighbors.join(i, point);
                 exact.put(point, representative);
             }
+            if(mesh.surface!=null&&!mesh.surface.sameVertex(i,representative))representative=i;
             groups[i] = representative;
             merged |= representative != i;
             int target = representative * 3;
@@ -324,13 +332,16 @@ final class GeoMeshOps {
         }
         float[] compactPositions = new float[vertices * 3];
         float[] compactNormals = new float[compactPositions.length];
+        float[] attrs=source.surface==null?null:new float[vertices*GeoSurface.STRIDE];
         for (int old = 0; old < remap.length; old++) {
             if (remap[old] == -1) continue;
             int destination = remap[old] * 3;
+            if(attrs!=null)System.arraycopy(source.surface.attrs,old*GeoSurface.STRIDE,attrs,remap[old]*GeoSurface.STRIDE,GeoSurface.STRIDE);
             System.arraycopy(positions, old * 3, compactPositions, destination, 3);
             System.arraycopy(normals, old * 3, compactNormals, destination, 3);
         }
-        return GeoScene.meshLike(source, compactPositions, compactNormals, Arrays.copyOf(availableIndices, count));
+        return GeoScene.meshLike(source, compactPositions, compactNormals, Arrays.copyOf(availableIndices, count),
+                attrs==null?null:source.surface.remap(attrs));
     }
 
     private static void writeTriangle(int[] destination, int offset, int a, int b, int c) {

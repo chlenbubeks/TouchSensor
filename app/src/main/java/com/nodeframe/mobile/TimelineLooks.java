@@ -409,6 +409,7 @@ final class TimelineLooks {
     /** Copy the time base with the preset rather than baking a trimmed clip's offset into keys. */
     static JSONObject capture(JSONObject spec, JSONObject clip) {
         JSONObject out = parse(spec.toString());
+        out.remove("linkId");
         if (clip != null && out.has("curves"))
             put(out, "presetTiming", obj("start", clip.optInt("timeOffset"), "frames", len(clip)));
         return out;

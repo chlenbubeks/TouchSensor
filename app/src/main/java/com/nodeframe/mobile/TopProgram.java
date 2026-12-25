@@ -48,7 +48,9 @@ final class TopProgram {
             feedbackTarget = node.type == GraphDocument.Type.FEEDBACK ? node.referenceId : null;
             this.inputs = Collections.unmodifiableList(inputs);
             common = node.copyCommon();
-            bindingSource = Collections.unmodifiableMap(new LinkedHashMap<>(node.bindings()));
+            Map<Integer,String> expressions=new LinkedHashMap<>(node.bindings());
+            if(node.padOverride!=null){expressions.remove(0);expressions.remove(1);}
+            bindingSource = Collections.unmodifiableMap(expressions);
             int bindingSlots = bindingSource.isEmpty() ? 0 : step.valueCount();
             bindingGains = new float[bindingSlots];
             bindingOffsets = new float[bindingSlots];
@@ -107,9 +109,12 @@ final class TopProgram {
                 case MATH_RANDOM:
                     if (step.value(1) > 0f || bindings.containsKey(1)) return false;
                     break;
+                case MATH_GYRO:
+                    if(step.value(0)>=.5f||bindings.containsKey(0))return false;
+                    break;
                 case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
                 case TOP_SCREEN_GRAB: case TOP_VIDEO_STREAM_IN: case TOP_WEB_RENDER:
-                case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
+                case MATH_TABLE: case TOP_TABLE: case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION: case BLOB_TRACK:
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     return false;
@@ -152,13 +157,14 @@ final class TopProgram {
     final boolean screenInput;
     final boolean deviceInput;
     final boolean cameraInput;
+    final boolean gyroInput;
     final boolean networkInput;
     final boolean screenGrab;
     private final Map<String, Operation> feedbackTargets;
     private final Map<String, Bitmap> frozenScreenStills;
 
     private TopProgram(Operation root, String firstVideo, boolean animatedWithoutScreenInput, boolean screenInput,
-                       boolean deviceInput, boolean cameraInput, boolean networkInput, boolean screenGrab,
+                       boolean deviceInput, boolean cameraInput, boolean gyroInput, boolean networkInput, boolean screenGrab,
                        Map<String, Operation> feedbackTargets, Map<String, Bitmap> frozenScreenStills) {
         this.root = root;
         this.firstVideo = firstVideo;
@@ -167,11 +173,43 @@ final class TopProgram {
         this.screenInput = screenInput;
         this.deviceInput = deviceInput;
         this.cameraInput = cameraInput;
+        this.gyroInput = gyroInput;
         this.networkInput = networkInput;
         this.screenGrab = screenGrab;
         liveInput = screenInput || deviceInput || networkInput;
         this.feedbackTargets = Collections.unmodifiableMap(feedbackTargets);
         this.frozenScreenStills = frozenScreenStills;
+    }
+
+    String liveExportHint() {
+        if (screenInput) return tr(
+                "This graph uses screen capture. Use output recording to save it.",
+                "В графе используется захват экрана. Открой запись предпросмотра.");
+        if (networkInput) return tr(
+                "This graph uses a live network source. Use output recording to save it.",
+                "В графе используется сетевой источник. Открой запись предпросмотра.");
+        if (gyroInput) return gyroHint();
+        return tr("This graph uses a camera or microphone. Use output recording to save it.",
+                "В графе используется камера или микрофон. Открой запись предпросмотра.");
+    }
+
+    static String gyroHint() {
+        return tr("Gyroscope is live. Choose Freeze angles for export in Gyroscope or record the output.",
+                "Гироскоп активен. Нажми «Зафиксировать углы для экспорта» в ноде «Гироскоп» или запиши предпросмотр.");
+    }
+
+    /** Media reached through sockets, expressions or a feedback reference. */
+    void collectMedia(Map<String,Boolean> result) {
+        List<Operation> queue = new ArrayList<>(feedbackTargets.values());
+        queue.add(root);
+        Map<Operation,Boolean> seen = new IdentityHashMap<>();
+        for (int i=0; i<queue.size(); i++){
+            Operation op=queue.get(i);
+            if(op==null || seen.put(op,Boolean.TRUE)!=null)continue;
+            if(op.uri!=null&&op.uri.startsWith("content://"))result.put(op.uri,Boolean.FALSE);
+            queue.addAll(op.inputs);
+            queue.addAll(op.channels.values());
+        }
     }
 
     static TopProgram compile(GraphDocument document, String rootId) {
@@ -193,6 +231,7 @@ final class TopProgram {
         boolean screenInput = false;
         boolean deviceInput = false;
         boolean cameraInput = false;
+        boolean gyroInput = false;
         boolean networkInput = false;
         boolean screenGrab = false;
         String firstVideo = null;
@@ -221,6 +260,13 @@ final class TopProgram {
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     dynamic = true;
                     break;
+                case MATH_GYRO:
+                    if (op.step.value(0) >= .5f || op.bindings.containsKey(0)) {
+                        gyroInput = true;
+                        deviceInput = true;
+                        dynamic = true;
+                    }
+                    break;
                 case DEVICE_IN:
                     cameraInput = true;
                     deviceInput = true;
@@ -243,7 +289,7 @@ final class TopProgram {
                 case MATH_RANDOM:
                     dynamic |= op.step.value(1) > 0f || op.bindings.containsKey(1);
                     break;
-                case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
+                case MATH_TABLE: case TOP_TABLE: case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION:
                     dynamic = true;
                     break;
@@ -251,7 +297,7 @@ final class TopProgram {
                     break;
             }
         }
-        return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, cameraInput, networkInput,
+        return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, cameraInput, gyroInput, networkInput,
                 screenGrab, feedbackTargets, null);
     }
 
@@ -259,7 +305,7 @@ final class TopProgram {
         if (!screenGrab || frozenScreenStills != null) return this;
         Map<String, Bitmap> stills = Collections.unmodifiableMap(ScreenStillFrames.snapshot());
         return new TopProgram(root, firstVideo, animatedWithoutScreenInput, screenInput, deviceInput, cameraInput,
-                networkInput, true, feedbackTargets, stills);
+                gyroInput, networkInput, true, feedbackTargets, stills);
     }
 
     private static boolean isChannelReorder(GraphDocument.Type type) {
@@ -312,6 +358,7 @@ final class TopProgram {
                 && node.type != GraphDocument.Type.GEO_RENDER
                 && !isChannelReorder(node.type)
                 && node.type != GraphDocument.Type.TOP_DEPTH
+                && node.type != GraphDocument.Type.TOP_TABLE
                 && node.type != GraphDocument.Type.TOP_PARTICLES
                 && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
                 && inputs.stream().allMatch(Objects::isNull)) return null;
@@ -378,7 +425,7 @@ final class TopProgram {
         private static final long HISTORY_BYTES = 48L * 1024 * 1024;
         private static final long FEEDBACK_BYTES = 24L * 1024 * 1024;
         private final Context context;
-        private final EngineOptions options = EngineOptions.current;
+        private final EngineOptions options = EngineOptions.effective();
         private final EngineOptions.Frames seekCache = new EngineOptions.Frames();
         private final boolean fillSources;
         private final VideoFrameProvider videoProvider;
@@ -471,7 +518,7 @@ final class TopProgram {
         private int frameWidth;
         private int frameHeight;
         private long frameTime = Long.MIN_VALUE;
-        private long projectFrame = -1;
+        private long projectFrame = -1, sensorRevision;
         private double projectRate;
         private Bitmap screenFrame;
         private long screenGeneration = Long.MIN_VALUE;
@@ -481,6 +528,8 @@ final class TopProgram {
         private Map<String, Bitmap> frozenScreenStills;
         private final TopShader shader = new TopShader();
 
+        private final DeliveryInputs.Versions versions;
+
         Session(Context context) { this(context, false, null, false); }
 
         Session(Context context, boolean fillSources) { this(context, fillSources, null, false); }
@@ -488,6 +537,12 @@ final class TopProgram {
         Session(Context context, VideoFrameProvider provider) { this(context, false, provider, false); }
 
         Session(Context context, boolean fillSources, VideoFrameProvider provider, boolean cacheStaticOperations) {
+            this(context, fillSources, provider, cacheStaticOperations, DeliveryInputs.Versions.UNCHECKED);
+        }
+
+        Session(Context context, boolean fillSources, VideoFrameProvider provider,
+                boolean cacheStaticOperations, DeliveryInputs.Versions versions) {
+            this.versions = versions;
             this.context = context.getApplicationContext();
             this.fillSources = fillSources;
             videoProvider = provider;
@@ -566,6 +621,9 @@ final class TopProgram {
                 }
             }
             boolean newFrame = frameTime != timeMs || this.projectFrame != projectFrame || this.projectRate != projectRate;
+            if(program.deviceInput&&sensorRevision!=PhoneMotion.revision){
+                sensorRevision=PhoneMotion.revision;newFrame=true;
+            }
             if (frameTime != timeMs) advanceFeedback();
             if (newFrame || frameWidth != width || frameHeight != height || frame.size() > 128) {
                 frame.clear();
@@ -724,6 +782,13 @@ final class TopProgram {
                 if (result == null) {
                     result = sourcePlaceholder(width, height, tr("No network frame yet", "Сетевого кадра ещё нет"));
                 }
+            } else if (op.step.type == GraphDocument.Type.TOP_TABLE) {
+                Operation source=op.inputs.get(0);
+                boolean share=source!=null&&source.step.type==GraphDocument.Type.MATH_TABLE;
+                Operation row=share?source.inputs.get(0):source;
+                double f=projectFrame>=0?projectFrame:ms*(projectRate>0?projectRate:30)/1000.;
+                result=DataTable.of(share?source.text:op.text).render(resolveStep(op,ms),f,
+                    share?resolveStep(source,ms):null,evaluateSignal(row,ms),width,height);
             } else if (op.step.type == GraphDocument.Type.TOP_PARTICLES) {
                 double seconds = projectFrame >= 0 && projectRate > 0 ? projectFrame / projectRate : Math.max(0L, ms) / 1000d;
                 result = ParticleField.render(resolveStep(op, ms), evaluateSignal(op.inputs.get(0), ms), seconds,
@@ -813,14 +878,14 @@ final class TopProgram {
             Session local = shotSessions.get(key);
             if (local == null) {
                 if (shotSessions.size() >= 2) shotSessions.remove(shotSessions.keySet().iterator().next()).close();
-                local = new Session(context, fillSources, videoProvider, false);
+                local = new Session(context, fillSources, videoProvider, false, versions);
                 local.parentSession = this;
                 local.ownerMontage = op.id;
                 shotSessions.put(key, local);
             }
             TopProgram p = activeProgram;
             TopProgram branch = new TopProgram(source, null, true, p.screenInput, p.deviceInput,
-                    p.cameraInput, p.networkInput, p.screenGrab, feedbackTargets, frozenScreenStills);
+                    p.cameraInput, p.gyroInput, p.networkInput, p.screenGrab, feedbackTargets, frozenScreenStills);
             double clock = shot.source(offset);
             return local.render(branch, width, height, (long) (clock * 1000d / rate), (long) clock, rate, fit);
         }
@@ -955,6 +1020,12 @@ final class TopProgram {
             return op.step.withValues(values);
         }
 
+        float[] displayedChannels(TopProgram program) {
+            if(program==null)return null;
+            float[] values=numeric.get(program.root);
+            return values==null?null:java.util.Arrays.copyOf(values,program.root.step.type.signalChannelCount());
+        }
+
         int displayedStep(TopProgram program) {
             if (program == null || program.root.step.type != GraphDocument.Type.MATH_SEQUENCER
                     || program.root.common[0] >= .5f) return -1;
@@ -967,16 +1038,25 @@ final class TopProgram {
             float[] cached = numeric.get(op);
             if (cached != null) return cached;
             GraphDocument.Step step = resolveStep(op, ms);
+            if(step.type==GraphDocument.Type.AUDIO_BAND&&op.common[0]<.5f){
+                Operation source=op.inputs.get(0);
+                while(source!=null&&(source.step.type==GraphDocument.Type.AUDIO_ANALYZE||source.step.type==GraphDocument.Type.AUDIO_NULL
+                        ||source.step.type==GraphDocument.Type.MATH_NULL))source=source.inputs.get(0);
+                float[] v=source==null?new float[6]:signals.band(step,resolveStep(source,ms),source.uri,ms);
+                numeric.put(op,v);return v;
+            }
             float[] first = op.inputs.isEmpty() ? null : evaluateSignal(op.inputs.get(0), ms);
             float[] second = op.inputs.size() < 2 ? null : evaluateSignal(op.inputs.get(1), ms);
             float[] third = op.inputs.size() < 3 ? null : evaluateSignal(op.inputs.get(2), ms);
             float[] result = op.common[0] >= .5f && first != null ? first
+                    : step.type==GraphDocument.Type.MATH_TABLE?DataTable.of(op.text).signal(step,
+                        projectFrame>=0?projectFrame:ms*(projectRate>0?projectRate:30)/1000.,first)
                     : signals.evaluate(op.id, step, first, second, third, op.uri, ms, projectFrame, projectRate);
             numeric.put(op, result);
             return result;
         }
 
-        private GeoScene evaluateGeometry(Operation op, long ms) {
+        private GeoScene evaluateGeometry(Operation op, long ms) throws IOException {
             if (op == null || op.step.type.category() != GraphDocument.Category.GEO) return null;
             Map<Operation, GeoScene> cache = staticGeometry != null && op.frameInvariant ? staticGeometry : geometry;
             if (cache.containsKey(op)) return cache.get(op);
@@ -994,7 +1074,8 @@ final class TopProgram {
                         inputs[index] = evaluateGeometry(op.inputs.get(index), ms);
                     }
                 }
-                result = GeoScene.evaluate(step, inputs);
+                result = step.type==GraphDocument.Type.GEO_GLB?
+                    op.uri==null?GeoScene.EMPTY:GlbModel.load(context, op.uri, false, versions).scene(step):GeoScene.evaluate(step, inputs);
             }
             cache.put(op, result);
             int limit = cache == staticGeometry ? 8 : 24;

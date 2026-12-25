@@ -14,6 +14,28 @@ final class EngineOptions {
     static final int[] CACHE_MB = {0, 16, 32, 64, 128};
     // Pure host tests never load Android libraries.
     static volatile EngineOptions current = new EngineOptions(COMPATIBLE, SYSTEM, 0, false);
+    // A resumed job can outlive a settings change. Keep its pixel and decoder
+    // policy local to the worker. Other previews and the cache budget stay live.
+    private static final ThreadLocal<EngineOptions> jobPolicy = new ThreadLocal<>();
+
+    static EngineOptions effective() {
+        EngineOptions frozen = jobPolicy.get();
+        return frozen == null ? current : frozen;
+    }
+
+    interface Scope extends AutoCloseable {
+        @Override void close();
+    }
+
+    Scope applyToWorker() {
+        EngineOptions previous = jobPolicy.get();
+        jobPolicy.set(this);
+        return () -> {
+            if (previous == null) jobPolicy.remove();
+            else jobPolicy.set(previous);
+        };
+    }
+
     final int mode, decoder, cache;
     final boolean surfaces;
     static volatile String gpu = "";

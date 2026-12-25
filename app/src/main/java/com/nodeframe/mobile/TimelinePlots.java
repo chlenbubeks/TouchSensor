@@ -171,6 +171,19 @@ final class TimelinePlots {
     }
 
     static final class Curve extends Plot {
+        private final java.util.TreeMap<Integer,JSONObject> positions=new java.util.TreeMap<>();
+        private void reindex(){
+            positions.clear();
+            for(int i=0;i<keys.length();i++){
+                JSONObject key=keys.optJSONObject(i);
+                positions.put(key.optInt("frame"),key);
+            }
+        }
+        private JSONObject adjacent(int frame,boolean back){
+            var entry=back?positions.lowerEntry(frame):positions.higherEntry(frame);
+            return entry==null?null:entry.getValue();
+        }
+
         private static final String[] HANDLES = {"in", "out"};
         private static final String[] TARGETS = {"value", "in", "out"};
         private final Path path = new Path();
@@ -183,6 +196,7 @@ final class TimelinePlots {
         Curve(TimelineActivity host, JSONArray keys, int offset, int range, float min, float max) {
             super(host);
             this.keys = keys;
+            reindex();
             this.min = min;
             this.max = max;
             start = offset;
@@ -211,13 +225,13 @@ final class TimelinePlots {
         float handleX(JSONObject k, String name) {
             if ("value".equals(name)) return xKey(k);
             int at = k.optInt("frame");
-            JSONObject n = "in".equals(name) ? around(keys, at - 1)[0] : around(keys, at)[1];
+            JSONObject n=adjacent(at,"in".equals(name));
             return n == null ? xKey(k) : xKey(k) + (xKey(n) - xKey(k)) * MotionEase.weight(k, name);
         }
 
         boolean visible(JSONObject k, String handle) {
             if ("value".equals(handle)) return true;
-            JSONObject a = "in".equals(handle) ? around(keys, k.optInt("frame") - 1)[0] : k;
+            JSONObject a = "in".equals(handle) ? adjacent(k.optInt("frame"),true) : k;
             return a != null
                     && "Bezier".equals(a.optString("shape"))
                     && handleX(k, handle) != xKey(k);
@@ -226,6 +240,14 @@ final class TimelinePlots {
         @Override
         protected void onDraw(Canvas cv) {
             grid(cv);
+            if(a.clip()!=null&&a.project.data.has("beatGrid")){
+                int begin=Timeline.start(a.clip());
+                a.displayBeats().visit(begin,begin+last,a.dp(5)*range/(float)Math.max(1,getWidth()),(at,n)->{
+                    float xx=x((at-begin)/(float)range);
+                    pen.setColor(n==2?0x9986ffcd:0x5486ffcd);
+                    cv.drawLine(xx,pad,xx,getHeight()-pad,pen);
+                });
+            }
             path.rewind();
             for (int j = 0; j <= 150; j++) {
                 float t = j / 150f, v = curve(keys, start + range * t, min);
@@ -258,7 +280,7 @@ final class TimelinePlots {
         }
 
         void update(float x, float y, boolean down) {
-            int frame = start + Math.round(nx(x) * last);
+            int frame = BeatGrid.snapKey(a.project,a.clip(),start + Math.round(nx(x) * last));
             float v = min + ny(y) * (max - min);
             if (down) {
                 held = null;
@@ -312,6 +334,7 @@ final class TimelinePlots {
                 }
             }
             put(held, handle, v);
+            if("value".equals(handle))reindex();
         }
     }
 }

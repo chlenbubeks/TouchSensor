@@ -20,6 +20,9 @@ import java.util.function.BiConsumer;
 
 final class BindingChannelMenu {
     private enum Channel {
+        PITCH("pitch","Tilt X · °","Наклон X · °"),ROLL("roll","Tilt Y · °","Наклон Y · °"),YAW("yaw","Rotation · °","Поворот · °"),
+        WX("wx","Rotation X · °/s","Скорость X · °/с"),WY("wy","Rotation Y · °/s","Скорость Y · °/с"),WZ("wz","Rotation Z · °/s","Скорость Z · °/с"),
+        PAD_X("x","Pad X","Пульт X"),PAD_Y("y","Pad Y","Пульт Y"),
         PRIMARY("chan1", "Primary channel", "Основной канал"),
         RMS("rms", "RMS level", "Средний уровень RMS"),
         PEAK("peak", "Peak level", "Пиковый уровень"),
@@ -98,6 +101,30 @@ final class BindingChannelMenu {
         return dialog;
     }
 
+    private static final Channel[] GYRO = {Channel.PITCH, Channel.ROLL, Channel.YAW, Channel.WX,
+            Channel.WY, Channel.WZ};
+    private static final Channel[] XY = {Channel.PAD_X, Channel.PAD_Y};
+
+    private static Channel channel(GraphDocument.Type type, int index) {
+        return switch (type) {
+            case MATH_TIMELINE -> TIMELINE_CHANNELS[index];
+            case MATH_BEAT -> BEAT_CHANNELS[index];
+            case MATH_GYRO -> GYRO[index];
+            case MATH_PAD -> XY[index];
+            case MATH_SEQUENCER -> STEP_CHANNELS[index];
+            default -> index == 0 ? Channel.PRIMARY
+                    : (type.hasSpectrumChannels() ? AUDIO_CHANNELS : SCALAR_CHANNELS)[index - 1];
+        };
+    }
+
+    static String channelName(GraphDocument.Type type, int index) {
+        return channel(type, index).name;
+    }
+
+    static String channelDescription(GraphDocument.Type type, int index) {
+        return channel(type, index).description();
+    }
+
     private static List<Row> collectRows(GraphDocument document, String targetNodeId) {
         List<Row> rows = new ArrayList<>();
         for (GraphDocument.Node source : document.nodes()) {
@@ -107,21 +134,8 @@ final class BindingChannelMenu {
                 continue;
             }
             rows.add(new Row(source, null));
-            Channel[] named = switch (source.type) {
-                case MATH_TIMELINE -> TIMELINE_CHANNELS;
-                case MATH_BEAT -> BEAT_CHANNELS;
-                case MATH_SEQUENCER -> STEP_CHANNELS;
-                default -> null;
-            };
-            if (named != null) {
-                for (Channel channel : named) rows.add(new Row(source, channel));
-                continue;
-            }
-            rows.add(new Row(source, Channel.PRIMARY));
-            if (source.type.hasSpectrumChannels()) {
-                for (Channel channel : AUDIO_CHANNELS) rows.add(new Row(source, channel));
-            } else if (source.type.hasExtraScalarChannels()) {
-                for (Channel channel : SCALAR_CHANNELS) rows.add(new Row(source, channel));
+            for (int i = 0; i < source.type.signalChannelCount(); i++) {
+                rows.add(new Row(source, channel(source.type, i)));
             }
         }
         return rows;

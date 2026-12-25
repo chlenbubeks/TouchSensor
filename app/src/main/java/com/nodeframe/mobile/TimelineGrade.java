@@ -64,7 +64,7 @@ final class TimelineGrade {
         int w = src.getWidth(), h = src.getHeight();
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         float[] hsv = new float[3];
-        boolean accelerated = EngineOptions.current.mode != EngineOptions.COMPATIBLE
+        boolean accelerated = EngineOptions.effective().mode != EngineOptions.COMPATIBLE
                 && shift == 0 && sat == 1 && (long) w * h >= 65536;
         int rows = Math.max(1, Math.min(h, (accelerated ? PIXELS_PER_BLOCK : 16384) / w));
         int[] row = new int[rows * w];

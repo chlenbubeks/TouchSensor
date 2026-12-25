@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Foreground-only, explicitly enabled local device sources. */
 final class LiveInputs {
     private static LiveInputs instance;
-    private static final int AUDIO_RATE = 22050;
+    private static final int AUDIO_RATE = 44100;
     private static final float[] SILENCE = new float[6];
 
     private enum CameraStatus {
@@ -426,16 +426,24 @@ final class LiveInputs {
         }
     }
 
+    private volatile BandWindow.Microphone latestMic;
+    float bandValue(GraphDocument.Step step) {
+        BandWindow.Microphone detector=latestMic;
+        return foreground&&detector!=null ? detector.level(step) : 0;
+    }
     private void readAudio(AudioRecord record, int token) {
+        BandWindow.Microphone detector=new BandWindow.Microphone(AUDIO_RATE);
         short[] samples = new short[1024];
         try {
             while (foreground && wantsMicrophone) {
                 int count = record.read(samples, 0, samples.length);
                 if (count <= 0) break;
                 float[] features = analyze(samples, count, AUDIO_RATE);
+                detector.accept(samples,count);
                 synchronized (this) {
                     if (audioGeneration != token) break;
                     microphone = features;
+                    latestMic=detector;
                 }
             }
         } catch (RuntimeException ignored) {
@@ -444,6 +452,7 @@ final class LiveInputs {
             synchronized (this) {
                 if (audioRecord == record) {
                     audioRecord = null;
+                    latestMic=null;
                     microphone = SILENCE;
                 }
             }
@@ -455,6 +464,7 @@ final class LiveInputs {
         AudioRecord record = audioRecord;
         audioRecord = null;
         audioGeneration++;
+        latestMic=null;
         microphone = SILENCE;
         if (record != null) try { record.stop(); } catch (RuntimeException ignored) { }
     }

@@ -129,6 +129,13 @@ final class TimelineNodes implements GraphEditor.Listener {
                             out = g.find(g.outputId());
                     if (prev == null || prev.type == OUTPUT || prev.type == MATH_CONSTANT)
                         prev = g.find(out.inputId);
+                    if(menu.get(i)==TOP_TABLE&&prev!=null&&prev.type.category()==GraphDocument.Category.TOP){
+                        GraphDocument.Node overlay=TimelineGraph.tableOverlay(g,prev);
+                        graph.selectNode(overlay.id);
+                        graph.fitGraph();
+                        preview();
+                        return;
+                    }
                     GraphDocument.Node n =
                             g.add(menu.get(i), graph.centerWorldX(), graph.centerWorldY());
                     if (n.hasInput() && prev != null) {
@@ -189,6 +196,20 @@ final class TimelineNodes implements GraphEditor.Listener {
                     graph.refresh();
                     preview();
                 });
+        if(node.type==MATH_TABLE||node.type==TOP_TABLE){
+            GraphDocument.Node input=g.find(node.inputId);
+            GraphDocument.Node table=node.type==TOP_TABLE&&input!=null&&input.type==MATH_TABLE?input:node;
+            opts.add(tr("Open CSV / JSON","Открыть CSV / JSON")+" · "+table.name());
+            actions.add(()->a.pickGraphTable(raw->{
+                if(!dialog.isShowing()||g.find(table.id)!=table)return;
+                table.text=raw;
+                graph.refresh();
+                preview();
+                chooseColumn(node,table);
+            }));
+            opts.add(tr("Column","Столбец"));
+            actions.add(()->chooseColumn(node,table));
+        }
         if (node.type == TEXT) {
             opts.add(tr("Text", "Текст"));
             actions.add(
@@ -205,8 +226,8 @@ final class TimelineNodes implements GraphEditor.Listener {
         if (node.type == TRANSFORM || !node.parameters().isEmpty()) {
             opts.add(tr("Apply & edit parameters", "Применить и настроить"));
             actions.add(() -> apply(node));
-            if (transition) {
-                opts.add(tr("Bind to Progress", "Привязка к Progress"));
+            if (transition || g.nodes().stream().anyMatch(n->n.type==MATH_TABLE||n.type==MATH_TIMELINE)) {
+                opts.add(transition?tr("Bind to Progress", "Привязка к Progress"):tr("Bind expression","Привязать выражение"));
                 actions.add(() -> bind(node));
             }
         }
@@ -231,6 +252,21 @@ final class TimelineNodes implements GraphEditor.Listener {
         a.choices(node.name(), opts.toArray(new String[0]), i -> actions.get(i).run());
     }
 
+    private void chooseColumn(GraphDocument.Node node,GraphDocument.Node table){
+        DataTable data=DataTable.of(table.text);
+        String key=node.id+".0";
+        if(node.binding(0)!=null){a.message(node.binding(0));return;}
+        a.choices(tr("Column","Столбец")+" · "+node.name(),data.headers,i->{
+            node.setValue(0,i);
+            if(draft.has(key)||draft.optJSONObject("curves")!=null&&draft.optJSONObject("curves").has(key)){
+                JSONObject c=a.clip();
+                int clock=transition?Math.round(progress*Math.max(1,draft.optInt("frames")-1)):local(c,a.frame)+c.optInt("timeOffset");
+                writeValue(draft,key,clock,i,false);
+            }
+            graph.refresh();preview();
+        });
+    }
+
     void bind(GraphDocument.Node n) {
         String[] names =
                 n.type == TRANSFORM
@@ -242,10 +278,19 @@ final class TimelineNodes implements GraphEditor.Listener {
                                 .toArray(String[]::new);
         for (int i = 0; i < names.length; i++) if (n.binding(i) != null) names[i] += " ✓";
         a.choices(
-                "Progress",
+                transition?"Progress":tr("Expression","Выражение"),
                 names,
                 i -> {
-                    String init = n.binding(i) == null ? "op('Progress')['chan1']" : n.binding(i);
+                    String init=n.binding(i);
+                    if(init==null&&transition)init="op('Progress')['chan1']";
+                    if(init==null)for(GraphDocument.Node source:g.nodes()){
+                        if(source!=n&&(source.type==MATH_TABLE||source.type==MATH_TIMELINE)
+                                &&g.canBindFrom(n.id,source.id)){
+                            init=source.name()+(source.type==MATH_TABLE?".chan1":".seconds");
+                            break;
+                        }
+                    }
+                    if(init==null)init="";
                     a.input(
                             tr("Expression · empty to unbind", "Выражение · очисти для отвязки"),
                             init,
@@ -317,7 +362,8 @@ final class TimelineNodes implements GraphEditor.Listener {
                                                         l,
                                                         right,
                                                         phase,
-                                                        local(clip, at),
+                                                        transition?Math.round(phase*Math.max(1,snapshot.optInt("frames")-1))
+                                                                :local(clip,at)+clip.optInt("timeOffset"),
                                                         project.fps,
                                                         a.sound.bands(project, at),
                                                         node.id);

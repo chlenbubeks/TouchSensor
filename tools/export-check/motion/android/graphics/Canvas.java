@@ -51,8 +51,36 @@ public class Canvas {
         g.rotate(Math.toRadians(angle));
     }
 
+    public void rotate(float angle, float x, float y) {
+        g.rotate(Math.toRadians(angle), x, y);
+    }
+
+    public void drawRoundRect(RectF r, float rx, float ry, Paint p) {
+        drawRoundRect(r.left, r.top, r.right, r.bottom, rx, ry, p);
+    }
+
+    public void drawOval(RectF r, Paint p) {
+        draw(new Ellipse2D.Float(r.left, r.top, r.right-r.left, r.bottom-r.top), p);
+    }
+
+    public void drawArc(RectF r, float a, float sweep, boolean center, Paint p) {
+        drawArc(r.left, r.top, r.right, r.bottom, a, sweep, center, p);
+    }
+
     public void scale(float x, float y) {
         g.scale(x, y);
+    }
+
+    public void drawBitmap(Bitmap b, Rect source, RectF bounds, Paint p) {
+        float w = source == null ? b.getWidth() : source.right - source.left;
+        float h = source == null ? b.getHeight() : source.bottom - source.top;
+        if (w <= 0 || h <= 0) return;
+        save();
+        clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom);
+        translate(bounds.left, bounds.top);
+        scale((bounds.right-bounds.left)/w,(bounds.bottom-bounds.top)/h);
+        drawBitmap(b, source == null ? 0 : -source.left, source == null ? 0 : -source.top, p);
+        restore();
     }
 
     public void drawBitmap(Bitmap b, float x, float y, Paint p) {

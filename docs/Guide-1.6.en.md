@@ -1,0 +1,70 @@
+# TouchSensor 1.6 · Hands-on guide
+
+[Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
+
+The app opens in English. You can change the language under **Settings → App settings**. Back up important work with **Pack with media…**. Installing over a previous Android build requires a matching signing certificate. Save copies outside the app before uninstalling it.
+
+## A quick first edit
+
+Go to **Projects → Examples → North Ridge · Timeline**. Play the clip. The mountains come from one video file. The graph on that clip supplies the title and chart.
+
+1. Select the clip, open **Nodes**, tap `Ascent` and choose **Open CSV / JSON**. [Download the original CSV](north-ridge.csv). Keep its five headers and change a few values first.
+2. Select `Trail` and choose **Apply & edit parameters**. Set a manual Y range to match your data. Use the last-point marker and reveal mode. Check the first, middle and last frames.
+3. In **Speed curve**, move the playhead to a marker. The readout shows the edit frame and the corresponding source frame. The graph runs on the edit clock, so a change in playback rate only affects the camera plate.
+4. For the title alone, open **Ridge Line · Nodes** and choose **Export video → More export options → PNG**. To change the mountains or the camera, open **First Light · Nodes**.
+
+| Project | Try this |
+| --- | --- |
+| [Phase Array](../examples/phase-array.touchsensor.json) | Select `FieldPad` and replace just one bar of the recorded move. |
+| [Gyro Knot](../examples/gyro-knot.touchsensor.zip) | Pick an object by name in `Knot`. Turn on the sensor in `Tilt`, then set zero. |
+| [Signal Relay](../examples/signal-relay.touchsensor.json) | Explore the letter animation, parented layers and three warped titles. |
+| [First Light](../examples/first-light.touchsensor.zip) | Edit `Camera` and the `Sky` colors. The imported GLB uses almost the entire triangle budget. |
+| [Ridge Line](../examples/ridge-line.touchsensor.json) | Six views read the same table over a transparent background. |
+| [North Ridge](../examples/north-ridge.touchsensor.zip) | Change the clip timing and the overlay independently. Transfer the package together with its footage. |
+
+When using the external example bundle, extract the outer ZIP once. Open each `.touchsensor.zip` intact through **Projects → Open project archive**. Use **Open project JSON** for a `.touchsensor.json` file. The MP4 previews show example results.
+
+## Core workflows
+
+| # | Task | Steps |
+| ---: | --- | --- |
+| 1 | Map one pad to several controls | Add **MATH → XY Pad**. Try `Pad.x * 360` on rotation and `0.5 + Pad.y * 1.5` on scale, replacing `Pad` with the actual node name. In Timeline, open **Motion → XY pad → Add parameter**. Choose an axis, both endpoints and whether to add to existing animation. |
+| 2 | Move a complete project | Use **Pack with media…** on the project. Open the ZIP on another phone. TouchSensor copies the media and LUTs to private storage, assigns fresh links and retains embedded plugin definitions. Keep an external backup. **Settings → Archive storage** checks for unused copies. |
+| 3 | Resume an interrupted render | Choose **Export → More export options → Resume**. Pause in the editor or notification, then open **Projects → Paused exports**. Continue the saved job. Cancel discards its unfinished parts. |
+| 4 | Export transparency | Choose **PNG**. The ZIP starts at `frames/000001.png` and includes `sequence.json` with FPS. The sequence uses RGBA8, straight alpha and sRGB, without audio. Remove opaque backgrounds first. |
+| 5 | Time a speed ramp | On a video or audio clip, choose **Speed curve → Create speed curve**. Add keys, choose their shape and use **Align source frame here** at a beat. **Fit to media end** needs enough free space on the track. Use **Apply to audio** on a matching audio clip. |
+| 6 | Inherit movement | On a child layer open **Motion → Parent layer**. Choose the moving layer. The child retains its own keys and follows both pieces of a split parent. Cycles are rejected. |
+| 7 | Link an effect across clips | On the effect card choose **Linked copies** and select other clips. Graph edits and static defaults propagate. Strength, keyframes, bypass and signal bindings can vary per clip. Choose **Make this copy independent** to detach. |
+| 8 | Animate with data | **MATH → Table** reads up to six consecutive numeric columns. **TOP → Data View** draws text, numbers, bars or lines. Connect one Table to several views. Adding Data View over an image inside a clip graph inserts Composite automatically. Timeline text and chart graphics also read tables. |
+| 9 | Mark tempo changes | In **Markers → Beat grid · Tap BPM**, tap or enter the tempo and choose **Set downbeat here**. Choose quarters or eighths. Each change starts a new 4/4 section. Enable key snapping when needed. |
+
+## Motion, output and sound
+
+| # | Task | Steps |
+| ---: | --- | --- |
+| 10 | Record a performance | Choose **Record gesture** on the pad and hold while dragging. Release to finish. Use **Punch one bar** to replace a single bar. Edit the two Animation nodes in Nodes, or the clip’s X/Y curves in Timeline. |
+| 11 | Export multiple formats | In **Formats**, choose a short edge, enable any of 9:16, 1:1 and 16:9, then drag and pinch each composition independently. Scrub several frames before starting the queue. Fill framing can crop edges. |
+| 12 | Preserve HDR or tone-map it | Choose **HDR**, then HEVC Main 10, GL tone mapping or codec tone mapping. Check the hardware and source requirements below. |
+| 13 | Track a plane | Place a graphic above a video. Open **Motion → Corner pin · planar track** on the graphic. Select the source clip. Set the handles clockwise from the top left around a textured region. Track forward or backward. Correct the pins after occlusion. Parent the overlay to a transformed background if needed. |
+| 14 | Stabilize video | On a video clip choose **Motion → Stabilize video**. Set a smoothing radius and run **Analyze motion**. Review the crop percentage and the number of cuts or lost tracks. Choose automatic or manual zoom. Reanalyze after trimming or changing speed. |
+| 15 | Warp a mesh | Choose **Motion → Mesh warp**. Set grid size before keyframing. Lock the corners and move points at different frames. Changing grid size resets its keys. |
+| 16 | Blur fast movement | In **Motion blur**, start with 180° and eight samples. For fast rotation try 270° and 16. A 180° shutter covers half a frame. The renderer samples the layer’s poses, parent motion and animated warps. More samples take longer. |
+| 17 | Animate individual letters | On a text layer open **Motion → Text · range animator**. Use Auto sweep or keyframe Center manually. Set radius and falloff, then adjust lift, slide, horizontal and vertical scale, rotation, opacity and tint. |
+| 18 | Inspect a signal | Tap a wire. For numbers, select a channel and inspect the last two seconds of live values. For a TOP, switch between the picture and its alpha. History builds while previews are running. |
+| 19 | Apply a field to geometry | Connect **Copy → Field → Render 3D**. Optionally connect a sphere to Field input 2. Adjust radius, inner fraction, falloff, translation, rotation, scale and tint. Each mesh responds independently. |
+| 20 | Bring in GLB | In **GEO → GLB** choose a file and an object by name. Connect it to Render 3D. An expression such as `Bass.chan1 * 120` can drive rotation. See model limits below. |
+| 21 | Bind a frequency range | Connect Audio File In or Audio In to Audio Band. On Timeline, open a parameter’s Audio control and choose F1–F4. Try 45–85 Hz for scale and 6–10 kHz for fine details. Each band has its own attack and release. Bindings have separate gains. |
+| 22 | Mix tracks | Open **Tracks → Audio mixer**. Assign Main, Voice, Music and Effects. Set group gain, balance, solo and mute. Route speech to Voice and the bed to Music, then set threshold, reduction, attack and release. |
+| 23 | Control a scene by tilting | In **MATH → Gyroscope** enable the sensor, hold a neutral position and zero all gyros. Bind `pitch`, `roll` or `yaw`. The 3D camera shortcut needs free camera X/Y parameters. Freeze angles for offline export. Fixed angular velocities are zero. |
+
+## Before exporting
+
+- Select a writable folder in Android’s system picker for the extra modes. Allow notifications to see progress outside the editor.
+- Resumable MP4 and format queues keep completed parts of up to four seconds or 240 frames. The incomplete part is rendered again. Leave space for the parts and the finished file. Resume reopens the saved snapshot. Later changes require a new export.
+- The job is saved before scanning. Pausing during the first scan restarts that scan on resume. The job retains its original renderer mode and decoder. The exporter reads complete connected files before the first part and again on resume. This can take time with large or remote files. Keep the originals and their permissions. Stateful effects may replay earlier frames to restore history before encoding more parts.
+- Movie File In supplies the picture. Add Audio File In or a separate Timeline audio track for sound. Segmented MP4 uses a continuous 44.1 kHz stereo AAC track. Time-mapping an audio clip affects pitch.
+- Regular MP4 and PNG use 8-bit output. The HDR path requires compatible 10-bit BT.2020 PQ or HLG video with a constant frame rate matching the project. Retaining HDR requires Android 13+ and a device supporting HEVC Main 10 HDR editing. GL tone mapping needs a compatible Android 10+ device, codec tone mapping Android 12+. Use single-source linear graphs or adjacent cuts with the supported transforms and effects. Arbitrary composites, masks, transitions and ramps cannot enter this pipeline. Pause and resume are available for the standard segmented MP4 and format queue.
+- Use static binary glTF 2.0 triangle meshes with embedded PNG/JPEG. Supported attributes include base color, vertex colors, UVs and alpha modes. Stay within 60,000 vertices, 90,000 triangles, 128 meshes and the phone’s texture memory budget. Convert external assets, Draco, Meshopt or KTX and bake the desired pose before importing.
+- Tables use UTF-8. Stay within 1 MiB, 128 columns and 100,000 cells. CSV needs a header row. A JSON array such as `[{"x":0.2,"label":"A"},{"x":0.7,"label":"B"}]` also works.
+- Recorded curves and fixed angles travel between phones. Camera, screen and microphone input require local permissions. Use local files to make a repeatable, portable project.
+

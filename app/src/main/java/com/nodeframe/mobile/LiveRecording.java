@@ -34,7 +34,6 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.BaseAudioProcessor;
-import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.common.util.GlProgram;
 import androidx.media3.common.util.GlUtil;
 import androidx.media3.common.util.UnstableApi;
@@ -213,17 +212,17 @@ public final class LiveRecording {
         boolean deferred = false;
         String failure = null;
         try {
-            CodecChoice choice = findEncoder(job);
+            CodecChoice choice = findEncoder(job.settings, job.width, job.height, job.frameRate);
             staged = File.createTempFile("touchsensor-recording-", ".mp4", context.getCacheDir());
             long durationUs;
             boolean needsSoundMix;
             try (AudioPackets audio = openAudio(job);
-                 Encoder encoder = new Encoder(job, choice, staged, audio)) {
+                 Encoder encoder = new Encoder(job.settings, job.width, job.height, job.frameRate, choice, staged, audio)) {
                 long frames = encodeFrames(job, encoder);
                 durationUs = frameTimeNs(frames, job.frameRate) / 1_000L;
                 needsSoundMix = audio == null && wantsAudio(job);
                 if (!job.cancelled) {
-                    encoder.finish(job, durationUs);
+                    encoder.finish(() -> job.cancelled, durationUs, 0);
                 }
             }
             if (!job.cancelled && needsSoundMix) {
@@ -329,8 +328,8 @@ public final class LiveRecording {
         }
     }
 
-    private static CodecChoice findEncoder(Job job) throws IOException {
-        String mime = job.settings.codec.mimeType;
+    private static CodecChoice findEncoder(ExportSettings settings, int width, int height, int frameRate) throws IOException {
+        String mime = settings.codec.mimeType;
         boolean available = false;
         for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
             if (!info.isEncoder()) {
@@ -345,24 +344,24 @@ public final class LiveRecording {
             available = true;
             MediaCodecInfo.VideoCapabilities video = capabilities.getVideoCapabilities();
             if (video == null || !acceptsSurface(capabilities)
-                    || !video.areSizeAndRateSupported(job.width, job.height, job.frameRate)) {
+                    || !video.areSizeAndRateSupported(width, height, frameRate)) {
                 continue;
             }
             Range<Integer> bitrates = video.getBitrateRange();
-            int bitrate = job.settings.bitrateBitsPerSecond;
+            int bitrate = settings.bitrateBitsPerSecond;
             if (bitrate > 0 && !bitrates.contains(bitrate)) {
                 continue;
             }
             if (bitrate == 0) {
                 int estimate = (int) Math.min(Integer.MAX_VALUE,
-                        Math.max(100_000d, job.width * (double) job.height * job.frameRate * .12));
+                        Math.max(100_000d, width * (double) height * frameRate * .12));
                 bitrate = bitrates.clamp(estimate);
             }
             return new CodecChoice(info.getName(), bitrate);
         }
         throw new IOException(available
-                ? job.settings.codec.label + tr(" does not support the selected resolution, frame rate, or bitrate", " не поддерживает выбранные разрешение, FPS или битрейт")
-                : tr("This device has no encoder for ", "На этом устройстве нет кодировщика ") + job.settings.codec.label);
+                ? settings.codec.label + tr(" does not support the selected resolution, frame rate, or bitrate", " не поддерживает выбранные разрешение, FPS или битрейт")
+                : tr("This device has no encoder for ", "На этом устройстве нет кодировщика ") + settings.codec.label);
     }
 
     private static boolean acceptsSurface(MediaCodecInfo.CodecCapabilities capabilities) {
@@ -444,7 +443,7 @@ public final class LiveRecording {
                         .setStartPositionMs(startMs).setEndPositionMs(endMs).build()).build();
         EditedMediaItem.Builder clip = new EditedMediaItem.Builder(item).setRemoveVideo(true);
         if (source.speed != 1f) {
-            SonicAudioProcessor speed = new SonicAudioProcessor();
+            StereoTempo speed = new StereoTempo();
             speed.setSpeed(source.speed);
             clip.setEffects(new Effects(Collections.singletonList(speed), Collections.emptyList()));
         }
@@ -652,7 +651,12 @@ public final class LiveRecording {
         }
     }
 
-    private static final class Encoder implements AutoCloseable {
+    static Encoder segment(ExportSettings settings, File staged) throws IOException, GlUtil.GlException {
+        CodecChoice choice = findEncoder(settings, settings.width, settings.height, settings.frameRate);
+        return new Encoder(settings, settings.width, settings.height, settings.frameRate, choice, staged, null);
+    }
+
+    static final class Encoder implements AutoCloseable {
         private final MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
         private final AudioPackets audio;
         private MediaCodec codec;
@@ -665,13 +669,13 @@ public final class LiveRecording {
         private boolean ended;
         private long samples;
 
-        Encoder(Job job, CodecChoice choice, File staged, AudioPackets audio) throws IOException, GlUtil.GlException {
+        private Encoder(ExportSettings settings, int width, int height, int frameRate, CodecChoice choice, File staged, AudioPackets audio) throws IOException, GlUtil.GlException {
             this.audio = audio;
             try {
-                MediaFormat format = MediaFormat.createVideoFormat(job.settings.codec.mimeType, job.width, job.height);
+                MediaFormat format = MediaFormat.createVideoFormat(settings.codec.mimeType, width, height);
                 format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
                 format.setInteger(MediaFormat.KEY_BIT_RATE, choice.bitrate);
-                format.setInteger(MediaFormat.KEY_FRAME_RATE, job.frameRate);
+                format.setInteger(MediaFormat.KEY_FRAME_RATE, frameRate);
                 format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
                 if (Build.VERSION.SDK_INT >= 29) {
                     format.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
@@ -681,11 +685,18 @@ public final class LiveRecording {
                 surface = codec.createInputSurface();
                 codec.start();
                 muxer = new MediaMuxer(staged.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-                window = new EglWindow(surface, job.width, job.height);
+                window = new EglWindow(surface, width, height);
             } catch (IOException | RuntimeException | GlUtil.GlException error) {
                 close();
                 throw error;
             }
+        }
+
+        void encode(Bitmap picture, long ns) throws GlUtil.GlException, IOException {
+            drain(0);
+            window.upload(picture);
+            draw(ns);
+            drain(0);
         }
 
         void picture(Frame frame) throws GlUtil.GlException {
@@ -738,17 +749,24 @@ public final class LiveRecording {
             }
         }
 
-        void finish(Job job, long durationUs) throws IOException {
+        void finish(java.util.function.BooleanSupplier stop, long durationUs, int expectedFrames) throws IOException {
             codec.signalEndOfInputStream();
             long deadline = SystemClock.elapsedRealtimeNanos() + EOS_TIMEOUT_NS;
-            while (!ended && !job.cancelled && SystemClock.elapsedRealtimeNanos() < deadline) {
+            while (!ended && !stop.getAsBoolean() && SystemClock.elapsedRealtimeNanos() < deadline) {
                 drain(12_000);
             }
-            if (job.cancelled) {
+            if (stop.getAsBoolean()) {
                 return;
             }
             if (!ended || samples == 0 || !muxerStarted) {
                 throw new IOException(tr("The encoder did not finish recording", "Кодировщик не завершил запись"));
+            }
+            if (expectedFrames > 0) {
+                if (samples != expectedFrames) throw new IOException(tr("Missing frame in a render segment",
+                        "Пропущен кадр в части экспорта"));
+                // Explicit duration also makes a one-frame last segment playable.
+                bufferInfo.set(0, 0, durationUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                muxer.writeSampleData(videoTrack, ByteBuffer.allocateDirect(1), bufferInfo);
             }
             if (audioTrack >= 0) {
                 audio.writeBefore(muxer, audioTrack, durationUs);

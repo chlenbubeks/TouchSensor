@@ -4,7 +4,7 @@ import android.graphics.Bitmap;
 
 import java.util.Arrays;
 
-/** Projects and rasterizes opaque triangle meshes into a TOP with a possibly transparent background. */
+/** Camera clipping, perspective-correct material attributes and premultiplied compositing. */
 final class GeoRenderer {
     private static final double NEAR = .01;
     private static final int MAX_EDGE = 4096;
@@ -48,6 +48,7 @@ final class GeoRenderer {
         for (GeoScene.Mesh mesh : scene.meshes()) {
             raster.mesh(mesh);
         }
+        raster.composite();
         if (depthPass) {
             for (int index = 0; index < raster.depth.length; index++) {
                 double depth = raster.depth[index];
@@ -158,6 +159,21 @@ final class GeoRenderer {
             double diffuse = mesh.normal(vertex, 0) * light.x + mesh.normal(vertex, 1) * light.y
                     + mesh.normal(vertex, 2) * light.z;
             out.shade = ambient + (1 - ambient) * limit(diffuse, 0, 1);
+            GeoSurface surface=mesh.surface;
+            if(surface!=null){
+                int at=GeoSurface.STRIDE*vertex;
+                out.u=surface.attrs[at];out.v=surface.attrs[at+1];
+                out.r=surface.attrs[at+2];out.g=surface.attrs[at+3];out.b=surface.attrs[at+4];out.a=surface.attrs[at+5];
+                if(surface.unlit)out.shade=1;
+                else{
+                    if(surface.doubleSided)diffuse=Math.abs(diffuse);
+                    double hx=light.x-forward.x,hy=light.y-forward.y,hz=light.z-forward.z;
+                    double gloss=(mesh.normal(vertex,0)*hx+mesh.normal(vertex,1)*hy+mesh.normal(vertex,2)*hz)
+                        /Math.max(1e-8,Math.sqrt(hx*hx+hy*hy+hz*hz));
+                    double spec=Math.pow(limit(gloss,0,1),2+80*(1-surface.roughness));
+                    out.shade=ambient+(1-ambient)*limit(diffuse,0,1)*(.95-.23*surface.metallic+spec*(.05+.6*surface.metallic));
+                }
+            }
         }
 
         double distance(Vertex vertex, int plane) {
@@ -187,12 +203,14 @@ final class GeoRenderer {
             out.y = (1 - vertex.y * reciprocal / halfY) * height * .5;
             out.depth = orthographic ? -vertex.z : reciprocal;
             out.shade = vertex.shade * reciprocal;
+            out.u=vertex.u*reciprocal;out.v=vertex.v*reciprocal;
+            out.r=vertex.r*reciprocal;out.g=vertex.g*reciprocal;out.b=vertex.b*reciprocal;out.a=vertex.a*reciprocal;
             out.edgeMask = vertex.edgeMask;
         }
     }
 
     private static final class Vertex {
-        double x, y, z, shade;
+        double x, y, z, shade,u,v,r,g,b,a;
         int edgeMask;
 
         void set(Vertex other) {
@@ -200,6 +218,7 @@ final class GeoRenderer {
             y = other.y;
             z = other.z;
             shade = other.shade;
+            u=other.u;v=other.v;r=other.r;g=other.g;b=other.b;a=other.a;
             edgeMask = other.edgeMask;
         }
 
@@ -208,12 +227,19 @@ final class GeoRenderer {
             y = lerp(from.y, to.y, fraction);
             z = lerp(from.z, to.z, fraction);
             shade = lerp(from.shade, to.shade, fraction);
+            u=lerp(from.u,to.u,fraction);v=lerp(from.v,to.v,fraction);
+            r=lerp(from.r,to.r,fraction);g=lerp(from.g,to.g,fraction);
+            b=lerp(from.b,to.b,fraction);a=lerp(from.a,to.a,fraction);
             edgeMask = from.edgeMask & to.edgeMask;
         }
     }
 
     private static final class ScreenVertex {
-        double x, y, depth, shade;
+        double x, y, depth, shade,u,v,r,g,b,a;
+        ScreenVertex copy(){
+            ScreenVertex n=new ScreenVertex();n.x=x;n.y=y;n.depth=depth;n.shade=shade;
+            n.u=u;n.v=v;n.r=r;n.g=g;n.b=b;n.a=a;return n;
+        }
         int edgeMask;
     }
 
@@ -255,7 +281,22 @@ final class GeoRenderer {
             Arrays.setAll(screen, i -> new ScreenVertex());
         }
 
+        private GeoSurface surface;
+        private record Transparent(ScreenVertex a,ScreenVertex b,ScreenVertex c,int tint,GeoSurface material) {
+            double depth(){return a.depth+b.depth+c.depth;}
+        }
+        private final java.util.ArrayList<Transparent> overlays=new java.util.ArrayList<>();
+        private boolean blending;
+        void composite(){
+            overlays.sort(java.util.Comparator.comparingDouble(Transparent::depth));
+            blending=true;
+            for(Transparent layer:overlays){
+                surface=layer.material;triangle(layer.a,layer.b,layer.c,layer.tint);
+            }
+            overlays.clear();blending=false;
+        }
         void mesh(GeoScene.Mesh mesh) {
+            surface=mesh.surface;
             Vertex[] transformed = vertices(mesh.vertexCount());
             int[] outside = new int[mesh.vertexCount()];
             for (int i = 0; i < transformed.length; i++) {
@@ -329,6 +370,13 @@ final class GeoRenderer {
         private boolean triangle(ScreenVertex a, ScreenVertex b, ScreenVertex c, int tint) {
             double area = edge(a, b, c.x, c.y);
             if (Math.abs(area) < 1e-9) return false;
+            if(surface!=null&&!wireframe){
+                if(area>0&&!surface.doubleSided)return true;
+                if(surface.mode==2&&!depthPass&&!blending){
+                    overlays.add(new Transparent(a.copy(),b.copy(),c.copy(),tint,surface));
+                    return true;
+                }
+            }
             if (area < 0) {
                 ScreenVertex swap = b;
                 b = c;
@@ -350,6 +398,25 @@ final class GeoRenderer {
                     if (wa < -1e-7 || wb < -1e-7 || wc < -1e-7) continue;
                     double z = (wa * a.depth + wb * b.depth + wc * c.depth) * invArea;
                     if (z <= depth[pixel]) continue;
+                    if(surface!=null&&!wireframe){
+                        double q=invArea/(camera.orthographic?1:z);
+                        int sample=surface.texture==null?0xffffffff:surface.texture.sample(
+                            (wa*a.u+wb*b.u+wc*c.u)*q,(wa*a.v+wb*b.v+wc*c.v)*q);
+                        double alpha=(sample>>>24)/255.*surface.alpha*(wa*a.a+wb*b.a+wc*c.a)*q;
+                        if(surface.mode==1&&alpha<surface.cutoff||surface.mode==2&&alpha<=0)continue;
+                        if(blending){
+                            if((Math.abs(wa)<1e-7&&!topLeft(b,c))||(Math.abs(wb)<1e-7&&!topLeft(c,a))||
+                               (Math.abs(wc)<1e-7&&!topLeft(a,b)))continue;
+                        }else depth[pixel]=z;
+                        if(depthPass)continue;
+                        double light=(wa*a.shade+wb*b.shade+wc*c.shade)*q;
+                        int red=lit(tint>>16&255,sample>>16&255,(wa*a.r+wb*b.r+wc*c.r)*q,light,surface.emission[0]);
+                        int green=lit(tint>>8&255,sample>>8&255,(wa*a.g+wb*b.g+wc*c.g)*q,light,surface.emission[1]);
+                        int blue=lit(tint&255,sample&255,(wa*a.b+wb*b.b+wc*c.b)*q,light,surface.emission[2]);
+                        int color=0xff000000|red<<16|green<<8|blue;
+                        colors[pixel]=blending?TopRaster.over(colors[pixel],color,(float)limit(alpha,0,1),0):color;
+                        continue;
+                    }
                     depth[pixel] = z;
                     if (depthPass) continue;
                     if (wireframe) {
@@ -408,6 +475,25 @@ final class GeoRenderer {
             return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
         }
 
+        private static boolean topLeft(ScreenVertex a,ScreenVertex b){
+            return a.y>b.y||a.y==b.y&&a.x<b.x;
+        }
+        private static final double[] LINEAR=new double[256];
+        private static final int[] SRGB=new int[4097];
+        static {
+            for(int i=0;i<256;i++){
+                double s=i/255.;
+                LINEAR[i]=s<=.04045?s/12.92:Math.pow((s+.055)/1.055,2.4);
+            }
+            for(int i=0;i<=4096;i++){
+                double v=i/4096.;
+                SRGB[i]=channel(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055);
+            }
+        }
+        private static int lit(int tint,int tex,double vertex,double shade,double emit){
+            double c=LINEAR[tex]*(tint/255.)*vertex*shade+emit;
+            return SRGB[(int)Math.round(limit(c,0,1)*4096)];
+        }
         private static int shaded(int color, double shade) {
             int red = (int) Math.round(((color >>> 16) & 255) * shade);
             int green = (int) Math.round(((color >>> 8) & 255) * shade);

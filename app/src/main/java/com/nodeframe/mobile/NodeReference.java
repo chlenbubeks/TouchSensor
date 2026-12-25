@@ -7,6 +7,7 @@ final class NodeReference {
     private NodeReference() { }
 
     static String url(GraphDocument.Type type) {
+        if(type==GraphDocument.Type.MATH_GYRO)return "https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion";
         if (type == GraphDocument.Type.SCREEN_IN || type == GraphDocument.Type.SCREEN_OUT
                 || type == GraphDocument.Type.TOP_SCREEN_GRAB) {
             return page(type);
@@ -137,6 +138,12 @@ final class NodeReference {
             case MATH_LOGIC, MATH_COMPARE -> "Logic_CHOP";
             case MATH_TRIG -> "Function_CHOP";
             case MATH_RANDOM -> "Noise_CHOP";
+            case MATH_TABLE, TOP_TABLE -> "Table_DAT";
+            case GEO_GLB -> "File_In_SOP";
+            case GEO_FIELD -> "Point_SOP";
+            case AUDIO_BAND -> "Audio_Filter_CHOP";
+            case MATH_GYRO -> "Device_In_CHOP";
+            case MATH_PAD -> "Panel_CHOP";
             case MATH_TIMELINE -> "Timer_CHOP";
             case MATH_ANIMATION -> "Keyframe_CHOP";
             case MATH_BEAT -> "Beat_CHOP";

@@ -1,4 +1,4 @@
-TouchSensor 1.5
+TouchSensor 1.6
 Copyright (c) 2026 chlenbubeks. TouchSensor's own code is available under the MIT license.
 
 This distribution contains software from the FFmpeg project, version 7.1.6.
@@ -9,7 +9,7 @@ or any later version. See licenses/FFmpeg-LGPL-2.1.txt in the APK.
 libtscodec.so includes selected components of libavcodec, libavformat, libavutil,
 libswscale and libswresample. TouchSensor uses unmodified FFmpeg source. The
 corresponding source archive and complete build scripts accompany the APK in
-TouchSensor-1.5-source.zip. See third_party/ffmpeg/ffmpeg-7.1.6.tar.xz,
+TouchSensor-1.6-source.zip. See third_party/ffmpeg/ffmpeg-7.1.6.tar.xz,
 tools/native/build.sh and ENGINE.md. Source is also available at
 https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz.
 

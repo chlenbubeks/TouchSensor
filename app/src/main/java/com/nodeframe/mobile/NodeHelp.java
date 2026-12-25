@@ -282,6 +282,20 @@ final class NodeHelp {
                     "Смешивает два числовых сигнала. Третий вход может управлять долей смешивания.");
             case MATH_RANDOM -> tr("Generates a seeded random signal that repeats at the same project time.",
                     "Генерирует случайный сигнал с заданным seed. На том же времени проекта значения повторяются.");
+            case MATH_TABLE -> tr("Import CSV or JSON. The selected column and next five feed chan1 to chan6. Connect a number to select the row.",
+                    "Импорт CSV или JSON. Выбранный и пять следующих столбцов задают chan1–chan6. Число на входе задаёт строку.");
+            case TOP_TABLE -> tr("Draw a table as text, numbers or a chart. Connect a Table node to share its data and clock.",
+                    "Показывает таблицу как текст, числа или график. Подключи Table, чтобы взять её данные и время.");
+            case GEO_GLB -> tr("Import a binary glTF 2.0 model with embedded materials and textures. Pick a named object and bind rotation to audio.",
+               "Импорт glTF 2.0 с материалами и текстурами. Выбери объект по имени и привяжи поворот к звуку.");
+            case GEO_FIELD -> tr("Move, scale, rotate and tint nearby meshes. Connect a moving sphere to the second input or animate the center directly.",
+               "Сдвиг, масштаб, вращение и окраска ближних объектов. Подключи сферу ко второму входу или задай центр вручную.");
+            case AUDIO_BAND -> tr("Separate a frequency band from Audio File In or Audio In. chan1 follows energy with its own attack and release.",
+                 "Подключи Audio File In или Audio In. chan1 следует за энергией в полосе с отдельной атакой и спадом.");
+            case MATH_GYRO -> tr("Drive 3D or effect parameters with pitch, roll and yaw in degrees. wx, wy, wz are angular rates.",
+                "Управляй камерой и эффектами через pitch, roll и yaw в градусах. wx, wy, wz — угловые скорости.");
+            case MATH_PAD -> tr("Map X and Y to several nodes, record your gestures and edit each axis in Animation.",
+                "Свяжи X и Y с несколькими нодами. Запиши движение и поправь оси в Animation.");
             case MATH_ANIMATION -> tr("Draw keyframes to animate a parameter via chan1. Drag diamonds to change timing and value. An optional MATH or AUDIO input controls the curve position.",
                     "Задаёт анимацию параметра через chan1. Перетаскивай ромбы, чтобы менять время и значение. Вместо таймлайна позицией может управлять вход MATH или AUDIO.");
             case MATH_BEAT -> tr("Tap a tempo or enter BPM. Use beats as the clock for Step Sequencer, phase for a ramp, pulse for a switch or accent for a fading flash.",

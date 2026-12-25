@@ -22,7 +22,6 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.ChannelMixingAudioProcessor;
 import androidx.media3.common.audio.ChannelMixingMatrix;
 import androidx.media3.common.audio.AudioProcessor;
-import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.common.util.Clock;
 import androidx.media3.common.util.ConstantRateTimestampIterator;
 import androidx.media3.common.util.Size;
@@ -304,7 +303,7 @@ final class AdvancedExport implements AutoCloseable {
         }
     }
 
-    private static final class AudioTrack {
+    static final class AudioTrack {
         final String uri;
         final long durationMs;
         final float gain;
@@ -388,7 +387,7 @@ final class AdvancedExport implements AutoCloseable {
         EditedMediaItemSequence video = new EditedMediaItemSequence.Builder(frames.build()).build();
         if (project != null) {
             return projectAudio == null ? new Composition.Builder(video).build()
-                    : new Composition.Builder(video, audioSequence(projectAudio)).build();
+                    : new Composition.Builder(video, audioSequence(projectAudio,durationUs)).build();
         }
         if (!hasAudio) {
             return new Composition.Builder(video).build();
@@ -398,7 +397,7 @@ final class AdvancedExport implements AutoCloseable {
         return new Composition.Builder(video, new EditedMediaItemSequence.Builder(audio).build()).build();
     }
 
-    private EditedMediaItemSequence audioSequence(AudioTrack track) {
+    static EditedMediaItemSequence audioSequence(AudioTrack track,long durationUs) {
         long lengthMs = Math.max(1, (long) Math.ceil(durationUs * (double) track.speed / 1_000d));
         MediaItem.Builder source = new MediaItem.Builder().setUri(track.uri);
         if (track.durationMs > lengthMs) {
@@ -415,7 +414,7 @@ final class AdvancedExport implements AutoCloseable {
             audioEffects.add(gain);
         }
         if (track.speed != 1f) {
-            SonicAudioProcessor speed = new SonicAudioProcessor();
+            StereoTempo speed = new StereoTempo();
             speed.setSpeed(track.speed);
             audioEffects.add(speed);
         }

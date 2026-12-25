@@ -55,6 +55,12 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         private final Matrix transform;
         private final RectF destination;
         final int activeStep;
+        private float[] channels;
+        private static final Paint ALPHA_ONLY=new Paint(Paint.FILTER_BITMAP_FLAG);
+        static {
+            ALPHA_ONLY.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{
+                0,0,0,1,0, 0,0,0,1,0, 0,0,0,1,0, 0,0,0,0,255}));
+        }
 
         Frame(Bitmap bitmap, GraphDocument.RenderPlan plan, boolean baked, int stageWidth, int stageHeight,
                       int activeStep) {
@@ -70,11 +76,12 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                     (stageWidth + width) / 2, (stageHeight + height) / 2);
         }
 
-        public void draw(Canvas canvas, RectF bounds) {
+        public void draw(Canvas canvas, RectF bounds) {draw(canvas,bounds,false,false);}
+        void draw(Canvas canvas, RectF bounds,boolean transparent,boolean alphaOnly) {
             float scale = Math.min(bounds.width() / stageWidth, bounds.height() / stageHeight);
             int saved = canvas.save();
             canvas.clipRect(bounds);
-            canvas.drawColor(Color.rgb(6, 9, 13));
+            if(!transparent)canvas.drawColor(Color.rgb(6, 9, 13));
             canvas.translate(bounds.centerX() - stageWidth * scale / 2,
                     bounds.centerY() - stageHeight * scale / 2);
             canvas.scale(scale, scale);
@@ -82,7 +89,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             if (transform != null) {
                 canvas.concat(transform);
             }
-            canvas.drawBitmap(bitmap, null, destination, PAINT);
+            canvas.drawBitmap(bitmap, null, destination, alphaOnly?ALPHA_ONLY:PAINT);
             canvas.restoreToCount(saved);
         }
     }
@@ -236,6 +243,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         }
     }
 
+    private final Map<String,WireSignal> signals=new HashMap<>();
+    WireSignal trace(String id){return signals.get(id);}
     public void setDocument(GraphDocument document) {
         setDocument(document, null);
     }
@@ -262,6 +271,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                     && !Objects.equals(plans.get(id), latest.get(id)))) {
             changed.run();
         }
+        signals.keySet().retainAll(latest.keySet());
         plans = latest;
         hasScreenSources = latest.values().stream().anyMatch(NodePreviews::usesScreen);
         hasCameraSources = latest.values().stream().anyMatch(NodePreviews::usesCamera);
@@ -506,6 +516,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 }
                 Frame frame = new Frame(bitmap, plan, plan.program != null || plan.hasEffects(), width, height,
                         session == null ? -1 : session.displayedStep(plan.program));
+                if(session!=null)frame.channels=session.displayedChannels(plan.program);
                 rendered.put(plan, new CachedFrame(input, frame));
                 return frame;
             }
@@ -568,6 +579,10 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             screenFrameChanged(currentScreen);
             return;
         }
+        for(Map.Entry<String,Frame> item:result.entrySet()){
+            if(item.getValue().channels!=null&&item.getValue().channels.length>0)
+                signals.computeIfAbsent(item.getKey(),k->new WireSignal()).append(batchStartedAt,item.getValue().channels);
+        }
         long remaining = OFFSCREEN_BYTES;
         for (Map.Entry<String, Frame> item : frames.entrySet()) {
             String id = item.getKey();
@@ -589,6 +604,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         if (sourceRefreshPending) {
             schedule(0);
         } else if (moving && (timelinePlaying == null || timelinePlaying.getAsBoolean()
+                || snapshot.values().stream().anyMatch(p->p.program!=null&&p.program.deviceInput)
                 || SystemClock.elapsedRealtime() < settleUntil)) {
             long interval = frameRate == 0 ? 0 : (1_000L + frameRate - 1) / frameRate;
             long work = SystemClock.elapsedRealtime() - batchStartedAt;

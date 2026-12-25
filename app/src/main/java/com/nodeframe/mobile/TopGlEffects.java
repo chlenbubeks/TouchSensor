@@ -262,6 +262,11 @@ public final class TopGlEffects {
 
     private static List<Effect> build(GraphDocument.RenderPlan plan, int outputWidth, int outputHeight,
                                       boolean contain) {
+        return buildSteps(plan.steps(),outputWidth,outputHeight,contain);
+    }
+
+    static List<Effect> buildSteps(List<GraphDocument.Step> steps, int outputWidth, int outputHeight,
+                                   boolean contain) {
         boolean autoSize = outputWidth == 0 && outputHeight == 0;
         if (!autoSize && (outputWidth <= 0 || outputHeight <= 0)) {
             throw new IllegalArgumentException("TOP render stage must have a positive size");
@@ -269,7 +274,7 @@ public final class TopGlEffects {
         List<Effect> effects = new ArrayList<>();
         effects.add(new FitToStage(outputWidth, outputHeight, contain));
         boolean previousTransform = false;
-        for (GraphDocument.Step step : plan.steps()) {
+        for (GraphDocument.Step step : steps) {
             int effectCount = effects.size();
             switch (step.type) {
                 case TRANSFORM:
@@ -405,7 +410,7 @@ public final class TopGlEffects {
     private static String fragment(String declarations, String body) {
         return "#version 100\n"
                 + "precision highp float;\n"
-                + "uniform sampler2D uTexture;\n"
+                + "uniform highp sampler2D uTexture;\n"
                 + "varying highp vec2 vUv;\n"
                 + declarations
                 + "void main() {\n"

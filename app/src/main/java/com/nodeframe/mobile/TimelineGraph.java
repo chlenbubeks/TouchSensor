@@ -79,8 +79,27 @@ final class TimelineGraph implements AutoCloseable {
         TOP_MOTION_BLUR,
         TOP_CARD,
         TOP_MATTE_BARS,
-        TOP_CAMERA_MOVE
+        TOP_CAMERA_MOVE,
+        TOP_TABLE,
+        MATH_TABLE,
+        MATH_TIMELINE
     };
+
+    /** A Data View creates a new picture. Preserve the current clip underneath it. */
+    static GraphDocument.Node tableOverlay(GraphDocument g,GraphDocument.Node source){
+        List<GraphDocument.Node> before = new ArrayList<>(g.nodes());
+        GraphDocument.Node view=g.add(TOP_TABLE,source.x+235,source.y-174);
+        GraphDocument.Node blend=g.add(COMPOSITE,source.x+235,source.y);
+        if(!g.connect(view.id,blend.id,0)||!g.connect(source.id,blend.id,1))throw invalid();
+        for(GraphDocument.Node target:before){
+            if(target==source)continue;
+            for(int i=0;i<target.inputCount();i++){
+                if(source.id.equals(target.input(i)))g.connect(blend.id,target.id,i);
+            }
+            if(target.x>=blend.x-30)target.x+=235;
+        }
+        return view;
+    }
 
     static int cost(GraphDocument.Type type) {
         return switch (type) {

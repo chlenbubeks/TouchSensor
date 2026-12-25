@@ -604,6 +604,31 @@ public final class GraphDocument {
         MATH_RANDOM("Random", "Случайное число", 0, p("Зерно", "Seed", 0, -1000, 1000, 1),
                 p("Обновлений в секунду", "Samples per second", 1, 0, 60, .01f),
                 p("Минимум", "Minimum", 0, -10, 10, .01f), p("Максимум", "Maximum", 1, -10, 10, .01f)),
+        MATH_TABLE("Table","Таблица CSV / JSON",1,p("Столбец","Column",0,0,127,1),
+            p("Кадров на строку","Frames per row",10,1,300,1),p("Сдвиг строк","Row offset",0,-100,100,1),
+            c("Цикл","Loop",1,"Выкл.","Вкл."),c("Интерполяция","Interpolate",0,"Выкл.","Вкл."),
+            p("Усиление","Gain",1,-10,10,.01f),p("Сдвиг","Bias",0,-10,10,.01f)),
+        TOP_TABLE("DataView","Диаграмма и текст",1,p("Столбец (-1 = вход)","Column (-1 = input)",-1,-1,127,1),
+            p("Кадров на строку","Frames per row",10,1,300,1),p("Сдвиг строк","Row offset",0,-100,100,1),
+            c("Цикл","Loop",1,"Выкл.","Вкл."),c("Интерполяция","Interpolate",0,"Выкл.","Вкл."),
+            c("Вид","Display",0,"Text","Number","Bars","Line"),p("Окно строк","Row window",16,2,128,1),
+            p("Размер текста","Text size",.15f,.01f,.85f,.001f),
+            p("Красный","Red",.43f,0,1,.01f),p("Зелёный","Green",.92f,0,1,.01f),p("Синий","Blue",1,0,1,.01f),
+            p("Альфа","Alpha",1,0,1,.01f),p("Знаков после запятой","Decimals",1,0,6,1),
+            p("Позиция X","X position",.5f,0,1,.001f),p("Позиция Y","Y position",.5f,0,1,.001f),
+            p("Ширина","Width",1,.01f,1,.001f),p("Высота","Height",1,.01f,1,.001f),
+            c("Выравнивание","Text alignment",1,"Left","Center","Right"),
+            c("Шкала Y","Y axis",0,"Auto","Manual"),
+            p("Минимум Y","Y minimum",0,-100,100,.01f),p("Максимум Y","Y maximum",100,-100,100,.01f),
+            p("Ширина линии","Line width",.011f,.001f,.12f,.001f),
+            c("Точки","Points",1,"None","All","Last"),
+            p("Заливка графика","Area opacity",0,0,1,.01f),c("Полужирный","Bold",0,"Выкл.","Вкл."),
+            c("Развёртка","Plot width",0,"Fit","Reveal")),
+        MATH_GYRO("Gyro","Гироскоп",0,
+            c("Датчик","Live sensor",1,"Выкл.","Вкл."),p("Сила","Gain",1,-4,4,.01f),p("Сглаживание, мс","Smoothing, ms",70,0,1000,1),
+            p("Фикс. наклон X","Fixed pitch",0,-180,180,.1f),p("Фикс. наклон Y","Fixed roll",0,-90,90,.1f),p("Фикс. поворот Z","Fixed yaw",0,-180,180,.1f)),
+        MATH_PAD("XYPad", "Пульт XY", 0,
+                p("X",.5f,0,1,.001f),p("Y",.5f,0,1,.001f),p("Темп записи","Record BPM",120,20,400,.1f)),
         MATH_TIMELINE("Timeline", "Шкала времени", 0,
                 p("Опорный FPS (0 = FPS проекта)", "Reference FPS (0 = project FPS)", 0, 0, 240, 1)),
         MATH_BEAT("Beat", "Ритм", 0,
@@ -621,6 +646,9 @@ public final class GraphDocument {
         AUDIO_IN("AudioIn", "Audio In", 0, p("Усиление", "Gain", 1, 0, 8, .01f), c("Активно", "Active", 1, "Выкл.", "Вкл.")),
         AUDIO_FILE("AudioFile", "Audio File In", 0, p("Усиление", "Gain", 1, 0, 8, .01f),
                 p("Скорость", "Speed", 1, .1f, 4, .01f), c("Воспроизведение", "Playback", 1, "Выкл.", "Вкл.")),
+        AUDIO_BAND("AudioBand","Полоса частот",1,p("Нижняя частота, Гц","Low, Hz",45,10,19990,1),
+            p("Верхняя частота, Гц","High, Hz",85,11,20000,1),p("Атака, мс","Attack, ms",15,0,3000,1),
+            p("Спад, мс","Release, ms",140,0,5000,1),p("Усиление","Gain",1,0,20,.01f)),
         AUDIO_ANALYZE("AudioAnalyze", "Audio Analyze", 1,
                 c("Канал chan1", "chan1 source", 0, "RMS", "Peak", "Bass", "Mid", "Treble"), p("Усиление", "Gain", 1, 0, 8, .01f),
                 p("Сглаживание, с", "Smoothing, s", 0, 0, 5, .01f)),
@@ -673,6 +701,20 @@ public final class GraphDocument {
                 c("Инверсия", "Invert", 0, "Выкл.", "Вкл."), c("Вывод", "Output", 0, "RGBA", "Маска")),
         SCREEN_IN("ScreenIn", "Screen In", 0),
         SCREEN_OUT("ScreenOut", "Screen Out", 1, p("Непрозрачность слоя", "Layer opacity", .75f, 0f, 1f, .01f)),
+        GEO_GLB("GLB","Модель GLB",0,
+            p("Объект (0 = все)","Object (0 = all)",0,0,128,1),c("Вписать в сцену","Normalize size",1,"Выкл.","Вкл."),
+            p("Размер","Size",2,.01f,20,.01f),p("Угол X, °","Rotate X, °",0,-360,360,.1f),
+            p("Угол Y, °","Rotate Y, °",0,-360,360,.1f),p("Угол Z, °","Rotate Z, °",0,-360,360,.1f),
+            p("Сдвиг X","Translate X",0,-10,10,.01f),p("Сдвиг Y","Translate Y",0,-10,10,.01f),p("Сдвиг Z","Translate Z",0,-10,10,.01f)),
+        GEO_FIELD("Field","Поле влияния",2,
+            p("Центр X","Center X",0,-10,10,.01f),p("Центр Y","Center Y",0,-10,10,.01f),p("Центр Z","Center Z",0,-10,10,.01f),
+            p("Радиус","Radius",2,.001f,15,.01f),p("Ядро","Inner fraction",.2f,0,1,.01f),p("Сила","Strength",1,-2,2,.01f),
+            p("Сдвиг X","Translate X",0,-5,5,.01f),p("Сдвиг Y","Translate Y",1,-5,5,.01f),p("Сдвиг Z","Translate Z",0,-5,5,.01f),
+            p("Поворот X, °","Rotate X, °",0,-360,360,.1f),p("Поворот Y, °","Rotate Y, °",35,-360,360,.1f),p("Поворот Z, °","Rotate Z, °",0,-360,360,.1f),
+            p("Масштаб","Scale",1,.01f,5,.01f),p("Смешивание цвета","Tint mix",.65f,0,1,.01f),
+            p("Красный","Red",1,0,1,.01f),p("Зелёный","Green",.35f,0,1,.01f),p("Синий","Blue",.08f,0,1,.01f),
+            c("Спад","Falloff",0,"Smooth","Linear","Hard","Cosine"),
+            c("Радиус из входа 2","Use radius of input 2",0,"Выкл.","Вкл.")),
         GEO_BOX("Box", "Параллелепипед", 0,
                 p("Ширина X", "Width X", 1.5f, .01f, 10, .01f),
                 p("Высота Y", "Height Y", 1.5f, .01f, 10, .01f),
@@ -1010,6 +1052,11 @@ public final class GraphDocument {
 
         private String englishTitle() {
             return switch (this) {
+                case MATH_TABLE -> "Table · CSV / JSON";
+                case TOP_TABLE -> "Data View";
+                case AUDIO_BAND -> "Audio Band";
+                case MATH_GYRO -> "Gyroscope";
+                case MATH_PAD -> "XY Pad";
                 case MATH_BEAT, TOP_PARTICLES, TOP_MONTAGE -> namePrefix;
                 case MATH_SEQUENCER -> "Step Sequencer";
                 case IMAGE, TRANSFORM, OUTPUT, PLUGIN -> namePrefix;
@@ -1020,6 +1067,8 @@ public final class GraphDocument {
                 case GEO_COLOR -> "Color";
                 case GEO_NULL -> "Null";
                 case GEO_SWITCH -> "Switch";
+                case GEO_GLB -> "GLB Model";
+                case GEO_FIELD -> "Sphere Field";
                 case GEO_COPY -> "Copy";
                 case GEO_MIRROR -> "Mirror";
                 case GEO_ALIGN -> "Align";
@@ -1035,16 +1084,16 @@ public final class GraphDocument {
 
         public Category category() {
             switch (this) {
-                case MATH_BEAT: case MATH_SEQUENCER:
+                case MATH_GYRO: case MATH_TABLE: case MATH_PAD: case MATH_BEAT: case MATH_SEQUENCER:
                 case MATH_CONSTANT: case MATH_NULL: case MATH_OP: case LFO: case MATH_RANGE:
                 case MATH_CLAMP: case MATH_QUANTIZE: case MATH_LOGIC: case MATH_COMPARE:
                 case MATH_TRIG: case MATH_MIX: case MATH_RANDOM: case MATH_TIMELINE: case MATH_ANIMATION:
                     return Category.MATH;
-                case AUDIO_IN: case AUDIO_FILE: case AUDIO_ANALYZE: case AUDIO_OUT:
+                case AUDIO_BAND: case AUDIO_IN: case AUDIO_FILE: case AUDIO_ANALYZE: case AUDIO_OUT:
                 case AUDIO_NULL: case AUDIO_COUNT: case AUDIO_LFO:
                     return Category.AUDIO;
                 case GEO_BOX: case GEO_SPHERE: case GEO_PLANE: case GEO_CYLINDER: case GEO_TORUS:
-                case GEO_TRANSFORM: case GEO_MERGE: case GEO_COLOR: case GEO_NULL:
+                case GEO_GLB: case GEO_FIELD: case GEO_TRANSFORM: case GEO_MERGE: case GEO_COLOR: case GEO_NULL:
                 case GEO_SWITCH: case GEO_COPY: case GEO_MIRROR: case GEO_ALIGN:
                 case GEO_SUBDIVIDE: case GEO_WELD: case GEO_FLAT_NORMALS: case GEO_REVERSE: case GEO_TRIANGLE_FILTER:
                 case GEO_TWIST: case GEO_BEND: case GEO_TAPER: case GEO_SHEAR: case GEO_SPHERIZE:
@@ -1058,13 +1107,13 @@ public final class GraphDocument {
         public Category inputCategory(int port) {
             if (port < 0 || port >= inputs) return null;
             if (this == GEO_RENDER || this == TOP_DEPTH) return Category.GEO;
-            if (this == TOP_CHOP_TO || this == TOP_PARTICLES) return Category.MATH;
+            if (this == TOP_CHOP_TO || this == TOP_TABLE || this == TOP_PARTICLES) return Category.MATH;
             return category();
         }
 
         boolean isBuiltInShader() { return this == GLSL || this == TOP_GLSL_MULTI; }
 
-        boolean usesText() { return isBuiltInShader() || this == TEXT || this == PLUGIN
+        boolean usesText() { return this==MATH_TABLE||this==TOP_TABLE||isBuiltInShader() || this == TEXT || this == PLUGIN
                 || this == TOP_VIDEO_STREAM_IN || this == TOP_WEB_RENDER; }
 
         public boolean isMediaFile() { return isSource() || this == AUDIO_FILE; }
@@ -1075,7 +1124,7 @@ public final class GraphDocument {
 
         public boolean hasExtraScalarChannels() {
             return switch (this) {
-                case MATH_BEAT, MATH_SEQUENCER, MATH_CONSTANT, MATH_NULL, MATH_OP, MATH_RANGE, MATH_CLAMP, MATH_QUANTIZE,
+                case MATH_GYRO, MATH_TABLE, MATH_BEAT, MATH_SEQUENCER, MATH_CONSTANT, MATH_NULL, MATH_OP, MATH_RANGE, MATH_CLAMP, MATH_QUANTIZE,
                         MATH_LOGIC, MATH_COMPARE, MATH_TRIG, MATH_MIX -> true;
                 default -> false;
             };
@@ -1084,13 +1133,21 @@ public final class GraphDocument {
         int signalChannelCount() {
             if (!category().isNumeric() || this == AUDIO_OUT) return 0;
             if (hasExtraScalarChannels() || hasSpectrumChannels()) return 6;
-            return this == MATH_TIMELINE ? 4 : 1;
+            return this == MATH_PAD ? 2 : this == MATH_TIMELINE ? 4 : 1;
         }
 
         public int channelIndex(String channel) {
             int count = signalChannelCount();
             if (channel == null || count == 0) return -1;
             switch (channel.trim().toLowerCase(Locale.ROOT)) {
+                case "pitch": return this==MATH_GYRO?0:-1;
+                case "roll": return this==MATH_GYRO?1:-1;
+                case "yaw": return this==MATH_GYRO?2:-1;
+                case "wx": return this==MATH_GYRO?3:-1;
+                case "wy": return this==MATH_GYRO?4:-1;
+                case "wz": return this==MATH_GYRO?5:-1;
+                case "x": return this==MATH_PAD?0:-1;
+                case "y": return this==MATH_PAD?1:-1;
                 case "chan1": case "value": return 0;
                 case "chan2": return count >= 2 ? 1 : -1;
                 case "chan3": return count >= 3 ? 2 : -1;
@@ -1195,6 +1252,7 @@ public final class GraphDocument {
         private final float[] values;
         private final Map<Integer, String> expressions = new LinkedHashMap<>();
         private final Map<Integer, BindingAdjustment> bindingAdjustments = new LinkedHashMap<>();
+        float[] padOverride;
         private AnimationCurve curve;
         private Montage montage;
         private final float[] common = {0, 0, 0, 0, 1, 1};
@@ -1238,6 +1296,9 @@ public final class GraphDocument {
             if (type == Type.TOP_MONTAGE && port >= 0 && port < Montage.PORTS) return String.valueOf((char) ('A' + port));
             if (type == Type.MATH_SEQUENCER && port == 0) return tr("Beats", "Доли");
             if (type == Type.TOP_PARTICLES && port == 0) return tr("Drive", "Энергия");
+            if(type==Type.GEO_FIELD)return port==0?tr("Objects","Объекты"):tr("Field center","Центр поля");
+            if (type == Type.MATH_TABLE && port == 0) return tr("Row","Строка");
+            if (type == Type.TOP_TABLE && port == 0) return tr("Table or row","Таблица или строка");
             if (type == Type.MATH_ANIMATION && port == 0) return tr("Index", "Позиция");
             if (plugin != null) return plugin.displayInputLabel(port);
             if ((type == Type.GEO_RENDER || type == Type.TOP_DEPTH) && port == 0) return tr("Geometry", "Геометрия");
@@ -1378,7 +1439,7 @@ public final class GraphDocument {
             return false;
         }
 
-        private boolean hasEditedParameters() {
+        boolean hasEditedParameters() {
             for (int index = 0; index < values.length; index++) {
                 if (values[index] != parameters().get(index).defaultValue) return true;
             }
@@ -1414,6 +1475,9 @@ public final class GraphDocument {
                         finite(node.backgroundR, 0f), finite(node.backgroundG, 0f),
                         finite(node.backgroundB, 0f), finite(node.backgroundA, 0f)}
                     : node.values.clone();
+            if(node.padOverride!=null&&type==Type.MATH_PAD){
+                values[0]=node.padOverride[0];values[1]=node.padOverride[1];
+            }
         }
 
         private Step(Step source, float[] values) {
@@ -1959,6 +2023,27 @@ public final class GraphDocument {
         return found;
     }
 
+    /** Both input axes may be empty or direct time curves, but must remain distinct. */
+    boolean canRecordPad(Node pad) {
+        if (pad == null || pad.type != Type.MATH_PAD || find(pad.id) != pad) return false;
+        Node previous = null;
+        for (int axis = 0; axis < 2; axis++) {
+            String expression = pad.binding(axis);
+            if (expression == null) continue;
+            if (pad.bindingGain(axis) != 1 || pad.bindingOffset(axis) != 0) return false;
+            String value = expression.trim();
+            List<ChannelExpression.Reference> references = ChannelExpression.parse(value).references();
+            if (references.size() != 1) return false;
+            ChannelExpression.Reference reference = references.get(0);
+            if (reference.start != 0 || reference.end != value.length()) return false;
+            Node source = findByName(reference.node);
+            if (source == null || source.type != Type.MATH_ANIMATION || source.inputId != null
+                    || source == previous || source.type.channelIndex(reference.channel) != 0) return false;
+            previous = source;
+        }
+        return true;
+    }
+
     private static String quoteReference(String text) {
         return text.replace("\\", "\\\\").replace("'", "\\'");
     }
@@ -2025,7 +2110,7 @@ public final class GraphDocument {
         }
         Node preview = find(previewId());
         if (preview == null || (preview.type != Type.AUDIO_FILE && preview.type != Type.AUDIO_ANALYZE
-                && preview.type != Type.AUDIO_NULL)) return null;
+                && preview.type!=Type.AUDIO_BAND && preview.type != Type.AUDIO_NULL)) return null;
         Node file = audioFileBehind(preview);
         return file == null ? null : audioRoute(file, 1f, false);
     }
@@ -2036,7 +2121,7 @@ public final class GraphDocument {
             if (source.type == Type.AUDIO_FILE) {
                 return source.uri == null || source.uri.isEmpty() ? null : source;
             }
-            if (source.type != Type.AUDIO_ANALYZE && source.type != Type.MATH_NULL
+            if (source.type != Type.AUDIO_ANALYZE && source.type!=Type.AUDIO_BAND && source.type != Type.MATH_NULL
                     && source.type != Type.AUDIO_NULL) return null;
         }
         return null;
@@ -2093,8 +2178,8 @@ public final class GraphDocument {
             boolean needsTextureSampling = node.type == Type.TRANSFORM
                     && (node.sampling < .5f || node.transformExtend >= .5f || node.backgroundA > 0f
                     || node.translateUnit >= .5f || node.pivotUnit >= .5f || node.growPixels != 0f);
-            boolean preferCompute = node.type == Type.VIDEO && EngineOptions.current.decoder == EngineOptions.SOFTWARE
-                    || EngineOptions.current.mode == EngineOptions.PRECISION && switch (node.type) {
+            boolean preferCompute = node.type == Type.VIDEO && EngineOptions.effective().decoder == EngineOptions.SOFTWARE
+                    || EngineOptions.effective().mode == EngineOptions.PRECISION && switch (node.type) {
                         case BLUR, INVERT, LEVEL, PIXELATE, TRANSFORM, EDGE_DETECT,
                                 THRESHOLD, HSV_ADJUST, CHROMA_KEY -> true;
                         default -> false;
@@ -2255,7 +2340,7 @@ public final class GraphDocument {
                     catch (IllegalArgumentException invalid) { /* Keep connections during local recovery. */ }
                 }
                 if (graphVersion < 9) applyLegacyDefaults(node);
-                if (type.isMediaFile()) {
+                if (type.isMediaFile()||type==Type.GEO_GLB) {
                     node.uri = text(record, "uri");
                     node.label = text(record, "label");
                 }
@@ -2314,6 +2399,7 @@ public final class GraphDocument {
                 }
                 if (type.usesText() && record.has("text")) {
                     node.text = record.optString("text", node.text);
+                    if(type==Type.TOP_TABLE||type==Type.MATH_TABLE)DataTable.of(node.text);
                 }
                 inputs.put(id, record);
             }

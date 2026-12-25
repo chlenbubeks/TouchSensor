@@ -1,4 +1,4 @@
-# TouchSensor 1.5 rendering engine
+# TouchSensor 1.6 rendering engine
 
 The Android editor uses its own C++17 Vulkan compute engine, a native CPU rasterizer, local FFmpeg readers and the existing Java and OpenGL renderers. All three JNI libraries ship for arm64-v8a, armeabi-v7a, x86 and x86_64. No account, cloud renderer or model download is needed.
 
@@ -36,7 +36,7 @@ For a two-input operation the first texture is the foreground. Composite can swa
 
 The default path needs Vulkan 1.0 compute with suitable storage. FP16 also needs RGBA16F storage images. The planner checks dimensions, the device storage range, a maximum of 8,388,608 pixels and an estimated scratch budget no larger than half the application heap limit. Nominal scratch cost is 8 bytes per pixel for Auto and 20 for FP16, plus 4 for a two-input merge. Actual driver allocations can be larger. Unsupported input, driver failure or oversized work falls back to the standard renderer. In Auto, short runs below 65,536 pixels remain on the standard path. Media3 can still play simple video graphs directly.
 
-FP16 applies to working textures. Android bitmaps, software video output and the current SDR export boundary are still 8-bit. This version does not provide end-to-end 10-bit HDR mastering. Full-grid Noise and preserved fractions can change the appearance of an existing graph, especially around a hard Threshold or a steep Lookup curve. Auto is the default.
+FP16 applies to working textures. Android bitmaps, software video output and the current SDR export boundary are still 8-bit. For a supported 10-bit project, select the dedicated HDR pipeline described below. Full-grid Noise and preserved fractions can change the appearance of an existing graph, especially around a hard Threshold or a steep Lookup curve. Auto is the default.
 
 ## Media and export
 
@@ -49,6 +49,26 @@ FP16 applies to working textures. Android bitmaps, software video output and the
 - MP4 creation remains in the Android foreground export service with Media3 and MediaCodec. C++ raster operations accelerate eligible weighted blurs and Timeline curves or 3D LUTs. The software FFmpeg build contains no encoders.
 - **Direct GPU export · beta** is opt-in and disabled by default. It is a separate Android Surface and OpenGL path for Auto and optimized or Turbo Nodes export. A single unedited AVC/HEVC SDR BT.709 source must match the project dimensions, orientation, pixel aspect, duration and complete presentation clock. It accepts eligible Level, Invert, Blur and Pixelate operations. Metadata uncertainty, HDR, VFR, missing or duplicate samples, nontrivial crop, an incompatible effect or a long scan selects ordinary rendering. The scan is limited to 216,000 samples and two seconds of sample traversal.
 - On the direct path no full-resolution Bitmap is read back for encoding. A small preview is rendered separately for progress. Hardware color rounding may differ. If the direct encoder rejects the job or its output fails the frame-count, codec or size checks, the exporter retries the graph through the regular route before copying the final output. Timeline and complex graphs keep their regular frame-based export.
+
+## Delivery in 1.6
+
+**More export options** snapshots the editor into `DeliveryPlan`. The plan holds the source document, target node or Timeline, project rate, full duration, codec and framing. The renderer evaluates each project frame once per rendition at the project size. The crop uses a cover transform with a per-format offset and zoom. This preserves project-space coordinates and takes away pixels outside the output. A larger output cannot recover detail beyond the source render. The ordinary MP4 path remains available separately.
+
+### Resumable MP4 and format queues
+
+1. The project snapshot is committed before the first source scan. It records the rendering mode and decoder, so a change to preview settings between sessions cannot switch the working precision mid-render. The worker uses a local policy while the UI retains its current settings and memory budget. `DeliveryInputs` fingerprints all bytes of the active sources and LUTs on the service thread. A pause during the first scan keeps the job at zero completed frames and restarts the incomplete scan on resume. Once the source identities have been committed, missing or modified data blocks a resume. Verified PCM and GLB caches include those identities in their keys. Keep originals unchanged and accessible while a job runs.
+2. `RenderJournal` stores a private manifest, parts and checksums below `getNoBackupFilesDir()/render-v1`. Its replacement file is synced before rename. Each part spans up to four seconds or 240 frames. Completed copies move the format index forward. A previous fully published file with a pending journal entry can be recognized by size and checksum after interruption.
+3. `DeliveryFrames` owns the scene and history across part boundaries. Recovery verifies the contiguous prefix of parts. Effects that depend on history replay earlier frames to restore their state. The EGL encoder has its own thread and admits one pending picture. This keeps the GLSL scene context independent.
+4. `DeliveryAudio` mixes at 44,100 Hz stereo and encodes AAC once for the full program. `DeliveryMux` validates segment headers and frame counts, places video on the global frame clock and interleaves continuous audio. Each part starts with an independent keyframe. The final MP4 is reopened for timing checks before copying through Android's document provider. Reserve free space for both parts and the final copy.
+5. Pause keeps the completed prefix. Stop and discard removes the unfinished job. Published formats remain available. **Projects → Paused exports** starts recovery with the saved snapshot. Android notification permission controls visibility of the progress actions.
+
+### Image sequences and wide color
+
+`PngSequence` streams numbered RGBA8 PNGs and a rate manifest inside one ZIP. Pixel rows are straight alpha, sRGB. Removing an opaque layer in the edit is necessary to expose transparency. Audio-driven motion can still use the project audio.
+
+`WideSource` accepts one linear TOP source or adjacent trimmed Timeline shots. Source and edit rates must match with one sample per expected frame. One project uses one transfer, BT.2020 PQ or HLG, and compatible ten-bit HEVC, AV1 or VP9 input. Supported static operators include selected Transform settings, Blur, Level, Pixelate, Mirror, Invert, Chroma Key, HSV Adjust, Threshold and Edge Detect. Effect options and edit structure undergo validation before rendering.
+
+`WideColorExport` uses a separate Media3 GPU path with three explicit choices. Retaining HDR needs Android 13+ and a compatible HEVC Main 10 HDR editing encoder. Tone mapping to SDR requires compatible OpenGL processing on Android 10+ or codec processing on Android 12+. The output is reopened to verify size, frame clock, color tags, audio presence and, for retained HDR, coded Main 10 bit depth. Unsupported edits and encoder downgrades raise an error. PNG and HDR jobs run in one pass. Segmented recovery belongs to the SDR MP4 modes.
 
 ## Build and verify
 

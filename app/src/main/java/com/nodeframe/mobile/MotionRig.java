@@ -123,8 +123,8 @@ final class MotionRig {
         }
     }
 
-    static Pose at(JSONObject c, int offset, int fps, int w, int h, float[] bands) {
-        int clock = offset + c.optInt("timeOffset");
+    static Pose at(JSONObject c, float offset, int fps, int w, int h, float[] bands) {
+        float clock = offset + c.optInt("timeOffset");
         Pose p = new Pose();
         p.opacity = clamp(value(c, "opacity", 1, clock, bands));
         p.angle = value(c, "angle", 0, clock, bands);
@@ -137,7 +137,7 @@ final class MotionRig {
         p.ay = value(c, "anchorY", .5f, clock, bands);
         JSONObject path = c.optJSONObject("path");
         if (path != null) {
-            int elapsed = Math.max(0, clock - path.optInt("start"));
+            float elapsed = Math.max(0, clock - path.optInt("start"));
             int frames = path.optInt("frames");
             float q = frames < 2 ? 1 : elapsed / (float) (frames - 1);
             int repeat = path.optInt("repeat");
@@ -281,7 +281,7 @@ final class MotionRig {
         return p;
     }
 
-    private static void side(JSONObject motion, int frame, int length, Pose p, boolean leaving) {
+    private static void side(JSONObject motion, float frame, int length, Pose p, boolean leaving) {
         if (motion == null) return;
         if (motion.has("splitOffset")) {
             frame += motion.optInt("splitOffset");
