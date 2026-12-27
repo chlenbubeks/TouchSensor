@@ -74,6 +74,7 @@ public final class TimelineActivity extends Activity {
     TimelineMonitor monitor;
     TimelineTools tools;
     final EditLab lab=new EditLab(this);
+    final ClipSpeedPanel clipSpeed = new ClipSpeedPanel(this);
     final CutWorkspace cut = new CutWorkspace(this);
     CutRotation rotation;
     private final PreviewPace pace = new PreviewPace();
@@ -502,6 +503,7 @@ public final class TimelineActivity extends Activity {
         LinearLayout buttons = layout(true);
         toolbar.addView(buttons);
         tool(this, buttons, SPLIT, tr("Split", "Разрез"), WHITE, this::split);
+        tool(this, buttons, VELOCITY, tr("Speed", "Скорость"), TEAL, clipSpeed::show);
         tool(this, buttons, OVERLAY, tr("Graphics", "Графика"), LILAC, graphics::shelf);
         tool(this, buttons, MAGIC, tr("Scenes", "Сцены"), TEAL, scenes::open);
         tool(
@@ -1733,6 +1735,11 @@ public final class TimelineActivity extends Activity {
                         tr("Edit clip", "Правка клипа") + "  ·  " + project.time(len(c)),
                         this::contextMenu);
         glyph(quick, SLIDERS, MINT, 17);
+        if (ClipSpeed.supported(c)) {
+            TextView rate = action(tr("Speed", "Скорость") + "  ·  "
+                    + ClipSpeedPanel.label(ClipSpeed.rate(c)), clipSpeed::show);
+            glyph(rate, VELOCITY, TEAL, 18);
+        }
         if (track(c) >= 0) {
             LinearLayout visual = layout(true), color = layout(true), advanced = layout(true);
             cell(

@@ -45,6 +45,9 @@ final class CutDeck {
     private int timing;
     private static final int[] TONES = {TEAL, LILAC, ORANGE, 0xff85c4ff, 0xffffa7be, MINT};
     private TextView sync;
+    private final ArrayList<TextView> rateButtons = new ArrayList<>();
+    private TextView customRate;
+    private double displayedRate = Double.NaN;
     private volatile int generation;
     private final int[] scroll = new int[6];
     private final ArrayList<Sample> samples = new ArrayList<>();
@@ -202,6 +205,9 @@ final class CutDeck {
         generation++;
         samples.clear();
         row.removeAllViews();
+        rateButtons.clear();
+        customRate = null;
+        displayedRate = Double.NaN;
         taps = null;
         moving = false;
         move = null;
@@ -468,7 +474,45 @@ final class CutDeck {
         action(MAGIC, tr("Library", "Библиотека"), MINT, () -> p.visual(a.tools::library));
     }
 
+    private void rateButton(double v) {
+        String label = ClipSpeedPanel.label(v);
+        LinearLayout card = item(label, v < 1 ? 57 : 49, SURFACE, () -> a.clipSpeed.quick(v));
+        TextView rate = label(label, WHITE);
+        rate.setTag(v);
+        if (Build.VERSION.SDK_INT >= 26)
+            rate.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+        rate.setTextSize(15);
+        card.addView(rate, -1, -1);
+        rateButtons.add(rate);
+    }
+
+    private void speedState() {
+        if (rateButtons.isEmpty()) return;
+        JSONObject c = a.clip();
+        double value = ClipSpeed.supported(c) ? ClipSpeed.rate(c) : -1;
+        if (displayedRate == value) return;
+        displayedRate = value;
+        boolean preset = false;
+        for (TextView rate : rateButtons) {
+            boolean selected = (double) rate.getTag() == value;
+            preset |= selected;
+            View card = (View) rate.getParent();
+            card.setSelected(selected);
+            card.setBackground(ripple(a, selected ? TEAL : SURFACE, 13));
+            rate.setTextColor(selected ? INK : WHITE);
+        }
+        if (customRate != null) {
+            boolean custom = value > 0 && !preset;
+            customRate.setText(custom ? ClipSpeedPanel.label(value) : tr("Custom", "Своя"));
+            customRate.setTextColor(custom ? TEAL : WHITE);
+        }
+    }
+
     private void velocity() {
+        for (double rate : ClipSpeedPanel.FAST) rateButton(rate);
+        customRate = action(SLIDERS, tr("Custom", "Своя"), TEAL, a.clipSpeed::custom);
+        for (double rate : ClipSpeedPanel.OTHER) rateButton(rate);
+        action(VELOCITY, tr("Speed settings", "Настройки скорости"), TEAL, a.clipSpeed::show);
         action(SPLIT, "Twixtor", MINT, () -> p.visual(() -> CutScenes.open(a)));
         action(SLIDERS, tr("Curve", "Кривая"), TEAL, p::speed);
         for (CutVelocity curve : CutVelocity.values()) {
@@ -625,6 +669,7 @@ final class CutDeck {
     }
 
     void refresh() {
+        speedState();
         if (timing == 4 && owner.loopForPlayback() == null) updateTiming();
         tapState();
     }

@@ -306,10 +306,14 @@ public final class TimelineCheck {
     }
 
     static void exportFrames(Timeline sample) throws Exception {
+        exportFrames(sample, 360);
+    }
+
+    static void exportFrames(Timeline sample, int proxy) throws Exception {
         Timeline small = new Timeline(sample.data.toString());
         put(small.data, "width", 96);
         put(small.data, "height", 54);
-        put(small.data, "proxy", 360);
+        put(small.data, "proxy", proxy);
         Context context = new Context();
         ProjectSettings settings = small.settings();
         ExportSettings options =

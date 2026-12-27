@@ -30,9 +30,9 @@ final class EditLab {
         a.hint(
                 tr(
                         "Graph and base parameters are shared. Strength, keys, sound and bypass"
-                            + " stay local. Tap a clip to add a linked copy.",
+                                + " stay local. Tap a clip to add a linked copy.",
                         "Общие граф и базовые параметры. Сила, ключи, звук и отключение остаются у"
-                            + " каждого клипа. Коснись клипа для связанной копии."));
+                                + " каждого клипа. Коснись клипа для связанной копии."));
         if (fx.has("linkId"))
             a.action(
                     tr("Make this copy independent", "Отвязать эту копию"),
@@ -81,9 +81,9 @@ final class EditLab {
         a.hint(
                 tr(
                         "Tap at least twice, then set the downbeat at the playhead. Each change"
-                            + " starts a new 4/4 section.",
+                                + " starts a new 4/4 section.",
                         "Настучи темп и задай первую долю в позиции курсора. Каждая смена темпа"
-                            + " начинает новый участок 4/4."));
+                                + " начинает новый участок 4/4."));
         TextView display = a.text("", 16, MINT);
         a.row(display, 32);
         Runnable refresh =
@@ -207,13 +207,14 @@ final class EditLab {
         String title = tr("Speed curve", "Скорость по кривой");
         a.panel(title);
         a.action("‹ " + tr("Clip", "Клип"), a::inspect);
+        a.action(tr("Fixed speed", "Постоянная скорость"), a.clipSpeed::show);
         JSONObject map = c.optJSONObject(Retime.FIELD);
         a.hint(
                 tr(
                         "Rates are multipliers. Slower sections use fewer source frames. Fit length"
-                            + " to reach the end. Audio speed also changes pitch.",
+                                + " to reach the end. Audio speed also changes pitch.",
                         "Скорость в долях исходной. Замедление расходует меньше кадров. Подгони"
-                            + " длину до конца файла. У звука изменяется и высота тона."));
+                                + " длину до конца файла. У звука изменяется и высота тона."));
         if (map == null) {
             a.action(
                     tr("Create speed curve", "Создать кривую"),
@@ -334,9 +335,14 @@ final class EditLab {
         a.action(
                 tr("Reset to 1×", "Вернуть 1×"),
                 () -> {
-                    Retime.reset(c);
-                    a.changed();
-                    speed();
+                    if (map.has(ClipSpeed.SPAN)) {
+                        a.clipSpeed.quick(1);
+                        if (a.cut.active) a.closePanel();
+                    } else {
+                        Retime.reset(c);
+                        a.changed();
+                        speed();
+                    }
                 });
     }
 
@@ -366,13 +372,11 @@ final class EditLab {
         Runnable draw =
                 () -> {
                     int off = local(clip, a.frame);
+                    JSONObject map = clip.optJSONObject(Retime.FIELD);
                     float speed =
-                            value(
-                                    clip.optJSONObject(Retime.FIELD),
-                                    "rate",
-                                    1,
-                                    off + clip.optInt("timeOffset"),
-                                    null);
+                            map == null
+                                    ? 1
+                                    : value(map, "rate", 1, off + clip.optInt("timeOffset"), null);
                     label.setText(
                             String.format(
                                     AppLanguage.locale(),

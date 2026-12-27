@@ -43,6 +43,7 @@ final class Retime {
     private final Interval[] intervals;
     private final double firstRate, lastRate;
     final double zero;
+    private final ClipSpeed.Clock fixed;
 
     // Closed-form integrals avoid lookup-table drift on long shots. Only
     // curves which can cross playback limits need per-segment clamping.
@@ -121,6 +122,7 @@ final class Retime {
     }
 
     private Retime(JSONObject o) {
+        fixed = ClipSpeed.clock(o);
         base = o.optDouble("base", 0);
         origin = o.optInt("origin");
         if (!Double.isFinite(base) || Math.abs(base) > 2. * MAX || Math.abs((long) origin) > MAX)
@@ -170,7 +172,10 @@ final class Retime {
 
     /** Fractional boundary before time t (relative to this piece of the clip). */
     double boundary(JSONObject c, double t) {
-        double span = area(c.optInt("timeOffset") + t) - zero;
+        double span =
+                fixed == null
+                        ? area(c.optInt("timeOffset") + t) - zero
+                        : fixed.advance(c.optInt("timeOffset") - origin + t);
         return base + (c.optBoolean("reverse") ? -span : span);
     }
 
@@ -182,7 +187,9 @@ final class Retime {
     }
 
     double offset(JSONObject c, double sourceBoundary) {
-        double area = zero + (sourceBoundary - base) * (c.optBoolean("reverse") ? -1 : 1);
+        double distance = (sourceBoundary - base) * (c.optBoolean("reverse") ? -1 : 1);
+        if (fixed != null) return fixed.offset(distance) + origin - c.optInt("timeOffset");
+        double area = zero + distance;
         int shift = c.optInt("timeOffset"), last = frames.length - 1;
         if (area <= 0) return frames[0] + area / firstRate - shift;
         if (area >= integrals[last])
@@ -201,6 +208,7 @@ final class Retime {
     }
 
     int beatOffset(JSONObject c, int sample) {
+        if (fixed != null) return (int) Math.floor(offset(c, sample + .5) + 1e-8);
         return (int) Math.round(offset(c, sample + (c.optBoolean("reverse") ? 1. : 0)));
     }
 
@@ -245,6 +253,7 @@ final class Retime {
         if (map != null) {
             JSONObject m = c.optJSONObject(FIELD);
             double last = map.boundary(c, len(c));
+            if (map.fixed != null) put(m, ClipSpeed.SPAN, Math.abs(last - map.boundary(c, 0)));
             put(m, "base", last);
             put(m, "origin", c.optInt("timeOffset"));
             dirty(c);

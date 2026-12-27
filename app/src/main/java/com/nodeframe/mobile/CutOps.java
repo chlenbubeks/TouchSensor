@@ -186,7 +186,7 @@ final class CutOps {
         return CutBeats.clear(t, null, true, false);
     }
 
-    private static List<JSONObject> tail(Timeline t, JSONObject c, int delta) {
+    static List<JSONObject> tail(Timeline t, JSONObject c, int delta) {
         List<JSONObject> after = new ArrayList<>();
         for (int i = 0; i < t.clips.length(); i++) {
             JSONObject q = t.clips.optJSONObject(i);

@@ -1,25 +1,43 @@
-# TouchSensor 1.62
+# TouchSensor 1.63
 
 [Русский](README.md) · **English**
 
-TouchSensor is an Android editor for video and motion design. Use **Timeline** to cut video, animate titles and arrange audio across tracks. Use **Nodes** to process images, 3D geometry, audio and numbers in a visual graph. Both project types save as editable JSON.
+TouchSensor is a node-based Android editor for video, images, 3D geometry, audio, and control signals. Build visual effects by connecting nodes, drive parameters with expressions, save editable JSON projects, and write custom GLSL effects.
 
-**[Download APK 1.62 · 41.4 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.62/TouchSensor-1.62.apk)** · [Source ZIP · 38.8 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.62/TouchSensor-1.62-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.62) · [All 40 versions](RELEASES.md)
+**[GitHub Releases](https://github.com/chlenbubeks/TouchSensor/releases)** · **[Node and project guide](SKILL.md)**
 
-Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.62/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report (RU)](docs/TouchSensor-1.62-Tests.md)
+The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
 
-## Cut Edit in 1.62
+In the **+** menu, tap **?** next to a node to see what it does. Tap its name to add it to the graph.
 
-Open **Projects → Examples → Pulse Cut · Cut Edit**. Pick **Beats → Beat shake**, then tap a shake to add hits to a new layer. To try it on your own footage, open Timeline and turn the phone upright or tap **Rotate**. The project dimensions stay the same.
+Open **Settings → Credits** to see who made TouchSensor.
 
-[![Frames from Pulse Cut showing the sunset train, drag blur and RGB split](docs/pulse-cut.jpg)](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.62/TouchSensor-1.62-Pulse-Cut.mp4)
+Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
 
-[Watch Pulse Cut · 8 s MP4](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.62/TouchSensor-1.62-Pulse-Cut.mp4) · [Editable project](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.62/Pulse-Cut.touchsensor.zip) · [Offline guide · RU + EN](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.62/TouchSensor-1.62-Guide.html) · [Cut Edit walkthrough](docs/Guide-1.6.en.md#cut-edit--portrait-workflow)
+## Clip speed in 1.63
 
-- **Beats.** Tap or drag markers on the waveform, or use the orange key during playback. Select full mix, bass or highs and tune sensitivity and spacing.
-- **Effects.** Choose from 42 Impact FX styles and 19 combos. Try Jugg, Jerk and Drag. Hold a card to save it to favorites. Apply hits to a clip, the whole edit or an A–B range.
-- **Clips and layers.** Stack several files at the playhead, lift a copy or jump to a track by number. **Speed → Twixtor** detects existing cuts in slow-motion packs. Review the points before splitting.
-- **Performance.** Adaptive preview, frame read-ahead and parallel effects processing. On the [Sunset Line test](docs/TouchSensor-1.62-Tests.md), rendering and encoding averaged 10.58 s versus 16.14 s in 1.61. The desktop test used predecoded frames and FFmpeg. Phone performance varies by device.
+Select a video or audio clip and open **Speed**. In Cut Edit, tap **1×, 2×, 3× or 4×** at the start of the Speed tab. Try **0.5×** for slow motion. Choose **Custom** for rates from **0.05× to 16×**. Both `1.25` and `1,25` work.
+
+At 3×, a nine-second shot lasts three seconds. Later clips on that track move six seconds earlier. The original source range is preserved. Choose **1×** for normal speed, or **Undo** to recover a previous speed curve.
+
+A single aligned audio clip from the same file follows the video by default. Switch off **Include audio** in the speed panel to edit video alone. Changing audio speed also changes pitch. Independent music on other tracks stays in place.
+
+## Cut Edit in 1.63
+
+Open **Projects → Examples → Pulse Cut · Cut Edit** for eight seconds of cuts and camera hits. The [Pulse Cut archive](examples/pulse-cut.touchsensor.zip) includes the footage and a 16-hit test track. [Sunset Line](examples/sunset-line.touchsensor.zip) is a second, silent example.
+
+In Timeline, turn the phone upright or tap **Rotate**. Turn it sideways or use the rotation icon at the top to go back. Editor settings include an auto-rotation switch. Selection and history carry over. Choose an aspect ratio such as **9:16** to resize the video itself.
+
+1. **Clip** — Drag the strip under the fixed playhead. Pinch to zoom. Tap a clip and drag its handles to trim. Hold the clip for quick actions. Tap **Move** and drag a clip to an empty slot. Tap a colored strip on the selected clip to edit that effect. Try a freeze, a short repeated fragment or reverse. Ripple edits move later clips on the same track.
+2. **Beats** — Add an audio track, then tap **Auto beats** or mark beats by tapping during playback. Select a picture clip. Choose **Auto cut** to split it or **Beat FX** to animate an effect. Check the count and spacing before applying. One Undo reverses the batch.
+3. **FX** — Choose from 42 Impact FX styles in seven collections. Hold a card to pin it to ★. Tap a thumbnail to put a hit at the playhead. Open **FX stack** to edit its strength, duration, curve and timing. For supported styles, place the effect center directly on the preview.
+   **Combos** offers 19 starting points including Jugg, Jerk and Drag. For example, Impact frame layers Punch in, Ink hit and Speed lines. Each layer is editable separately. Choose **Beats → Beat FX → Apply to** to target a clip, the whole edit or the current A–B preview loop. A sequence or range gets a single adjustment layer above the clips.
+4. **Speed** and **Joins** — Try ten speed curves that preserve the cut points. Twelve new transitions bring the total to 20 editable transition graphs. Place two clips together on one video track, then choose a transition near their cut.
+5. **Preview** — Hold Loop to set A and B, including the frame at B. Tap the picture to play or pause. Double-tap for full screen. The loop affects preview only. Use the aspect-ratio button and **Fill → Reframe on preview** to follow a subject with keyframes. Use standard SDR export for animated crops and Impact FX.
+6. **Beats → Track** — Select the music. Tap on the waveform to mark a beat, drag a marker to move it or hold to remove it. During playback use the orange beat key. In **Detection** select the band, sensitivity and interval. Choose **Beat shake** and a style for hits across the edit. In FX, **Here** selects a different target or timing.
+7. **Speed → Twixtor** — Detect existing shot boundaries in a pre-rendered slow-motion pack. Review and nudge cuts before adding markers or splitting the clip. Optionally scan just the A–B loop. Edits preserve the original media.
+8. **Clip → Layers** — Select several assets to stack them, lift a copy or create an adjustment layer. Use **Jump to layer** to navigate long stacks. Practical playback capacity depends on available memory, effects and decoding hardware.
+9. **Performance** — Adaptive preview changes resolution only while playing. Pause to check the selected detail level. Parallel video export overlaps decode with processing when supported. Keep the same output dimensions, FPS, bitrate and codec when comparing exports.
 
 ## Try version 1.6
 
@@ -27,9 +45,7 @@ Open **Projects → Examples → Pulse Cut · Cut Edit**. Pick **Beats → Beat 
 
 Open **Projects → Examples → North Ridge · Timeline**. Edit the [elevation table](docs/north-ridge.csv), then open the clip graph and load it into `Ascent`. The chart will follow your route. Edit the mountain scene in **First Light** or the animated overlay in **Ridge Line**. These are three of six new editable examples.
 
-[![North Ridge project with a live elevation plot over a mountain flyover](docs/north-ridge.png)](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.6/TouchSensor-1.6-North-Ridge.mp4)
-
-[North Ridge · 6 s MP4](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.6/TouchSensor-1.6-North-Ridge.mp4) · [Download all six examples](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.6/TouchSensor-1.6-Examples.zip) · [Offline guide · RU + EN](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.6/TouchSensor-1.6-Guide.html)
+![North Ridge project with a live elevation plot over a mountain flyover](docs/north-ridge.png)
 
 - **Controls.** Map an XY pad to several parameters, record a gesture and punch in one bar. Mark 4/4 tempo sections with quarter or eighth note snapping. Tap a wire to view its signal history or alpha.
 - **Editing.** Match a source frame to a beat on a speed curve. Parent layers and link effect graphs while keeping independent strengths. Use planar tracking, stabilization, mesh warps, per-letter animation and motion blur.
@@ -39,11 +55,7 @@ Open **Projects → Examples → North Ridge · Timeline**. Edit the [elevation 
 
 ## Rendering engine in 1.5
 
-| Chroma Drift | Explore the graph |
-| :---: | :--- |
-| [![Chroma Drift](docs/chroma-drift.webp)](examples/chroma-drift.touchsensor.json) | Open **Projects → Examples → Chroma Drift**. Change the LFO frequency to control the noise, gradient and hue. All sources are generated inside the project.<br><br>[Download project JSON](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.5/Chroma-Drift.touchsensor.json) · [Download MP4](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.5/TouchSensor-1.5-Chroma-Drift.mp4)<br>1080 × 1080 · 30 FPS · 6 s |
-
-Open **Settings → Rendering engine** to choose **Auto**, **High precision · Vulkan FP16** or **Compatibility · CPU**. Tap **Compare CPU and Vulkan** for a local timing and pixel check.
+Open **Settings → Rendering engine** to choose **Auto**, **High precision · Vulkan FP16** or **Compatibility · CPU**. Tap **Compare CPU and Vulkan** for a local timing and pixel check. Start with [Chroma Drift](examples/chroma-drift.touchsensor.json) under **Projects → Examples**. This self-contained graph animates Noise, two palettes, Lookup, Composite, edges and color with an LFO.
 
 - Compatible Nodes and Timeline runs stay on the GPU between operations. Auto keeps the existing 8-bit math for eligible opaque inputs. FP16 preserves fractional colors in working textures. SDR output is still 8-bit.
 - C++ handles eligible blur, curves and 3D LUT work. A bounded seek cache reduces repeated decoding. Full-frame crops retain more of the source's short axis before scaling.
@@ -63,14 +75,6 @@ The [engine guide](ENGINE.md) lists compatible effects, limits, native build com
 [Android and JVM checks](tools/export-check/README.md) include short square MP4 exports with and without audio.
 
 ## Motion design in 1.4
-
-| Flow title | Polar skies | Crystal light |
-| :---: | :---: | :---: |
-| [![Flow title](docs/motion/flow.webp)](docs/motion/flow.touchsensor.json) | [![Polar skies](docs/motion/north.webp)](docs/motion/north.touchsensor.json) | [![Crystal light](docs/motion/prism.webp)](docs/motion/prism.touchsensor.json) |
-
-Click a preview to open the individual scene JSON. Save the file and import it with **Projects → Open project JSON**.
-
-[Motion Lab · MP4](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-Lab.mp4?raw=1) · [Motion Book · 24 scenes](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-Book.touchsensor.json?raw=1) · [Offline HTML gallery](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion.html?raw=1) · [136 projects · ZIP](https://github.com/chlenbubeks/TouchSensor/blob/release-files/releases/v1.4/TouchSensor-1.4-Motion-136.zip?raw=1)
 
 Open **Projects → Examples → Motion Lab** for twelve editable scenes in 24 seconds. Jump to the markers to see animated waves inside FLOW, a neon line drawing and rotating 3D shapes. Load the [portable example](examples/motion-lab.touchsensor.json) using **Open project JSON**. Motion Lab needs no external files.
 
@@ -122,12 +126,12 @@ Tracks show source thumbnails and waveforms. Tap a track icon to hide video or m
 
 Choose **Projects → Timeline** for a multitrack edit or **Nodes** for a standalone graph. **New montage** still builds a Montage TOP graph. Open **Projects → Examples → Tidal Shift** to explore a [six-second animation](examples/tidal-shift.touchsensor.json) with three generated clips, two node transitions and an adjustment layer. No media files are needed.
 
-1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a graphic, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Find beats** to place or update beat markers for that clip.
+1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a graphic, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Auto beats** to place or update beat markers for that clip.
 2. Drag clips between tracks, trim the edges or hold for quick edits. Pinch to zoom, drag dividers to resize panels and double-tap the monitor for full screen. Enable snapping under **Settings** if needed. Use **Marker** to add a colored marker.
 3. Place two clips next to each other on one video track. Select the second, open **Transition → Nodes · A → B**, scrub the blend, add a TOP and adjust its values. **Clip nodes** opens the graph for one clip. An adjustment layer processes the tracks below it.
 4. Tap one of 100 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.
 5. Set motion presets for the start and end of each clip. Use **Keys** to add and move keys, choose interpolation and paste curves fitted to another clip. Orange Bézier handles set the slope. Use **Audio** for bass, midrange or treble modulation with adjustable gain.
-6. **Settings → Proxy** caches preview frames on demand at a long edge of 360, 540 or 720 pixels, or turns proxies off. Background MP4 export uses the originals, AVC or HEVC on supported devices, and a 44.1 kHz mono mix. Tap the progress in the top bar for a rendered frame or cancellation.
+6. **Settings → Proxy** caches preview frames on demand at a long edge of 360, 540 or 720 pixels, or turns proxies off. Background MP4 export uses the originals, AVC or HEVC on supported devices, and a 44.1 kHz stereo mix. Tap the progress in the top bar for a rendered frame or cancellation.
 7. **History** keeps up to 40 saved states per project including the current one. Use the home project menu to save readable JSON. Media and LUTs stay on the device. Relink files and import LUTs again after moving the project to another phone.
 
 The dark Timeline editor offers 65 TOPs and two MATH nodes to add to clip graphs. Version 1.6 supports speed curves, a group mixer and one queue for three aspect ratios of the same edit.
@@ -206,15 +210,7 @@ Video Stream In accepts MJPEG or a periodically refreshed JPEG over HTTP(S). Vid
 
 Find the exact parameter slots, port types, and limits in the [new TOP catalog](SKILL.md#top--additions-in-084).
 
-## Quick start in Nodes
-
-The app defaults to English. To switch to Russian, go to **Settings → App settings → Language → Русский**. The language setting preserves your projects, node names, and expressions.
-
-In the **+** menu, tap **?** next to a node to see what it does. Tap its name to add it to the graph.
-
-Open **Settings → Credits** to see who made TouchSensor.
-
-Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+## Quick start
 
 1. Install the APK on a phone running Android 7.0 or later.
 2. Open **Projects**, create a project, and set the resolution, frame rate, and duration.
@@ -231,17 +227,12 @@ Version 0.8.1 fixes depth ordering, thumbnails after seeking, and expression per
 
 Save projects as `.touchsensor.json` from the project menu. You can edit the UTF-8 file or generate it in a script and import it through **Projects → Open project JSON…**. It stores resolution, frame rate, duration, node positions, wires, values, and expressions.
 
-- Timeline uses `TouchSensor.Timeline`, version `1`. Keyframes and bindings belong to individual clips.
-- Nodes uses `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-node-and-parameter-catalog).
+- The outer format is `TouchSensorProject`, currently version `2`. Each entry in `graph.nodes` has an `id` and a node type from the [catalog](SKILL.md#8-node-and-parameter-catalog).
 - Wires in `graph.connections` use `from`, `to`, and the zero-based `input` port. Expressions refer to node names. Wires refer to node IDs.
 - Media is referenced by Android file links. You may need to select the media again on another device.
 
 ### Examples
 
-- [Pulse Cut](examples/pulse-cut.touchsensor.zip) includes a beat track and six shots. [Sunset Line](examples/sunset-line.touchsensor.zip) is a silent edit with speed curves, FX and transitions.
-- [North Ridge](examples/north-ridge.touchsensor.zip) combines a video with a chart driven by CSV data. [Explore the examples](docs/Guide-1.6.en.md#a-quick-first-edit).
-- [Chroma Drift](examples/chroma-drift.touchsensor.json) animates a palette and noise with an LFO, then blends two branches on supported GPUs.
-- **Timeline** · [Motion Lab](examples/motion-lab.touchsensor.json) · [Kinetic](examples/kinetic.touchsensor.json) · [Focus Lab](examples/focus-lab.touchsensor.json) · [Signal Bloom](examples/signal-bloom.touchsensor.json) · [Tidal Shift](examples/tidal-shift.touchsensor.json)
 - [Prism Cut](examples/prism-cut.touchsensor.json) combines four clips, three animated TOP branches and three transitions in 240 frames.
 
 - [Gradient and circle](examples/gradient-composite.touchsensor.json) demonstrates image compositing.
@@ -264,8 +255,6 @@ The **Plugins** tab includes templates for a generator, a one-input effect, and 
 For `Screen In → effect → Screen Out`, a live overlay uses **single-app capture** on compatible Android versions. Start it in the `Screen Out` inspector. On Android 14 QPR2 through Android 16, open the selected app, return briefly to TouchSensor, then reopen the selected app so TouchSensor can verify the capture scope. To process a frame of the **whole display**, choose **Show processed screenshot**. You have three seconds after approval to open the desired screen. Some protected windows block capture or overlays. Stop the session from the inspector, menu, or notification. [Android screen capture documentation](https://developer.android.com/media/grow/media-projection)
 
 ## Build from source
-
-Gradle packages the included [native libraries](app/src/main/jniLibs) for four Android ABIs. To modify the [C++ and shader code](app/src/main/cpp), rebuild the native components with the [engine build instructions](ENGINE.md#build-and-verify) before running Gradle. The full FFmpeg 7.1.6 source archive is in [third_party/ffmpeg](third_party/ffmpeg).
 
 The project uses Java 17, Android Gradle Plugin 8.8.2, Gradle Wrapper 8.11.1, and AndroidX Media3. Open the repository root in Android Studio, select JDK 17 for Gradle, and install Android SDK Platform 35 and Build-Tools 35.0.0. For a command-line build, point `ANDROID_HOME` to the SDK. Gradle downloads dependencies on its first run.
 
@@ -290,15 +279,11 @@ The app’s Java code is under [`app/src/main/java/com/nodeframe/mobile/`](app/s
 | Subsystem | Main classes |
 | --- | --- |
 | Editor, projects, and history | `MainActivity`, `GraphEditor`, `GraphDocument`, `ProjectStore`, `TextProject`, `GraphHistory` |
-| Timeline | `TimelineActivity`, `Timeline`, `TimelineStore`, `TimelineRenderer`, `TimelineAudio` |
-| Motion design | `TimelineMotion`, `TimelineSceneShelf`, `MotionScenes`, `MotionStudio`, `MotionRig`, `MotionLayers` |
-| Montage | `Montage`, `MontageImport`, `MontageEditor`, `MontageStrip`, `MontagePixels` |
-| Animation, rhythm and particles | `AnimationCurve`, `KeyframeGraph`, `Rhythm`, `ParticleField` |
-| Vulkan and native processing | `EngineOptions`, `EngineProbe`, `GpuChain`, `NativeRaster`, [C++ and shaders](app/src/main/cpp) |
+| Timeline and Cut Edit | `TimelineActivity`, `TimelineStrip`, `TimelineRenderer`, `CutWorkspace`, `CutDeck`, `CutOps`, `CutCue`, `ImpactRaster` |
 | Graph rendering and bindings | `TopProgram`, `TopRaster`, `TopGlEffects`, `ValueSignals`, `ChannelExpression` |
 | TOP operators | `TopColorOperators`, `TopFilterOperators`, `TopSpatialOperators`, `TopProjectionOperators`, `TopSignalTexture` |
 | 3D geometry | `GeoScene`, `GeoRenderer` |
-| Preview and MP4 | `VideoPreview`, `NodePreviews`, `VideoExporter`, `AdvancedExport`, `ExportService`, `SurfaceExport`, `LiveRecording` |
+| Preview and MP4 | `VideoPreview`, `NodePreviews`, `VideoExporter`, `AdvancedExport`, `ExportService`, `LiveRecording` |
 | Plugins | `NodePlugin`, `PluginStore`, `TopShader` |
 | Capture, overlay, and network video | `LiveInputs`, `ScreenFrames`, `ScreenStillFrames`, `ScreenSessionService`, `TopHttpSources`, `TopMjpegOutput` |
 

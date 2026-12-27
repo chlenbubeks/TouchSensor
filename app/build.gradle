@@ -10,8 +10,8 @@ android {
         applicationId 'com.nodeframe.mobile'
         minSdk 24
         targetSdk 35
-        versionCode 162
-        versionName '1.62'
+        versionCode 163
+        versionName '1.63'
         testInstrumentationRunner 'com.nodeframe.mobile.TimelineDeviceCheck'
         resValue "string", "build_version", versionName
     }

@@ -221,10 +221,18 @@ final class TimelineUI {
             Window w = getWindow();
             w.setBackgroundDrawable(new ColorDrawable(0));
             w.setDimAmount(compact ? .36f : .21f);
-            w.setGravity(compact ? Gravity.CENTER : bottom
-                    ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.END | Gravity.CENTER_VERTICAL);
+            w.setGravity(
+                    compact
+                            ? Gravity.CENTER
+                            : bottom
+                                    ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+                                    : Gravity.END | Gravity.CENTER_VERTICAL);
             w.setWindowAnimations(
-                    motion(a) ? (compact ? R.style.PromptMotion : bottom ? R.style.CutMotion : R.style.PanelMotion) : 0);
+                    motion(a)
+                            ? (compact
+                                    ? R.style.PromptMotion
+                                    : bottom ? R.style.CutMotion : R.style.PanelMotion)
+                            : 0);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.getDecorView()
                     .setSystemUiVisibility(a.getWindow().getDecorView().getSystemUiVisibility());
@@ -238,23 +246,33 @@ final class TimelineUI {
             int usable =
                     a.column.getWidth() - a.column.getPaddingLeft() - a.column.getPaddingRight();
             if (bottom) {
-                int width=Math.min(a.dp(center?418:518),Math.max(a.dp(160),usable-a.dp(16)));
-                int height=a.column.getHeight()-a.column.getPaddingTop()-a.column.getPaddingBottom();
-                if (center) w.setLayout(width,-2);
+                int width =
+                        Math.min(a.dp(center ? 418 : 518), Math.max(a.dp(160), usable - a.dp(16)));
+                int height =
+                        a.column.getHeight()
+                                - a.column.getPaddingTop()
+                                - a.column.getPaddingBottom();
+                if (center) w.setLayout(width, -2);
                 else {
-                    int wanted=0;
-                    for(int i=0;i<root.getChildCount();i++){
-                        View child=root.getChildAt(i);
-                        if(child==body||child.getVisibility()==View.GONE)continue;
-                        wanted+=Math.max(0,child.getLayoutParams().height);
+                    int wanted = 0;
+                    for (int i = 0; i < root.getChildCount(); i++) {
+                        View child = root.getChildAt(i);
+                        if (child == body || child.getVisibility() == View.GONE) continue;
+                        wanted += Math.max(0, child.getLayoutParams().height);
                     }
-                    list.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1,width-a.dp(26)),View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-                    int cap=Math.max(a.dp(162),Math.round(height*.81f));
-                    wanted+=list.getMeasuredHeight()+root.getPaddingTop()+root.getPaddingBottom()+a.dp(3);
-                    w.setLayout(width,Math.min(cap,Math.max(a.dp(150),wanted)));
-                    WindowManager.LayoutParams p=w.getAttributes();
-                    p.y=a.dp(8)+a.column.getPaddingBottom();
+                    list.measure(
+                            View.MeasureSpec.makeMeasureSpec(
+                                    Math.max(1, width - a.dp(26)), View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    int cap = Math.max(a.dp(162), Math.round(height * .81f));
+                    wanted +=
+                            list.getMeasuredHeight()
+                                    + root.getPaddingTop()
+                                    + root.getPaddingBottom()
+                                    + a.dp(3);
+                    w.setLayout(width, Math.min(cap, Math.max(a.dp(150), wanted)));
+                    WindowManager.LayoutParams p = w.getAttributes();
+                    p.y = a.dp(8) + a.column.getPaddingBottom();
                     w.setAttributes(p);
                 }
                 return;
@@ -373,6 +391,16 @@ final class TimelineUI {
             String initial,
             boolean numeric,
             Consumer<String> apply) {
+        input(a, label, initial, numeric, apply, false);
+    }
+
+    static void input(
+            TimelineActivity a,
+            String label,
+            String initial,
+            boolean numeric,
+            Consumer<String> apply,
+            boolean rate) {
         if (a.destroyed || a.isFinishing()) return;
         Sheet d = new Sheet(a, label, true);
         EditText field = new EditText(a);
@@ -384,6 +412,12 @@ final class TimelineUI {
                     InputType.TYPE_CLASS_NUMBER
                             | InputType.TYPE_NUMBER_FLAG_DECIMAL
                             | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        if (rate) {
+            // Android's localized numeric default can strip a pasted comma or decimal point.
+            field.setKeyListener(
+                    android.text.method.DigitsKeyListener.getInstance("0123456789.,-+xXхХ×"));
+            field.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        }
         field.setImeOptions(
                 EditorInfo.IME_ACTION_DONE
                         | EditorInfo.IME_FLAG_NO_EXTRACT_UI

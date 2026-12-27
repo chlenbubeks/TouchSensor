@@ -6,6 +6,10 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.63 coverage
+
+ClipSpeedCheck covers numeric entry, 616 rate changes, source boundaries, reversed trims, repeat edits, linked audio, marker positions and atomic failure. It checks stereo resampling and compares 122 frames through the preview and export code paths using indexed decoder test doubles.
+
 ## Version 1.62 coverage
 
 The host suite checks sparse layer allocation and reload, shot detection, music transients and marker anchoring, timed FX, viewport constraints, parallel pixel work, sequential decode requests and reverse reads. The indexed reader tests use a decoder double. Time real decoding, preview and hardware encoding on a phone using [the device checklist](PHONE-CHECKS.md).

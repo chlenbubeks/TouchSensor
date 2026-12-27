@@ -3,23 +3,23 @@ name: touchsensor
 description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.62 for AI agents and developers
+# TouchSensor 1.63 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-**Quick links** · [Cut Edit](#cut-edit-in-162) · [Authoring for 1.62](#authoring-for-162) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
+**Quick links** · [Cut Edit](#cut-edit-in-163) · [Authoring for 1.63](#authoring-for-163) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
 
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
 
-### Authoring for 1.62
+### Authoring for 1.63
 
 The fastest safe workflow is to choose a project type, copy a matching example, modify the smallest possible set of fields and reopen the saved result. Use [the machine-readable catalog](docs/nodes.json) for all 162 node IDs, 980 fixed parameter slots (962 indexed and 18 named), channel names and choice values. [The Russian catalog](docs/nodes.ru.json) uses the same keys. For a `TRANSFORM` use the named fields under `named`. A `PLUGIN` gets its inputs and parameters from its embedded manifest. Read `common` separately. Never translate JSON keys or type IDs.
 
 | Goal | Start here | Inspect or change |
 | --- | --- | --- |
-| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-162). The archive includes footage. Inspect hit timing and transitions. |
+| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-163). The archive includes footage. Inspect hit timing and transitions. |
 | Move a field of objects with a finger | [Phase Array](examples/phase-array.touchsensor.json) | `FieldPad` drives two fields and the camera. `Palette` reads CSV. |
 | Use a textured model and phone angles | [Gyro Knot](examples/gyro-knot.touchsensor.zip) | `Tilt` starts in fixed mode for repeatable renders. Select an object inside `Knot`. |
 | Render an animated landscape | [First Light](examples/first-light.touchsensor.zip) | `Camera` uses `Time.seconds`. A GLB carries 45,418 vertices and 89,808 triangles. |
@@ -284,7 +284,7 @@ Region coordinates are normalized from (0, 0) at the upper left of the effect in
 
 Picture Frame graphs use the effect-level `fitMedia` flag to preserve the full source width. Turning it off restores clip framing. Place picture-in-picture on an upper video track. For bass zoom, recipe 83 sets `bands["<nodeId>.0"]` with `band=0` and `gain=0.54`. Use an active audio track. Presets saved since 1.2 include a temporary `presetTiming` object. Insertion rescales keys to the target clip and removes that object.
 
-### Cut Edit in 1.62
+### Cut Edit in 1.63
 
 Use a `TouchSensor.Timeline` project, version 1. **Rotate** and the orientation sensor switch between Timeline and portrait Cut Edit. Width, height, FPS, media references, clip selection and undo history carry over. Choosing a ratio explicitly resizes the project. Hold Loop to set an inclusive A–B preview range. It does not trim the export.
 
@@ -295,6 +295,7 @@ Use a `TouchSensor.Timeline` project, version 1. **Rotate** and the orientation 
 - **Beat anchors.** Inspect `markers` in [Pulse Cut](examples/pulse-cut.touchsensor.zip). Store the absolute project frame in `at`, the audio clip ID in `source`, the fractional source-frame position in `samplePoint` and its floor in `sampleFrame`. For a forward 1× clip with `start=40` and `in=6`, a manual tap at `at=50` anchors to `samplePoint=16.5` and `sampleFrame=16`. For speed maps use `CutBeats.tap` and `Retime.boundary`. Call `Timeline.updateBeats()` after edits. For a global beat use `beat=true` and omit all three anchor fields. Retain manual `cutTap` markers when refreshing detected beats. Detection defaults to full mix, 50/100 sensitivity and 180 ms spacing. Cut spacing uses frames.
 - **FX placement.** In `CutStamp.plan`, mode 0 stamps the playhead, 1 uses clip beats, 2 uses alternating beats starting with the first, 3 creates a full-edit adjustment layer and 4 limits it to the loop. Use `end=B+1` in `CutLoop`. Pick style 1 or 24–29 for shakes, 30–35 for drag and snap or 36–41 for digital treatments. Preserve IDs 0–23 in older projects. Favorites and preview options stay on the device.
 - **Layers and scene cuts.** V1 maps to `track=0`, V2 to 1 and A1 to −1. Set `videoTracks` and `audioTracks` high enough to contain every clip before saving. Use `TrackStack.above` with the clip start and length for overlays. **Speed → Twixtor** finds existing cuts in rendered slow-motion packs. Review each candidate for flashes and holds. This operation preserves source frames.
+- **Constant speed.** For video and audio without a freeze use `ClipSpeed.apply(t, c, rate, at, includeSound)`. The range is 0.05–16× and the return value is the new playhead. For 100 selected source frames at `in=17`, `timeOffset=0`, and 3×, store `"frames":34,"speedMap":{"base":17,"origin":0,"rate":3,"sourceSpan":100}`. Keep the original `sourceFrames`. For reverse use `base=117` with `reverse=true`. The final partial frame ends exactly on the source out-point. When creating the map set `origin` to the current `timeOffset`. Keep the same map on both halves of a subsequent split. Keys in `curves.rate` enable curve mode. A normal-rate integer span needs no map. When editing JSON directly, shift later clips on the same lane by the duration delta. Reproject music markers with `updateBeats()`.
 - **Motion.** `CutVelocity.apply` fits one of ten curves to the existing source range. It writes `speedMap`. Preserve the boundary key at the exclusive end of the shot. `CutOps.repeat` fills an interval with a stutter or freeze while the animation clock continues. Ripple trim and delete affect later clips on the same track. For new join presets 8–19, place a transition graph on the incoming clip and allow at least three frames on both sides.
 - **Framing.** For a video or image with `"fit":false`, `cropX` and `cropY` range from 0 (left/top) to 1 (right/bottom) and default to 0.5. Only the axis that overflows moves. Use clip-level curves, or **Fill → Reframe on preview → Key this position**. `"fit":true` centers the full image. Use standard SDR export for animated crops or Impact FX.
 
@@ -1764,7 +1765,7 @@ Shows the graph result over other apps with adjustable opacity.
 | ---: | --- | ---: | --- |
 | `0` | Layer opacity | `0.75` | `0…1`, step `0.01` |
 
-### TOP · Additions in 1.62
+### TOP · Impact FX
 
 #### TOP_IMPACT
 

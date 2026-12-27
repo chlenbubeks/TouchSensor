@@ -244,8 +244,10 @@ final class TimelineStrip extends View {
             cv.drawRect(l, py, r, py + 14 * dp, p);
         }
         boolean fx = c.optJSONArray("fx").length() > 0 || c.has("nodes") || c.has("colorGrade");
+        double rate = c.has(Retime.FIELD) && !c.has("freeze") ? ClipSpeed.rate(c) : 1;
         String title =
                 (c.optBoolean("reverse") ? "← " : c.has("freeze") ? "Ⅱ " : "")
+                        + (rate == 1 ? "" : ClipSpeedPanel.label(rate) + "  ")
                         + c.optString("name");
         float xx = Math.max(l, gutter) + (selected ? 9 : 5) * dp;
         if (fx && r - xx > 56 * dp) {
