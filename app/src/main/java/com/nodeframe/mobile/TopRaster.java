@@ -113,7 +113,7 @@ final class TopRaster {
             case TOP_SUBTRACT: case TOP_LAYER_MIX: case TOP_LAYOUT: case TOP_REMAP:
                 return TopSpatialOperators.apply(step, sources, width, height);
             case TOP_REGION: case TOP_BALANCE: case TOP_CLEANUP: case TOP_HUE_RANGE:
-            case TOP_MOTION_BLUR: case TOP_CARD: case TOP_MATTE_BARS: case TOP_CAMERA_MOVE:
+            case TOP_MOTION_BLUR: case TOP_CARD: case TOP_MATTE_BARS: case TOP_CAMERA_MOVE: case TOP_IMPACT:
                 return TopEdit.apply(primary, step, ms);
             case TOP_ANALYZE: case TOP_ANTI_ALIAS: case TOP_CONVOLVE: case TOP_EMBOSS:
             case TOP_NORMAL_MAP: case TOP_SSAO:

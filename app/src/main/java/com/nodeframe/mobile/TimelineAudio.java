@@ -403,7 +403,7 @@ final class TimelineAudio {
         }
     }
 
-    void play(Timeline t, int at, BooleanSupplier stop) {
+    void play(Timeline t, int at, CutLoop loop, BooleanSupplier stop) {
         try (Mixer mix = new Mixer(t)) {
             if (mix.clips.isEmpty()) return;
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
@@ -427,8 +427,10 @@ final class TimelineAudio {
             try {
                 player.play();
                 byte[] bytes = new byte[BLOCK * STRIDE];
-                for (long p = mix.pos(at); p < mix.samples && !stop.getAsBoolean(); ) {
-                    int n = mix.mix(p, bytes);
+                long end = loop == null ? mix.samples : mix.pos(loop.end());
+                for (long p = mix.pos(at); p < end && !stop.getAsBoolean(); ) {
+                    int n = (int) Math.min(end - p, mix.mix(p, bytes));
+                    if (n <= 0) break;
                     int off = 0;
                     while (off < n * STRIDE && !stop.getAsBoolean()) {
                         int k = player.write(bytes, off, n * STRIDE - off);
@@ -436,9 +438,10 @@ final class TimelineAudio {
                         off += k;
                     }
                     p += n;
+                    if (loop != null && p >= end) p = mix.pos(loop.first());
                 }
                 while (!stop.getAsBoolean()
-                        && player.getPlaybackHeadPosition() < mix.samples - mix.pos(at))
+                        && player.getPlaybackHeadPosition() < end - mix.pos(at))
                     Thread.sleep(10);
             } finally {
                 player.release();

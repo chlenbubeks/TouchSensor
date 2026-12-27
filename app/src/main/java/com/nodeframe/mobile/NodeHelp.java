@@ -8,6 +8,8 @@ final class NodeHelp {
 
     static String description(GraphDocument.Type type) {
         return switch (type) {
+            case TOP_IMPACT -> tr("Create camera hits, anime speed lines, glitch and light effects. Animate Envelope and Phase or use Cut Edit in Timeline.",
+                    "Добавляет удары камеры, лучи скорости, глитч и световые эффекты. Анимируй огибающую и фазу или открой Cut Edit в Timeline.");
             case TOP_REGION -> tr("Blur, pixelate, cover, magnify or outline a region, or dim its surroundings.",
                     "Для выбранной области применяет размытие, мозаику, лупу, обводку или затемнение фона.");
             case TOP_BALANCE -> tr("Adjust exposure, white balance, shadows and highlights. Automatic controls measure each frame.",

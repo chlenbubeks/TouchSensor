@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent.parent
 DOCS = PROJECT / 'docs'
 EXAMPLES = PROJECT / 'examples'
+VERSION = '1.61'
 
 
 def style(text):
@@ -26,9 +27,13 @@ def reference(language):
     guide = (DOCS / f'Guide-1.6.{language}.md').read_text(encoding='utf-8')
     content = {'nodes': catalog['types'], 'common': catalog['common'],
                'steps': [], 'tasks': [], 'examples': [], 'limits': []}
+    # Keep the 1.6 filenames so existing bookmarks and README links remain valid.
+    assert guide.startswith(f'# TouchSensor {VERSION} ')
+    cut = False
     for line in guide.splitlines():
         if line.startswith('## '):
             section = line[3:]
+            cut = section.startswith("Cut Edit")
             if not content['steps']:
                 content['intro'] = section
             continue
@@ -43,12 +48,16 @@ def reference(language):
         if re.match(r'\| \d+ \| ', line):
             number, title, text = line[2:-2].split(' | ')
             assert int(number) == len(content['tasks']) + 1
-            content['tasks'].append([title, style(text)])
+            content['tasks'].append([title, style(text), 'Cut Edit' if cut else ''])
         if line.startswith('- '):
             content['limits'].append(style(line[2:]))
-    assert len(content['tasks']) == 23 and len(content['examples']) == 6
+    assert len(content['tasks']) == 30 and len(content['examples']) == 7
     assert len(content['steps']) == 4 and len(content['limits']) >= 7
-    assert len(catalog['types']) == 161 and catalog['version'] == '1.6'
+    assert sum(label == 'Cut Edit' for _, _, label in content['tasks']) == 7
+    assert len(catalog['types']) == 162 and catalog['version'] == VERSION
+    content['slots'] = sum(len(t.get('values', [])) + len(t.get('named', []))
+                           for t in catalog['types'].values())
+    assert content['slots'] == 980
     return content
 
 
@@ -65,10 +74,13 @@ def main():
         parser.error('Choose an .html filename')
     records = {lang: reference(lang) for lang in ['ru', 'en']}
     assert records['ru']['nodes'].keys() == records['en']['nodes'].keys()
-    files = [EXAMPLES / f for _, f, _ in records['en']['examples']]
+    names = [f for _, f, _ in records['en']['examples']]
+    assert names == [f for _, f, _ in records['ru']['examples']]
+    assert 'sunset-line.touchsensor.zip' in names and len(set(names)) == 7
+    files = [EXAMPLES / f for f in names]
     files += [DOCS / 'north-ridge.csv', PROJECT / 'SKILL.md', PROJECT / 'SKILL.ru.md',
               DOCS / 'nodes.json', DOCS / 'nodes.ru.json']
-    content = {'data': records, 'files': {p.name: packed(p) for p in files}}
+    content = {'version': VERSION, 'data': records, 'files': {p.name: packed(p) for p in files}}
     template = (HERE / 'reader.html').read_text(encoding='utf-8')
     content['poster'] = packed(DOCS / 'north-ridge.png')
     if args.film:

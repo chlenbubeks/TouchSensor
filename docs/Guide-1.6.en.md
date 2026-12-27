@@ -1,8 +1,10 @@
-# TouchSensor 1.6 · Hands-on guide
+# TouchSensor 1.61 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 
 The app opens in English. You can change the language under **Settings → App settings**. Back up important work with **Pack with media…**. Installing over a previous Android build requires a matching signing certificate. Save copies outside the app before uninstalling it.
+
+For portrait editing, open [Sunset Line](../examples/sunset-line.touchsensor.zip) and follow the [Cut Edit steps](#cut-edit--portrait-workflow).
 
 ## A quick first edit
 
@@ -15,6 +17,7 @@ Go to **Projects → Examples → North Ridge · Timeline**. Play the clip. The 
 
 | Project | Try this |
 | --- | --- |
+| [Sunset Line](../examples/sunset-line.touchsensor.zip) | **Cut Edit** · 720 × 1280, 30 FPS. Eight seconds with four shots, seven effects and three transitions. Inspect the hit at frame 30 and the first cut at frame 60. |
 | [Phase Array](../examples/phase-array.touchsensor.json) | Select `FieldPad` and replace just one bar of the recorded move. |
 | [Gyro Knot](../examples/gyro-knot.touchsensor.zip) | Pick an object by name in `Knot`. Turn on the sensor in `Tilt`, then set zero. |
 | [Signal Relay](../examples/signal-relay.touchsensor.json) | Explore the letter animation, parented layers and three warped titles. |
@@ -56,6 +59,18 @@ When using the external example bundle, extract the outer ZIP once. Open each `.
 | 21 | Bind a frequency range | Connect Audio File In or Audio In to Audio Band. On Timeline, open a parameter’s Audio control and choose F1–F4. Try 45–85 Hz for scale and 6–10 kHz for fine details. Each band has its own attack and release. Bindings have separate gains. |
 | 22 | Mix tracks | Open **Tracks → Audio mixer**. Assign Main, Voice, Music and Effects. Set group gain, balance, solo and mute. Route speech to Voice and the bed to Music, then set threshold, reduction, attack and release. |
 | 23 | Control a scene by tilting | In **MATH → Gyroscope** enable the sensor, hold a neutral position and zero all gyros. Bind `pitch`, `roll` or `yaw`. The 3D camera shortcut needs free camera X/Y parameters. Freeze angles for offline export. Fixed angular velocities are zero. |
+
+## Cut Edit · portrait workflow
+
+| # | Task | Steps |
+| ---: | --- | --- |
+| 24 | Open Cut Edit | Open **Projects → Examples → Sunset Line · Cut Edit** or tap **Cut Edit** in a Timeline project. The phone turns upright. The project retains its size, undo history and selected clip. Swipe the strip below the playhead. Pinch to zoom. The top-left arrow returns to landscape. |
+| 25 | Place an Impact FX hit | Go to frame 30 of **Sunset Line**. Open **FX → FX stack → Speed lines** on Westbound. Adjust the strength or change the 14-frame duration. **Hits** lets you move one hit or add another. Choose **Loop hit** to check it. Timing edits regenerate Envelope and Phase. For layered accents, try **FX → Combos**. Each of the ten combinations adds two or three separately editable effects. |
+| 26 | Cut to the beat | **Sunset Line** has 16 beat markers at 120 BPM and no soundtrack. On your own footage, add audio under **Beats**, then tap **Find beats** or mark beats with **Tap** during playback. Select a picture clip. Choose **Auto cut** for splits or **Beat FX** for keys. Pick beats, markers or a tempo grid. Set Step and Gap, check the count and apply. One Undo reverses the batch. |
+| 27 | Retime an action | Choose a moving clip. In **Speed**, try Drop or Slow center. The ten curves preserve the cut points. Adjust the curve strength and compare the source frame at a marker. For a short repeat, place the playhead where the motion starts and select **Clip → Stutter**. **Hold frame** freezes a span. |
+| 28 | Try a transition | At frame 120 of **Sunset Line**, open **Joins → Edit join** and loop the zoom blur between Golden hour and Window seat. To build your own, place two shots side by side on one video track, each at least three frames long. Select a tile near the cut. Open **Nodes** for the editable A → B graph. |
+| 29 | Follow a subject in a vertical crop | On wide footage, tap the aspect ratio and choose **9:16**. This resizes the whole project. Select **Fill → Reframe on preview**, drag the picture and tap **Key this position**. Move to a later frame and drag again. Only the overflowing axis moves. **Fit** centers the full image. Use standard SDR export for animated crops and Impact FX. |
+| 30 | Review a short section | In **Cut Edit** hold Loop. Set A on the first frame, scrub to the last frame to include and set B. Tap the picture to play or pause. Double-tap for full screen. Hold either frame arrow to jump to a cut. Tap Loop to stop looping. Export still uses the full timeline. |
 
 ## Before exporting
 

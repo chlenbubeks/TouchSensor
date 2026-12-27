@@ -46,6 +46,11 @@ public final class TimelineActivity extends Activity {
         gallery = null;
         if (monitor != null) monitor.gizmo = null;
         if(monitor!=null&&monitor.warp!=null){monitor.warp=null;request();}
+        if(monitor!=null&&monitor.focus!=null){
+            monitor.focus.finish();
+            monitor.focus=null;
+            request();
+        }
         if (filters != null) {
             sidebar.removeView(filters);
             filters = null;
@@ -69,6 +74,8 @@ public final class TimelineActivity extends Activity {
     TimelineMonitor monitor;
     TimelineTools tools;
     final EditLab lab=new EditLab(this);
+    final CutWorkspace cut = new CutWorkspace(this);
+    private CutLoop playbackLoop;
     final TimelineMotion graphics = new TimelineMotion(this);
     final TimelineSceneShelf scenes = new TimelineSceneShelf(this);
     LinearLayout stack, body, column, inspector, topbar;
@@ -123,8 +130,24 @@ public final class TimelineActivity extends Activity {
         sound = new TimelineAudio(this);
         tools = new TimelineTools(this);
         build();
+        cut.restore(saved);
+        if(saved==null&&getIntent().getBooleanExtra("cut_edit",false))cut.set(true);
         immersive();
         loadAudio();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (column == null) return;
+        immersive();
+        column.requestApplyInsets();
+        column.post(() -> {
+            if (destroyed) return;
+            resize();
+            strip.follow();
+            request();
+        });
     }
 
     void immersive() {
@@ -145,6 +168,7 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
+        cut.save(b);
         b.putInt("frame", frame);
         b.putString("selected", selected);
         b.putString("pending", pendingClip);
@@ -202,6 +226,7 @@ public final class TimelineActivity extends Activity {
             fullscreen();
             return;
         }
+        if(monitor!=null&&monitor.focus!=null){monitor.focus.back.run();return;}
         if(monitor!=null&&monitor.warp!=null){monitor.warp.back();return;}
         if (monitor != null && monitor.gizmo != null) {
             monitor.gizmo.back.run();
@@ -218,6 +243,10 @@ public final class TimelineActivity extends Activity {
         }
         if (sidebar != null && sidebar.getVisibility() == View.VISIBLE) {
             closePanel();
+            return;
+        }
+        if (cut.active) {
+            cut.set(false);
             return;
         }
         if (needsSave) {
@@ -303,6 +332,7 @@ public final class TimelineActivity extends Activity {
 
     private void playIcon() {
         if (play == null) return;
+        cut.transportState();
         play.setContentDescription(playing ? tr("Pause", "Пауза") : tr("Play", "Пуск"));
         drawIcon(this, play, playing ? PAUSE : PLAY, WHITE, SOFT, 16);
     }
@@ -378,6 +408,14 @@ public final class TimelineActivity extends Activity {
                     else settings();
                 });
         weight(topbar, identity);
+        TextView portrait = button("Cut Edit", false, () -> cut.set(true));
+        portrait.setTypeface(MEDIUM);
+        portrait.setTextColor(TEAL);
+        portrait.setTextSize(12);
+        portrait.setBackground(ripple(this, 0xff17342f, 12));
+        portrait.setContentDescription(tr("Cut Edit · Portrait editor", "Cut Edit · Вертикальный монтаж"));
+        glyph(portrait, PHONE, TEAL, 17);
+        topbar.addView(portrait, -2, dp(36));
         undo = control(topbar, UNDO, tr("Undo", "Отменить"), 37, WHITE, 0, () -> undo(false));
         redo = control(topbar, REDO, tr("Redo", "Повторить"), 37, WHITE, 0, () -> undo(true));
         rule(this, topbar);
@@ -522,6 +560,7 @@ public final class TimelineActivity extends Activity {
         properties = new ScrollView(this);
         properties.setVerticalScrollBarEnabled(false);
         sidebar.addView(properties, new LinearLayout.LayoutParams(-1, 0, 1));
+        cut.build();
         closePanel();
         divider.setContentDescription(tr("Timeline height", "Высота таймлайна"));
         vertical.setContentDescription(tr("Inspector width", "Ширина инспектора"));
@@ -538,7 +577,9 @@ public final class TimelineActivity extends Activity {
                             v.setPressed(true);
                         } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
                             float px = value + origin - coordinate;
-                            if (side)
+                            if (cut.active) {
+                                if (!side) cut.dragHeight(px);
+                            } else if (side)
                                 panelRatio =
                                         Math.max(
                                                 .23f,
@@ -562,14 +603,22 @@ public final class TimelineActivity extends Activity {
                 (v, l, t, r, b, ol, ot, or, ob) -> {
                     if (r - l != or - ol || b - t != ob - ot) body.post(this::resize);
                 });
-        if (Build.VERSION.SDK_INT >= 30)
-            column.setOnApplyWindowInsetsListener(
-                    (v, insets) -> {
-                        android.graphics.Insets pad =
-                                insets.getInsets(WindowInsets.Type.displayCutout());
-                        v.setPadding(pad.left, pad.top, pad.right, pad.bottom);
-                        return insets;
-                    });
+        if (Build.VERSION.SDK_INT >= 28)column.setOnApplyWindowInsetsListener((v,insets)->{
+            int left=0,top=0,right=0,bottom=0;
+            if(Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets pad=insets.getInsets(WindowInsets.Type.displayCutout()
+                        |(cut.active?WindowInsets.Type.systemBars():0));
+                left=pad.left;top=pad.top;right=pad.right;bottom=pad.bottom;
+                if(cut.active&&!full)
+                    bottom=Math.max(bottom,insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom);
+            } else if (insets.getDisplayCutout()!=null){
+                DisplayCutout pad=insets.getDisplayCutout();
+                left=pad.getSafeInsetLeft();top=pad.getSafeInsetTop();
+                right=pad.getSafeInsetRight();bottom=pad.getSafeInsetBottom();
+            }
+            v.setPadding(left,top,right,bottom);
+            return insets;
+        });
         setContentView(column);
         refresh();
         strip.post(
@@ -593,6 +642,10 @@ public final class TimelineActivity extends Activity {
     void resize() {
         if (body.getWidth() == 0 || body.getHeight() == 0) return;
         int height = body.getHeight(), width = body.getWidth();
+        if (cut.active) {
+            cut.resize(width,height);
+            return;
+        }
         // Protect the monitor even after dragging the divider or changing the available height.
         int h =
                 Math.max(
@@ -622,8 +675,8 @@ public final class TimelineActivity extends Activity {
     void fullscreen() {
         if (!full) closePanel();
         full = !full;
-        for (View v : new View[] {topbar, divider, dock, strip})
-            v.setVisibility(full ? View.GONE : View.VISIBLE);
+        cut.visibility();
+        column.requestApplyInsets();
         requestedWidth = full ? 1080 : 640;
         if (full) meter.setVisibility(View.GONE);
         if (!full) strip.post(strip::follow);
@@ -631,6 +684,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void panel(String caption) {
+        if(cut.active&&cut.deck.moving)cut.deck.endMove();
         releaseFilters();
         if (full) fullscreen();
         exportPreview = null;
@@ -639,7 +693,7 @@ public final class TimelineActivity extends Activity {
         boolean opening = sidebar.getVisibility() != View.VISIBLE;
         int position = !opening && caption.equals(panelTitle) ? properties.getScrollY() : 0;
         panelTitle = caption;
-        vertical.setVisibility(View.VISIBLE);
+        vertical.setVisibility(cut.active ? View.GONE : View.VISIBLE);
         sidebar.setVisibility(View.VISIBLE);
         resize();
         inspector = layout(false);
@@ -662,7 +716,8 @@ public final class TimelineActivity extends Activity {
         weight(panelHead, label);
         control(panelHead, CLOSE, tr("Close", "Закрыть"), 36, MUTED, 0, this::closePanel);
         if (opening) {
-            arrive(sidebar, dp(26), 0);
+            if (cut.active) arrive(sidebar, 0, dp(22));
+            else arrive(sidebar, dp(26), 0);
             strip.post(strip::follow);
         } else if (position == 0) arrive(inspector, 0, dp(7));
     }
@@ -677,6 +732,7 @@ public final class TimelineActivity extends Activity {
         sidebar.setVisibility(View.GONE);
         properties.removeAllViews();
         resize();
+        if (cut.active) cut.panelClosed();
     }
 
     void section(String name) {
@@ -736,6 +792,16 @@ public final class TimelineActivity extends Activity {
             Runnable audio,
             boolean bound,
             boolean scrub) {
+        return slider(name,lo,hi,initial,change,keys,keyed,audio,bound,scrub,false);
+    }
+
+    void integerSlider(String name,int lo,int hi,int current,IntConsumer change) {
+        slider(name,lo,hi,current,n->change.accept(Math.round(n)),null,false,null,false,false,true);
+    }
+
+    private Consumer<Float> slider(
+            String name, float lo, float hi, float initial, Consumer<Float> change,
+            Runnable keys, boolean keyed, Runnable audio, boolean bound, boolean scrub, boolean integer) {
         LinearLayout box = layout(false);
         box.setBackground(rounded(SURFACE, 13));
         box.setPadding(dp(9), dp(2), dp(5), dp(1));
@@ -794,7 +860,7 @@ public final class TimelineActivity extends Activity {
                     public void onProgressChanged(SeekBar bar, int p, boolean user) {
                         if (!user) return;
                         float v = lo + span * p / 1000f;
-                        if (scrub) v = Math.round(v);
+                        if (scrub||integer) v = Math.round(v);
                         value.setTag(v);
                         value.setText(num(v));
                         change.accept(v);
@@ -822,6 +888,7 @@ public final class TimelineActivity extends Activity {
                                         pause();
                                         n = Math.round(Math.max(lo, Math.min(hi, n)));
                                     }
+                                    if(integer) n=Math.round(Math.max(lo,Math.min(hi,n)));
                                     change.accept(n);
                                     value.setTag(n);
                                     value.setText(num(n));
@@ -890,7 +957,10 @@ public final class TimelineActivity extends Activity {
         if (!active(c, frame)) seek(start(c));
         strip.show(lane);
         strip.follow();
-        inspect();
+        if (cut.active) {
+            closePanel();
+            cut.selected();
+        } else inspect();
     }
 
     boolean visual() {
@@ -917,6 +987,7 @@ public final class TimelineActivity extends Activity {
         undo.setAlpha(past.isEmpty() ? .4f : 1);
         redo.setAlpha(future.isEmpty() ? .4f : 1);
         clock.setText(project.time(frame));
+        cut.refresh();
         strip.invalidate();
         request();
     }
@@ -971,6 +1042,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void undo(boolean forward) {
+        if(cut.hasPendingTaps())pause();
         ArrayDeque<String> src = forward ? future : past, dst = forward ? past : future;
         if (src.isEmpty()) return;
         pause();
@@ -995,6 +1067,8 @@ public final class TimelineActivity extends Activity {
     void seek(int at) {
         frame = Math.max(0, Math.min(at, project.duration() - 1));
         clock.setText(project.time(frame));
+        cut.position();
+        if(cut.active&&!playing)cut.deck.settled();
         for (Runnable update : playheadUpdates) update.run();
         strip.invalidate();
         request();
@@ -1003,10 +1077,12 @@ public final class TimelineActivity extends Activity {
     void pause() {
         playing = false;
         playback++;
+        cut.flushTaps();
         main.removeCallbacks(tick);
         playIcon();
         if (strip != null) strip.invalidate();
         if (gallery != null) gallery.observe(monitor.picture, frame);
+        if(cut.active)cut.deck.settled();
     }
 
     void toggle() {
@@ -1018,7 +1094,11 @@ public final class TimelineActivity extends Activity {
             addMedia();
             return;
         }
-        if (frame >= project.duration() - 1) {
+        playbackLoop = cut.loopForPlayback();
+        if (playbackLoop != null && !playbackLoop.contains(frame)) {
+            seek(playbackLoop.first());
+            strip.follow();
+        } else if (playbackLoop == null && frame >= project.duration() - 1) {
             seek(0);
             strip.follow();
         }
@@ -1028,21 +1108,27 @@ public final class TimelineActivity extends Activity {
         Timeline snap = new Timeline(project.data.toString());
         playbackStart = at;
         epoch = SystemClock.uptimeMillis();
-        new Thread(() -> sound.play(snap, at, () -> destroyed || rev != playback), "Timeline-sound")
+        CutLoop range = playbackLoop;
+        new Thread(() -> sound.play(snap, at, range, () -> destroyed || rev != playback), "Timeline-sound")
                 .start();
         main.post(tick);
+    }
+
+    int playbackFrame() {
+        return playbackFrame(SystemClock.uptimeMillis());
+    }
+
+    int playbackFrame(long uptime) {
+        long elapsed = Math.max(0, uptime - epoch) * project.fps / 1000;
+        return playbackLoop == null ? (int) Math.min(MAX, playbackStart + elapsed)
+                : playbackLoop.frame(playbackStart, elapsed);
     }
 
     final Runnable tick =
             new Runnable() {
                 public void run() {
                     if (!playing || destroyed) return;
-                    int pos =
-                            playbackStart
-                                    + (int)
-                                            ((SystemClock.uptimeMillis() - epoch)
-                                                    * project.fps
-                                                    / 1000);
+                    int pos = playbackFrame();
                     if (pos >= project.duration()) {
                         seek(project.duration() - 1);
                         pause();
@@ -1073,6 +1159,7 @@ public final class TimelineActivity extends Activity {
         String model =
                 modelRevision == rev ? null : pendingEdit ? project.data.toString() : current;
         TimelineRegion editing = monitor.region;
+        CutFocus aim=monitor.focus;
         WarpEditor warp = monitor.warp;
         String solo=warp==null?"":warp.solo();
         worker.execute(
@@ -1090,12 +1177,16 @@ public final class TimelineActivity extends Activity {
                             renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
                         JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
                         JSONObject isolated=solo.isEmpty()?null:snapshot.byId(solo);
-                        if(isolated!=null&&active(isolated,at)){
+                        JSONObject focused=aim==null?null:snapshot.byId(aim.clipId);
+                        if(focused!=null&&active(focused,at)&&(!aim.crop||!"adjust".equals(focused.optString("kind")))){
+                            result=aim.crop
+                                    ? renderer.reframe(snapshot,focused,at,size[0],size[1])
+                                    : renderer.effectInput(snapshot,focused,at,aim.stage,size[0],size[1]);
+                        }else if(isolated!=null&&active(isolated,at)){
                             renderer.video.beginPicture();
                             result=renderer.sourceFrame(isolated,at,snapshot.fps,size[0],size[1],0);
                         }else if (focus != null
-                                && active(focus, at)
-                                && !"adjust".equals(focus.optString("kind"))) {
+                                && active(focus, at)) {
                             result =
                                     renderer.effectInput(
                                             snapshot, focus, at, editing.index, size[0], size[1]);
@@ -1107,19 +1198,25 @@ public final class TimelineActivity extends Activity {
                                         : ex.getMessage();
                     }
                     Bitmap rendered = result;
+                    CutFraming framing=aim!=null&&aim.crop&&renderer!=null?renderer.lastFraming:null;
                     String error = issue;
                     main.post(
                             () -> {
                                 if (destroyed) return;
                                 rendering = false;
                                 if (rev == revision
-                                        && editing == monitor.region && warp==monitor.warp
+                                        && editing == monitor.region && warp==monitor.warp && aim==monitor.focus
                                         && previewWidth == requestedWidth
                                         && (playing || at == frame)) {
                                     if (!error.isEmpty() && !lastError.equals(error))
                                         message(error);
                                     lastError = error;
+                                    if(framing!=null&&rendered!=null){
+                                        aim.overflowX=Math.max(0,framing.width()/rendered.getWidth()-1);
+                                        aim.overflowY=Math.max(0,framing.height()/rendered.getHeight()-1);
+                                    }
                                     monitor.picture = rendered;
+                                    cut.picture(rendered, at);
                                     if (gallery != null && !playing && at == frame)
                                         gallery.observe(rendered, at);
                                     monitor.invalidate();
@@ -1699,14 +1796,20 @@ public final class TimelineActivity extends Activity {
     }
 
     void findBeats() {
-        JSONObject c = clip();
+        findBeats(clip());
+    }
+
+    void findBeats(JSONObject c) {
         if (c == null || track(c) >= 0) return;
         if (sound.get(c) == null) {
             message(tr("Audio is loading", "Звук ещё загружается"));
             return;
         }
         pause();
-        List<Integer> positions = sound.get(c).beats(c, project.fps);
+        installBeats(c, sound.get(c).beats(c, project.fps));
+    }
+
+    void installBeats(JSONObject c, List<Integer> positions) {
         String id = c.optString("id");
         for (int i = project.markers.length() - 1; i >= 0; i--)
             if (id.equals(project.markers.optJSONObject(i).optString("source")))
@@ -1810,6 +1913,9 @@ public final class TimelineActivity extends Activity {
 
     void settings() {
         panel("Timeline");
+        action(cut.active ? tr("Back to landscape", "Вернуть горизонтальный монтаж")
+                : tr("Cut Edit · Portrait", "Cut Edit · Вертикальный монтаж"),
+                true, () -> cut.set(!cut.active));
         action(ArchiveTransfer.title(),()->{
             pause();changed();if(!needsSave)ArchiveTransfer.choose(this,project.data.optString("name"));
         });
@@ -2090,6 +2196,7 @@ public final class TimelineActivity extends Activity {
                             job = 0;
                         }
                     }
+                    cut.exportState(s);
                     main.postDelayed(this, 300);
                 }
             };

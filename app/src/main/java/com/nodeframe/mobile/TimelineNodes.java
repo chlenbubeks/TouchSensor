@@ -9,6 +9,7 @@ import android.graphics.*;
 import android.view.*;
 import android.widget.*;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.*;
@@ -24,7 +25,7 @@ final class TimelineNodes implements GraphEditor.Listener {
     final Dialog dialog;
     final GraphEditor graph;
     final Map<String, NodePreviews.Frame> thumbs = new HashMap<>();
-    float progress = .5f;
+    private int transitionFrame;
     volatile int generation;
 
     TimelineNodes(TimelineTools tools, JSONObject fx, boolean transition, Runnable back) {
@@ -40,13 +41,28 @@ final class TimelineNodes implements GraphEditor.Listener {
         dialog = new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen);
     }
 
+    private static String frameCounter(int index, int total) {
+        return String.format(AppLanguage.locale(), "%d / %d", index + 1, total);
+    }
+
     void show() {
         LinearLayout root = a.layout(false), bar = a.layout(true);
         root.setBackgroundColor(TimelineActivity.BG);
         bar.setPadding(a.dp(6), 0, 0, 0);
-        a.item(bar, "×", false, dialog::dismiss);
-        a.item(bar, "＋ TOP", false, this::add);
-        a.item(bar, tr("Fit", "Всё"), false, graph::fitGraph);
+        boolean narrow=a.cut.active&&a.column.getWidth()<a.dp(524);
+        if(narrow) {
+            bar.addView(TimelineUI.icon(a,StudioIcon.Kind.CLOSE,tr("Close","Закрыть"),
+                    TimelineActivity.WHITE,0,20,dialog::dismiss),a.dp(38),a.dp(40));
+            bar.addView(TimelineUI.icon(a,StudioIcon.Kind.PLUS,tr("Add TOP","Добавить TOP"),
+                    TimelineUI.TEAL,0,21,this::add),a.dp(39),a.dp(40));
+            bar.addView(TimelineUI.icon(a,StudioIcon.Kind.FIT,tr("Fit graph","Граф целиком"),
+                    TimelineActivity.WHITE,0,19,graph::fitGraph),a.dp(38),a.dp(40));
+        } else {
+            a.item(bar, "×", false, dialog::dismiss);
+            a.item(bar, "＋ TOP", false, this::add);
+            a.item(bar, tr("Fit", "Всё"), false, graph::fitGraph);
+        }
+        LinearLayout progressBar=narrow&&transition?a.layout(true):bar;
         if (!transition)
             a.item(
                     bar,
@@ -57,26 +73,45 @@ final class TimelineNodes implements GraphEditor.Listener {
                     });
         if (transition) {
             TextView lbl = a.text("A  →  B", 12, TimelineActivity.MINT);
-            bar.addView(lbl);
+            progressBar.addView(lbl);
+            if(narrow){
+                progressBar.setPadding(a.dp(14),0,a.dp(6),0);
+                a.weight(bar,new Space(a));
+            }
             SeekBar control = new SeekBar(a);
-            control.setMax(100);
-            control.setProgress(50);
-            a.weight(bar, control);
+            JSONObject incoming = a.clip();
+            JSONObject previous = a.project.before(incoming);
+            int span = previous == null ? 2 : Math.max(2, TimelineRenderer.span(previous, incoming));
+            transitionFrame = span / 2;
+            lbl.setMinWidth((int) Math.ceil(lbl.getPaint().measureText(frameCounter(span - 1, span))));
+            lbl.setText(frameCounter(transitionFrame, span));
+            control.setContentDescription("A → B");
+            control.setMax(span - 1);
+            control.setProgress(transitionFrame);
+            a.weight(progressBar, control);
             control.setOnSeekBarChangeListener(
                     new SeekBar.OnSeekBarChangeListener() {
                         public void onStartTrackingTouch(SeekBar b) {}
 
                         public void onProgressChanged(SeekBar b, int p, boolean user) {
-                            progress = p / 100f;
-                            lbl.setText(String.format(java.util.Locale.ROOT, "%d %%", p));
+                            transitionFrame = p;
+                            lbl.setText(frameCounter(p, span));
                             if (user) preview();
                         }
 
                         public void onStopTrackingTouch(SeekBar b) {}
                     });
-        } else a.weight(bar, a.text("  " + a.clip().optString("name"), 13, TimelineActivity.MUTED));
+        } else {
+            TextView title=a.text("  " + a.clip().optString("name"), 13, TimelineActivity.MUTED);
+            title.setSingleLine();
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            a.weight(bar,narrow?new Space(a):title);
+        }
         a.item(bar, tr("Apply", "Применить"), true, () -> apply(null));
         root.addView(bar, -1, a.dp(46));
+        if(progressBar!=bar)root.addView(progressBar,-1,a.dp(38));
+        if(narrow)root.setPadding(a.column.getPaddingLeft(),a.column.getPaddingTop(),
+                a.column.getPaddingRight(),a.column.getPaddingBottom());
         root.addView(graph, new LinearLayout.LayoutParams(-1, 0, 1));
         dialog.setContentView(root);
         dialog.setOnDismissListener(d -> generation++);
@@ -260,7 +295,7 @@ final class TimelineNodes implements GraphEditor.Listener {
             node.setValue(0,i);
             if(draft.has(key)||draft.optJSONObject("curves")!=null&&draft.optJSONObject("curves").has(key)){
                 JSONObject c=a.clip();
-                int clock=transition?Math.round(progress*Math.max(1,draft.optInt("frames")-1)):local(c,a.frame)+c.optInt("timeOffset");
+                int clock = transition ? transitionFrame : local(c, a.frame) + c.optInt("timeOffset");
                 writeValue(draft,key,clock,i,false);
             }
             graph.refresh();preview();
@@ -304,16 +339,27 @@ final class TimelineNodes implements GraphEditor.Listener {
                 });
     }
 
+    private int effectIndex(JSONObject clip) {
+        // Resolve by identity before copying the project. Two effects can have identical graphs.
+        JSONArray effects = clip.optJSONArray("fx");
+        for (int i = 0; effects != null && i < effects.length(); i++)
+            if (effects.optJSONObject(i) == target) return i;
+        return -1; // the clip graph itself
+    }
+
     void preview() {
         int version = ++generation;
         a.main.postDelayed(
                 () -> {
                     if (a.destroyed || version != generation || !dialog.isShowing()) return;
+                    JSONObject live = a.clip();
+                    if (live == null) return;
+                    int stage = effectIndex(live);
                     JSONObject snapshot = put(parse(draft.toString()), "graph", parse(g.toJson()));
                     Timeline project = new Timeline(a.project.data.toString());
-                    JSONObject clip = project.byId(a.selected);
-                    int at = a.frame;
-                    float phase = progress;
+                    JSONObject clip = project.byId(live.optString("id"));
+                    int at = start(clip) + local(clip, a.frame);
+                    int sample = transitionFrame;
                     a.worker.execute(
                             () -> {
                                 if (version != generation || a.destroyed) return;
@@ -321,39 +367,28 @@ final class TimelineNodes implements GraphEditor.Listener {
                                     int[] dim = project.settings().previewSize(178);
                                     TimelineRenderer r = a.renderer;
                                     if (r == null) return;
-                                    Bitmap l = null, right = null;
+                                    Bitmap l, right = null;
+                                    int clock;
+                                    float phase = 0;
+                                    float[] bands;
                                     if (transition) {
                                         JSONObject prev = project.before(clip);
                                         if (prev == null) return;
-                                        int pos =
-                                                start(clip)
-                                                        + Math.round(
-                                                                (phase - .5f)
-                                                                        * snapshot.optInt(
-                                                                                "frames", 10));
-                                        l =
-                                                r.clip(
-                                                        project,
-                                                        prev,
-                                                        pos,
-                                                        TimelineRenderer.blank(dim[0], dim[1]),
-                                                        dim[0],
-                                                        dim[1],
-                                                        a.sound.bands(project, pos));
-                                        right =
-                                                r.clip(
-                                                        project,
-                                                        clip,
-                                                        pos,
-                                                        TimelineRenderer.blank(dim[0], dim[1]),
-                                                        dim[0],
-                                                        dim[1],
-                                                        a.sound.bands(project, pos));
-                                    } else if ("adjust".equals(clip.optString("kind"))) {
-                                        project.clips.remove(project.index(clip));
-                                        l = r.render(project, at, dim[0], dim[1]);
-                                    } else
-                                        l = r.sourceFrame(clip, at, project.fps, dim[0], dim[1], 0);
+                                        int n = TimelineRenderer.span(prev, clip);
+                                        if (n < 2) return;
+                                        clock = Math.min(sample, n - 1);
+                                        phase = clock / (float) (n - 1);
+                                        int pos = start(clip) - n / 2 + clock;
+                                        bands = a.sound.bands(project, pos);
+                                        r.beginPicture(project);
+                                        Bitmap back = TimelineRenderer.blank(dim[0], dim[1]);
+                                        l = r.clip(project, prev, pos, back, dim[0], dim[1], bands);
+                                        right = r.clip(project, clip, pos, back, dim[0], dim[1], bands);
+                                    } else {
+                                        clock = local(clip, at) + clip.optInt("timeOffset");
+                                        bands = a.sound.bands(project, at);
+                                        l = r.effectInput(project, clip, at, stage, dim[0], dim[1]);
+                                    }
                                     Map<String, NodePreviews.Frame> results = new HashMap<>();
                                     for (GraphDocument.Node node : program.doc.nodes()) {
                                         if (version != generation || a.destroyed) return;
@@ -362,10 +397,9 @@ final class TimelineNodes implements GraphEditor.Listener {
                                                         l,
                                                         right,
                                                         phase,
-                                                        transition?Math.round(phase*Math.max(1,snapshot.optInt("frames")-1))
-                                                                :local(clip,at)+clip.optInt("timeOffset"),
+                                                        clock,
                                                         project.fps,
-                                                        a.sound.bands(project, at),
+                                                        bands,
                                                         node.id);
                                         if (result != null)
                                             results.put(

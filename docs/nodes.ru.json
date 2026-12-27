@@ -4659,6 +4659,139 @@
       "category": "GEO",
       "title": "Копирование"
     },
+    "TOP_IMPACT": {
+      "channels": [],
+      "inputs": [
+        "TOP"
+      ],
+      "values": [
+        {
+          "default": 0,
+          "min": 0,
+          "max": 23,
+          "index": 0,
+          "step": 1,
+          "label": "Стиль",
+          "choices": [
+            "Наезд",
+            "Тряска",
+            "Крен",
+            "Рывок",
+            "Растяжка",
+            "Волна",
+            "Тушь",
+            "Лучи",
+            "Манга",
+            "Штрихи",
+            "Негатив",
+            "Контур",
+            "Сдвиг RGB",
+            "Двоение",
+            "Глитч",
+            "Кассета",
+            "Марево",
+            "Зеркала",
+            "Вспышка",
+            "Засветка",
+            "Нуар",
+            "Сияние",
+            "Зум-блюр",
+            "Затвор"
+          ]
+        },
+        {
+          "default": 0.88,
+          "min": 0,
+          "max": 1,
+          "index": 1,
+          "step": 0.01,
+          "label": "Сила"
+        },
+        {
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "index": 2,
+          "step": 0.01,
+          "label": "Огибающая"
+        },
+        {
+          "default": 0,
+          "min": 0,
+          "max": 1,
+          "index": 3,
+          "step": 0.01,
+          "label": "Фаза"
+        },
+        {
+          "default": 0.5,
+          "min": 0,
+          "max": 1,
+          "index": 4,
+          "step": 0.01,
+          "label": "Центр X"
+        },
+        {
+          "default": 0.5,
+          "min": 0,
+          "max": 1,
+          "index": 5,
+          "step": 0.01,
+          "label": "Центр Y"
+        },
+        {
+          "default": 0,
+          "min": -180,
+          "max": 180,
+          "index": 6,
+          "step": 0.1,
+          "label": "Угол, °"
+        },
+        {
+          "default": 1,
+          "min": 0.25,
+          "max": 3,
+          "index": 7,
+          "step": 0.01,
+          "label": "Детали"
+        },
+        {
+          "default": 7,
+          "min": 0,
+          "max": 999,
+          "index": 8,
+          "step": 1,
+          "label": "Вариант"
+        },
+        {
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "index": 9,
+          "step": 0.01,
+          "label": "Красный"
+        },
+        {
+          "default": 0.87,
+          "min": 0,
+          "max": 1,
+          "index": 10,
+          "step": 0.01,
+          "label": "Зелёный"
+        },
+        {
+          "default": 0.62,
+          "min": 0,
+          "max": 1,
+          "index": 11,
+          "step": 0.01,
+          "label": "Синий"
+        }
+      ],
+      "description": "Добавляет удары камеры, лучи скорости, глитч и световые эффекты. Анимируй огибающую и фазу или открой Cut Edit в Timeline.",
+      "category": "TOP",
+      "title": "Impact FX"
+    },
     "SELECT": {
       "channels": [],
       "inputs": [],
@@ -11275,5 +11408,5 @@
     }
   ],
   "language": "ru",
-  "version": "1.6"
+  "version": "1.61"
 }

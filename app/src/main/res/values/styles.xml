@@ -17,4 +17,8 @@
         <item name="android:windowEnterAnimation">@anim/prompt_enter</item>
         <item name="android:windowExitAnimation">@anim/prompt_exit</item>
     </style>
+    <style name="CutMotion">
+        <item name="android:windowEnterAnimation">@anim/cut_enter</item>
+        <item name="android:windowExitAnimation">@anim/cut_exit</item>
+    </style>
 </resources>

@@ -267,12 +267,17 @@ public final class TopGlEffects {
 
     static List<Effect> buildSteps(List<GraphDocument.Step> steps, int outputWidth, int outputHeight,
                                    boolean contain) {
+        return buildSteps(steps,outputWidth,outputHeight,contain,.5f,.5f);
+    }
+
+    static List<Effect> buildSteps(List<GraphDocument.Step> steps,int outputWidth,int outputHeight,
+                                   boolean contain,float cropX,float cropY) {
         boolean autoSize = outputWidth == 0 && outputHeight == 0;
         if (!autoSize && (outputWidth <= 0 || outputHeight <= 0)) {
             throw new IllegalArgumentException("TOP render stage must have a positive size");
         }
         List<Effect> effects = new ArrayList<>();
-        effects.add(new FitToStage(outputWidth, outputHeight, contain));
+        effects.add(new FitToStage(outputWidth, outputHeight, contain,cropX,cropY));
         boolean previousTransform = false;
         for (GraphDocument.Step step : steps) {
             int effectCount = effects.size();
@@ -440,7 +445,11 @@ public final class TopGlEffects {
         private final int outputHeight;
         private final boolean contain;
 
-        FitToStage(int outputWidth, int outputHeight, boolean contain) {
+        private final float cropX,cropY;
+
+        FitToStage(int outputWidth, int outputHeight, boolean contain,float cropX,float cropY) {
+            this.cropX=cropX;
+            this.cropY=cropY;
             this.outputWidth = outputWidth;
             this.outputHeight = outputHeight;
             this.contain = contain;
@@ -450,9 +459,10 @@ public final class TopGlEffects {
         public Size configure(int inputWidth, int inputHeight) {
             Size size = outputWidth > 0 ? new Size(outputWidth, outputHeight)
                     : VideoExporter.GraphFrame.outputSize(inputWidth, inputHeight);
-            float fit = contain ? Math.min(size.getWidth() / (float) inputWidth, size.getHeight() / (float) inputHeight)
-                    : VideoExporter.GraphFrame.coverScale(size.getWidth(), size.getHeight(), inputWidth, inputHeight);
-            matrix.setScale(inputWidth * fit / size.getWidth(), inputHeight * fit / size.getHeight());
+            int w=size.getWidth(),h=size.getHeight();
+            CutFraming box=CutFraming.place(inputWidth,inputHeight,w,h,contain,cropX,cropY);
+            matrix.setScale(box.width()/w,box.height()/h);
+            matrix.postTranslate(box.glX(w),box.glY(h));
             return size;
         }
 

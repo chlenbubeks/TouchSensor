@@ -1,4 +1,4 @@
-# TouchSensor 1.6 rendering engine
+# TouchSensor 1.61 rendering engine
 
 The Android editor uses its own C++17 Vulkan compute engine, a native CPU rasterizer, local FFmpeg readers and the existing Java and OpenGL renderers. All three JNI libraries ship for arm64-v8a, armeabi-v7a, x86 and x86_64. No account, cloud renderer or model download is needed.
 
@@ -49,6 +49,16 @@ FP16 applies to working textures. Android bitmaps, software video output and the
 - MP4 creation remains in the Android foreground export service with Media3 and MediaCodec. C++ raster operations accelerate eligible weighted blurs and Timeline curves or 3D LUTs. The software FFmpeg build contains no encoders.
 - **Direct GPU export · beta** is opt-in and disabled by default. It is a separate Android Surface and OpenGL path for Auto and optimized or Turbo Nodes export. A single unedited AVC/HEVC SDR BT.709 source must match the project dimensions, orientation, pixel aspect, duration and complete presentation clock. It accepts eligible Level, Invert, Blur and Pixelate operations. Metadata uncertainty, HDR, VFR, missing or duplicate samples, nontrivial crop, an incompatible effect or a long scan selects ordinary rendering. The scan is limited to 216,000 samples and two seconds of sample traversal.
 - On the direct path no full-resolution Bitmap is read back for encoding. A small preview is rendered separately for progress. Hardware color rounding may differ. If the direct encoder rejects the job or its output fails the frame-count, codec or size checks, the exporter retries the graph through the regular route before copying the final output. Timeline and complex graphs keep their regular frame-based export.
+
+## Cut Edit in 1.61
+
+`CutWorkspace` switches the existing `TimelineActivity` between landscape and portrait. `CutLayout` sizes the monitor, track strip and inspector from the available window. Rotation leaves the project dimensions, FPS and graph unchanged. `CutLoop` defines a preview interval `[first, end)` shared by the video clock and audio mixer. The displayed B frame is included. Export takes the project duration.
+
+- **Frame selection.** `CutOps` collects beat, marker or tempo-grid positions, filters spacing and applies splits in ascending order. A stutter repeats source samples while motion and effects follow the original layer clock. `CutVelocity` fits the integrated rate to the clip’s existing source span. A boundary key at the exclusive end keeps the next cut fixed.
+- **Effect timing.** `CutCue` builds an editable `TOP_IMPACT` graph. The Timeline samples its Envelope and Phase on the clip clock `timeOffset + local frame`. `ImpactRaster` runs a Java CPU pass. It has no frame history and returns the source unchanged when the strength times the envelope is zero. `TimelineLooks` uses `Progress` for both the A/B blend and new transition envelopes. No extra time is inserted at the join.
+- **Framing.** `CutFraming` maps source pixels to the canvas. Fill aligns the crop on the overflowing axis. Fit preserves the complete image and centers it. `TimelineRenderer` evaluates `cropX` and `cropY` before the effect stack. The standard SDR path supports curves and audio bindings. The dedicated wide-color path supports static framing and rejects animated crops and unsupported effects. Queue framing is a separate operation on the rendered project.
+
+Run `CutEditCheck` and `ImpactCheck` through the [host test suite](tools/export-check/README.md). Compare output before and after a cut inside a hit, including reverse playback and a seek back to the first frame. Device-specific rotation, touch targets and hardware encoding need a phone check.
 
 ## Delivery in 1.6
 

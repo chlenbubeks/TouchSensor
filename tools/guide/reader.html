@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>TouchSensor 1.6</title>
+<title>TouchSensor 1.61</title>
 <style>
 :root{
  --paper:#0e1014;--card:#181b21;--over:#242931;--line:#313640;--ink:#f4f4f4;
@@ -62,6 +62,12 @@ h3{font-size:1.17rem}
 .panel,.work,details{background:var(--card);border-radius:20px;padding:clamp(18px,2.2vw,27px);border:1px solid var(--line)}
 .panel{display:flex;flex-direction:column;align-items:flex-start;gap:11px}
 .panel p{flex:1}
+.grid .cut{grid-column:1/-1;border-color:var(--key)}
+.grid .cut .ctas{margin-top:2px}
+.cutIntro{margin-bottom:var(--gap);padding:14px 18px;border-radius:16px;background:var(--card);
+ display:flex;flex-wrap:wrap;align-items:center;gap:13px}
+.cutIntro p{flex:1 0 215px}
+.cutIntro span{display:block;color:var(--dim);font-size:.93rem}
 .panel .ctas{margin-top:4px}
 .row{justify-content:space-between}
 .heading{margin-bottom:18px}
@@ -158,7 +164,7 @@ pre{background:var(--paper);padding:16px;border-radius:12px;white-space:pre-wrap
   <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
    <rect x="1.5" y="3" width="10" height="10" rx="3"/><rect x="1.5" y="19" width="10" height="10" rx="3"/>
    <path d="M12 8C16 8 15 14 20 14M12 24Q16 24 20 18"/><rect x="20" y="10" width="10" height="12" rx="3" fill="currentColor"/>
-  </svg>TouchSensor <small>1.6</small>
+  </svg>TouchSensor <small>1.61</small>
  </div>
  <nav id="nav"></nav>
  <button id="language" type="button"></button>
@@ -194,7 +200,7 @@ const escapeText=value=>String(value??'').replace(/[<>"'&]/g,c=>({'&':'&amp;','<
 const clean=str=>String(str).toLowerCase().replace(/ё/g,'е').replace(/[_/·.–-]+/g,' ').replace(/\s+/g,' ').trim();
 const matches=(q,s)=>clean(q).split(' ').every(token=>s.includes(token));
 const categories=['all','TOP','MATH','AUDIO','GEO'];
-const fresh=['MATH_PAD','MATH_TABLE','TOP_TABLE','AUDIO_BAND','GEO_GLB','GEO_FIELD','MATH_GYRO'];
+const fresh=['TOP_IMPACT','MATH_PAD','MATH_TABLE','TOP_TABLE','AUDIO_BAND','GEO_GLB','GEO_FIELD','MATH_GYRO'];
 const ids=Object.keys(data.en.nodes);
 const search={};
 for(const id of ids){
@@ -208,7 +214,7 @@ for(const id of ids){
  }
  search[id]=clean(names.join(' '));
 }
-let lang='ru',page='home',category='all',current='MATH_PAD',toastTimer,exampleMovie=null;
+let lang='ru',page='home',category='all',current=fresh[0],toastTimer,exampleMovie=null;
 const tr=(a,b)=>lang==='ru'?a:b;
 const button=(txt,attr='')=>' <button type="button" '+attr+'>'+escapeText(txt)+'</button>';
 const down=(txt,path,cls='')=>'<a class="download '+cls+'" href="#get" data-file="'+escapeText(path)+'">'+escapeText(txt)+'</a>';
@@ -261,8 +267,8 @@ function renderHome(){
  const movie=pack.film?'<video playsinline controls muted preload="none" id="film" aria-label="North Ridge"></video>':
                           '<img id="film" alt="North Ridge">';
  const cards=d.examples.map(([name,path,text])=>{
-  const zip=path.endsWith('.zip');
-  return '<article class="panel"><div class="tag">'+(name==='North Ridge'||name==='Signal Relay'?'TIMELINE':'NODES')+
+  const zip=path.endsWith('.zip'),cut=path==='sunset-line.touchsensor.zip';
+  return '<article class="panel'+(cut?' cut':'')+'"><div class="tag">'+(cut?'CUT EDIT · TIMELINE':name==='North Ridge'||name==='Signal Relay'?'TIMELINE':'NODES')+
     '</div><h3>'+escapeText(name)+'</h3><p>'+text+'</p>'+
     down('↓ '+(zip?tr('Архив проекта','Project ZIP'):'JSON')+' · '+Math.max(1,Math.round(files[path].length*.75/1024))+' KiB',path)+'</article>';
  }).join('');
@@ -271,16 +277,19 @@ function renderHome(){
  const explain=tr('Открой справочник для ИИ в текстовом редакторе. Каталог JSON содержит индексы полей, варианты и начальные значения.',
                   'Read the AI guide in a text editor. The JSON catalog contains field indices, choices and defaults.');
  const ext=lang==='ru'?'.ru':'';
- by('home').innerHTML='<div class="hero">'+movie+'<div><div class="tag">'+tagline+'</div><h1>'+title+'</h1><p>'+summary+'</p>'+
+ const portrait=tr('Вертикальный монтаж, эффекты и нарезка по битам','Portrait editing, impact effects and beat cuts');
+ by('home').innerHTML='<div class="cutIntro"><p><strong>Cut Edit · Sunset Line</strong><span>'+portrait+'</span></p>'+
+   button(tr('К проекту','View project'),'data-project="sunset" class="solid"')+
+   button(tr('7 упражнений','7 exercises'),'data-guide="cut"')+'</div><div class="hero">'+movie+'<div><div class="tag">'+tagline+'</div><h1>'+title+'</h1><p>'+summary+'</p>'+
    '<div class="ctas">'+down('↓ North Ridge','north-ridge.touchsensor.zip','solid')+down('↓ CSV','north-ridge.csv')+'</div></div></div>'+
    '<div class="two block"><div><h2>'+d.intro+'</h2><ol>'+d.steps.map(step=>'<li>'+step+'</li>').join('')+'</ol></div>'+
-   '<aside class="panel"><div class="tag">'+tr('Справочник','Reference')+'</div><h3>'+tr('161 нода · 968 параметров','161 nodes · 968 parameters')+'</h3>'+
+   '<aside class="panel"><div class="tag">'+tr('Справочник','Reference')+'</div><h3>'+ids.length+tr(' ноды · ',' nodes · ')+d.slots+tr(' параметров',' parameters')+'</h3>'+
    '<p>'+explain+'</p><div class="ctas">'+button(tr('Открыть каталог','Browse nodes'),'data-page="nodes" class="solid"')+
    down('↓ SKILL','SKILL'+ext+'.md')+down('↓ JSON','nodes'+ext+'.json')+'</div></aside></div>'+
-   '<div class="block"><h2 class="heading">'+tr('Шесть проектов для старта','Six starter projects')+'</h2><p class="note heading">'+read+'</p>'+
+   '<div class="block"><h2 class="heading">'+tr('Семь проектов для старта','Seven starter projects')+'</h2><p class="note heading">'+read+'</p>'+
    '<div class="grid">'+cards+'</div></div>'+
    '<div class="block"><div class="row heading"><h2>'+tr('Перед экспортом','Before exporting')+'</h2>'+
-   button(tr('Все 23 задачи','All 23 tasks'),'data-page="tasks"')+'</div><ul>'+d.limits.map(q=>'<li>'+q+'</li>').join('')+'</ul></div>';
+   button(tr('Все 30 задач','All 30 tasks'),'data-page="tasks"')+'</div><ul>'+d.limits.map(q=>'<li>'+q+'</li>').join('')+'</ul></div>';
  const poster='data:image/png;base64,'+pack.poster;
  if(pack.film){
   exampleMovie=by('film');exampleMovie.poster=poster;
@@ -364,7 +373,7 @@ function filterNodes(){
 }
 function localize(){
  document.documentElement.lang=lang;
- document.title='TouchSensor 1.6 · '+tr('Справочник','Guide');
+ document.title='TouchSensor '+pack.version+' · '+tr('Справочник','Guide');
  by('language').textContent=tr('EN','RU');
  by('language').setAttribute('aria-label',tr('Switch to English','Перейти на русский'));
  by('nav').innerHTML=button(tr('Проекты','Projects'),'data-page="home"')+
@@ -372,7 +381,7 @@ function localize(){
  by('groups').innerHTML=categories.map(cat=>button(cat==='all'?tr('Все','All'):cat,'data-group="'+cat+'"')).join('');
  by('clear').textContent=tr('Сбросить','Reset');
  by('backList').textContent=tr('↑ К списку','↑ Back to list');
- by('taskTitle').textContent=tr('23 задачи в редакторе','23 editor workflows');
+ by('taskTitle').textContent=tr('30 задач в редакторе','30 editor workflows');
  by('taskFind').placeholder=tr('Поиск по задачам','Search workflows');
  by('nodeFind').placeholder=tr('Нода, ID, параметр','Node, ID, parameter');
  for(const id of ['nodeFind','taskFind'])by(id).setAttribute('aria-label',by(id).placeholder);
@@ -388,12 +397,22 @@ document.addEventListener('click',event=>{
  if(!el)return;
  const ds=el.dataset;
  if(ds.page)show(ds.page);
+ else if(ds.project==='sunset'){
+  const anchor=document.querySelector('article.cut a.download');
+  anchor.focus({preventScroll:true});
+  anchor.closest('article').scrollIntoView({block:'center'});
+ }
+ else if(ds.guide==='cut'){
+  by('taskFind').value='Cut Edit';
+  renderTasks();
+  show('tasks');
+ }
  else if(ds.file){event.preventDefault();save(ds.file);}
  else if(ds.group){category=ds.group;current='';filterNodes();}
  else if(ds.node)choose(ds.node,true);
  else if(ds.copy)copy(ds.copy==='id'?current:by('snippet').textContent);
  else if(el.id==='language'){lang=tr('en','ru');localize();}
- else if(el.id==='clear'){category='all';current='MATH_PAD';by('nodeFind').value='';filterNodes();by('nodeFind').focus();}
+ else if(el.id==='clear'){category='all';current=fresh[0];by('nodeFind').value='';filterNodes();by('nodeFind').focus();}
  else if(el.id==='backList')by('chooser').scrollIntoView({block:'start'});
 });
 localize();

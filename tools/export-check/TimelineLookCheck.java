@@ -101,6 +101,6 @@ public final class TimelineLookCheck {
         System.out.println(
                 "PASS Timeline catalog · "
                         + distinct.size()
-                        + " different outputs, 8 transition graphs");
+                        + " different outputs, " + midpoints.size() + " transition graphs");
     }
 }

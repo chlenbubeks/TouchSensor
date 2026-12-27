@@ -1,5 +1,6 @@
 package com.nodeframe.mobile;
 
+import static com.nodeframe.mobile.AppLanguage.tr;
 import static com.nodeframe.mobile.Timeline.*;
 
 import android.app.Activity;
@@ -11,10 +12,14 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.text.TextUtils;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.SeekBar;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -26,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 /** Runs in the test APK only. Uses temporary projects, real Android Canvas and the AVC encoder. */
 public final class TimelineDeviceCheck extends Instrumentation {
@@ -53,6 +59,7 @@ public final class TimelineDeviceCheck extends Instrumentation {
         Bundle result = new Bundle();
         try {
             if ("all".equals(mode) || "ui".equals(mode) || "regression".equals(mode)) editor();
+            if ("all".equals(mode) || "cut".equals(mode)) cutEditor();
             if ("all".equals(mode) || "art".equals(mode)) graphics();
             if ("all".equals(mode) || "video".equals(mode)) export(false);
             if ("all".equals(mode) || "audio".equals(mode)) export(true);
@@ -61,6 +68,7 @@ public final class TimelineDeviceCheck extends Instrumentation {
             check(
                     "all".equals(mode)
                             || "ui".equals(mode)
+                            || "cut".equals(mode)
                             || "art".equals(mode)
                             || "video".equals(mode)
                             || "audio".equals(mode)
@@ -183,6 +191,206 @@ public final class TimelineDeviceCheck extends Instrumentation {
                 check(store.load(id).clips.length() == scene.clips.length() + 1, "saved edit");
                 report("PASS landscape editor, scene, split, undo, redo, full screen and reload");
                 ui(() -> regression(a));
+            } finally {
+                ui(a::finish);
+                waitForIdleSync();
+            }
+        } finally {
+            store.delete(id);
+        }
+    }
+
+    // Window rotation, the second layout pass and the preview worker finish independently.
+    // Poll on the instrumentation thread, keeping the UI thread free to do all three.
+    private void awaitUi(String step, BooleanSupplier ready) throws InterruptedException {
+        long until = SystemClock.uptimeMillis() + 15000;
+        boolean[] done = new boolean[1];
+        do {
+            ui(() -> done[0] = ready.getAsBoolean());
+            if (done[0]) return;
+            Thread.sleep(50);
+        } while (SystemClock.uptimeMillis() < until);
+        throw new AssertionError("Timed out waiting for " + step);
+    }
+
+    private static View control(View view, String label) {
+        if (!view.isShown()) return null;
+        if (view.isClickable()
+                && (TextUtils.equals(label, view.getContentDescription())
+                        || view instanceof TextView text && TextUtils.equals(label, text.getText())))
+            return view;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = control(group.getChildAt(i), label);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void click(View root, String label) {
+        View target = control(root, label);
+        check(target != null && target.isEnabled() && target.performClick(), "button " + label);
+    }
+
+    private static boolean settled(TimelineActivity a, boolean portrait) {
+        check(!a.destroyed && !a.isFinishing(), "lost TimelineActivity during rotation");
+        int width = a.column.getWidth(), height = a.column.getHeight();
+        return a.started && width > 0 && height > 0
+                && (portrait ? height > width : width > height)
+                && a.cut.active == portrait && !a.column.isLayoutRequested()
+                && a.monitor.getHeight() > 0 && a.strip.getHeight() > 0
+                && !a.rendering && a.monitor.picture != null;
+    }
+
+    private static int centerPixel(TimelineActivity a) {
+        Bitmap picture = a.monitor.picture;
+        return picture.getPixel(picture.getWidth() / 2, picture.getHeight() / 2);
+    }
+
+    private static JSONObject impact(JSONObject clip) {
+        var fx = clip.optJSONArray("fx");
+        check(fx.length() == 1, "expected one impact");
+        JSONObject hit = fx.optJSONObject(0);
+        check(CutCue.editable(hit) && CutCue.style(hit) == CutStyle.LIGHT, "flash graph");
+        check(CutCue.closest(hit, clip, 16) == 16, "impact frame");
+        return hit;
+    }
+
+    private static void sendTouch(View key, long down, int action, float x) {
+        MotionEvent event = MotionEvent.obtain(
+                down, SystemClock.uptimeMillis(), action, x, key.getHeight() / 2f, 0);
+        try {
+            key.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
+        }
+    }
+
+    private void beatKey(TimelineActivity a) throws InterruptedException {
+        String title = tr("Tap to mark a beat", "Поставить бит касанием");
+        awaitUi("beat key", () -> {
+            View key = control(a.cut.deck.root, title);
+            return key != null && key.getWidth() > 0;
+        });
+        ui(() -> {
+            View key = control(a.cut.deck.root, title);
+            float x = key.getWidth() / 2f;
+            long down = SystemClock.uptimeMillis();
+            sendTouch(key, down, MotionEvent.ACTION_DOWN, x);
+            sendTouch(key, down, MotionEvent.ACTION_CANCEL, x);
+            down = SystemClock.uptimeMillis();
+            sendTouch(key, down, MotionEvent.ACTION_DOWN, x);
+            sendTouch(key, down, MotionEvent.ACTION_MOVE, -key.getWidth());
+            sendTouch(key, down, MotionEvent.ACTION_UP, -key.getWidth());
+        });
+        waitForIdleSync();
+        ui(() -> {
+            check(a.project.markers.length() == 0, "cancelled tap wrote a marker");
+            a.seek(18);
+            click(a.cut.deck.root, title);
+            check(a.project.markers.length() == 1
+                            && a.project.markers.optJSONObject(0).optInt("at") == 18,
+                    "accessible click reused an abandoned touch");
+            a.undo(false);
+            a.seek(16);
+            View key = control(a.cut.deck.root, title);
+            float x = key.getWidth() / 2f;
+            long down = SystemClock.uptimeMillis();
+            sendTouch(key, down, MotionEvent.ACTION_DOWN, x);
+            a.seek(19);
+            sendTouch(key, down, MotionEvent.ACTION_UP, x);
+        });
+        waitForIdleSync();
+        ui(() -> {
+            check(a.project.markers.length() == 1
+                            && a.project.markers.optJSONObject(0).optInt("at") == 16,
+                    "tap must use contact frame");
+            a.undo(false);
+            a.seek(16);
+            check(a.project.markers.length() == 0 && a.past.size() == 1, "tap undo");
+        });
+    }
+
+    private void cutEditor() throws Exception {
+        Context ctx = getTargetContext();
+        TimelineStore store = new TimelineStore(ctx);
+        String id = TimelineStore.uid();
+        Timeline t = new Timeline("Cut device test", 320, 180, 30);
+        String shot = t.add("solid", "Test shot", "", 0, 7, 54).optString("id");
+        int original = 0xff16243a;
+        store.save(id, t.data.toString());
+        try {
+            Intent launch = new Intent(ctx, TimelineActivity.class)
+                    .putExtra("timeline", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            TimelineActivity a = (TimelineActivity) startActivitySync(launch);
+            try {
+                awaitUi("initial landscape", () -> settled(a, false));
+                ui(() -> {
+                    a.select(a.project.byId(shot));
+                    put(a.clip(), "color", original);
+                    a.changed();
+                    a.seek(16);
+                    click(a.topbar, "Cut Edit");
+                });
+                awaitUi("portrait deck", () -> settled(a, true)
+                        && a.cut.deck.root.isShown() && a.cut.deck.root.getHeight() > 0);
+                ui(() -> {
+                    check(shot.equals(a.selected) && a.frame == 16, "selection on entry");
+                    check(a.past.size() == 1 && !a.topbar.isShown(), "history on entry");
+                    float middle = (a.strip.getWidth() + a.strip.gutter) / 2;
+                    check(Math.abs(a.strip.x(a.frame) - middle) <= 1, "off-center playhead");
+                    check(centerPixel(a) == original, "original picture");
+                    click(a.cut.deck.root, tr("Beats", "Биты"));
+                });
+                beatKey(a);
+                ui(() -> click(a.cut.deck.root, "FX"));
+                awaitUi("FX cards", () -> {
+                    View tile = control(a.cut.deck.root, CutStyle.LIGHT.label());
+                    return tile != null && tile.getWidth() > 0;
+                });
+                ui(() -> {
+                    View tile = control(a.cut.deck.root, CutStyle.LIGHT.label());
+                    a.cut.deck.viewport.scrollTo(tile.getLeft(), 0);
+                    click(a.cut.deck.root, CutStyle.LIGHT.label());
+                });
+                awaitUi("impact preview", () -> settled(a, true) && a.sidebar.isShown()
+                        && a.properties.getHeight() > 0);
+                ui(() -> {
+                    check(!impact(a.clip()).optBoolean("off"), "impact initially disabled");
+                    check(centerPixel(a) != original, "no visible flash");
+                    click(a.inspector, tr("Bypass", "Отключить"));
+                });
+                awaitUi("bypassed preview", () -> settled(a, true));
+                ui(() -> {
+                    check(impact(a.clip()).optBoolean("off") && centerPixel(a) == original,
+                            "bypass did not restore picture");
+                    click(a.column, tr("Undo", "Отменить"));
+                    check(!impact(a.clip()).optBoolean("off"), "undo bypass");
+                    click(a.column, tr("Undo", "Отменить"));
+                    check(a.clip().optJSONArray("fx").length() == 0, "undo impact");
+                    click(a.column, tr("Redo", "Повторить"));
+                    check(!impact(a.clip()).optBoolean("off"), "redo impact");
+                    click(a.column, tr("Loop clip", "Зациклить клип"));
+                    check(new CutLoop(7, 61).equals(a.cut.loopForPlayback()) && a.frame == 7,
+                            "preview range");
+                    a.seek(16);
+                    click(a.column, tr("Back to Timeline", "Назад в Timeline"));
+                });
+                awaitUi("return to landscape", () -> settled(a, false) && a.topbar.isShown());
+                ui(() -> {
+                    check(a.cut.loopForPlayback() == null && !a.cut.deck.root.isShown(),
+                            "portrait controls leaked");
+                    check(shot.equals(a.selected) && a.frame == 16 && a.past.size() == 2,
+                            "session on exit");
+                    check(centerPixel(a) != original, "missing flash on return");
+                });
+                Timeline saved = store.load(id);
+                check(saved.data.optInt("width") == 320 && saved.data.optInt("height") == 180
+                                && saved.fps == 30 && saved.duration() == 61,
+                        "rotation changed the delivery format");
+                check(!impact(saved.byId(shot)).optBoolean("off"), "saved impact");
+                report("PASS Cut Edit rotation, taps, preview, bypass, history, loop and saved project");
             } finally {
                 ui(a::finish);
                 waitForIdleSync();

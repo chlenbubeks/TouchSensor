@@ -24,7 +24,7 @@ final class NodeReference {
             case TOP_MOTION_BLUR -> "Blur_TOP";
             case TOP_CARD -> "Fit_TOP";
             case TOP_MATTE_BARS -> "Rectangle_TOP";
-            case TOP_CAMERA_MOVE -> "Transform_TOP";
+            case TOP_CAMERA_MOVE, TOP_IMPACT -> "Transform_TOP";
             case TOP_ADD -> "Add_TOP";
             case TOP_ANALYZE -> "Analyze_TOP";
             case TOP_ANTI_ALIAS -> "Anti_Alias_TOP";

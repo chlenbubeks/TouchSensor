@@ -74,6 +74,17 @@ public final class GraphDocument {
             }
         }
 
+        private Parameter(String ru, String en, String[] ruItems, String[] enItems) {
+            label = ru;
+            englishLabel = en;
+            choices = ruItems;
+            englishChoices = enItems;
+            defaultValue = 0;
+            min = 0;
+            max = choices.length - 1;
+            step = 1;
+        }
+
         public String label() { return tr(englishLabel, label); }
 
         public String[] choices() { return AppLanguage.isRussian() ? choices : englishChoices; }
@@ -993,7 +1004,20 @@ public final class GraphDocument {
                 p("Дрожание", "Shake", .23f, 0, 1, .01f),
                 p("Частота, Гц", "Frequency, Hz", 1.6f, 0, 18, .1f),
                 p("Фаза", "Phase", 0, 0, 1, .01f),
-                c("Автокадрирование", "Auto crop", 1, "Выкл.", "Вкл."));
+                c("Автокадрирование", "Auto crop", 1, "Выкл.", "Вкл.")),
+        TOP_IMPACT("Impact FX", 1,
+                new Parameter("Стиль", "Style", CutStyle.names(true), CutStyle.names(false)),
+                p("Сила", "Strength", .88f, 0, 1, .01f),
+                p("Огибающая", "Envelope", 1, 0, 1, .01f),
+                p("Фаза", "Phase", 0, 0, 1, .01f),
+                p("Центр X", "Center X", .5f, 0, 1, .01f),
+                p("Центр Y", "Center Y", .5f, 0, 1, .01f),
+                p("Угол, °", "Angle, °", 0, -180, 180, .1f),
+                p("Детали", "Detail", 1, .25f, 3, .01f),
+                p("Вариант", "Seed", 7, 0, 999, 1),
+                p("Красный", "Red", 1, 0, 1, .01f),
+                p("Зелёный", "Green", .87f, 0, 1, .01f),
+                p("Синий", "Blue", .62f, 0, 1, .01f));
 
         private final String namePrefix;
         private final String title;
@@ -1040,6 +1064,7 @@ public final class GraphDocument {
         }
 
         public String[] searchNames() {
+            if (this == TOP_IMPACT) return new String[]{name(), namePrefix, title, "Cut Edit", "anime", "hit", "shake", "glitch", "manga", "аниме", "удар", "тряска", "глитч", "манга"};
             if (this == TOP_MONTAGE) return new String[]{name(), namePrefix, title, "Timeline editor", "sequence", "cut",
                     "clips", "crossfade", "transitions", "нарезка", "клипы", "переходы", "склейка"};
             if (this == MATH_BEAT) return new String[]{name(), namePrefix, title, "Beat CHOP", "Tap tempo", "BPM", "темп", "бит"};

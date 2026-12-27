@@ -20,6 +20,7 @@ final class TimelineStrip extends View {
     int action, from, to, oldIn, oldOffset, oldTrack;
     JSONObject hit;
     boolean moved, consumed, dragging, hadOffset;
+    int originFrame;
     final ScaleGestureDetector scale;
     final Runnable hold = () -> held();
 
@@ -63,7 +64,9 @@ final class TimelineStrip extends View {
 
     void clampView() {
         Timeline t = host.project;
-        scroll =
+        if (host.cut.active)
+            scroll = CutLayout.scroll(host.frame, zoom, getWidth() - gutter);
+        else scroll =
                 Math.max(
                         0,
                         Math.min(
@@ -109,7 +112,9 @@ final class TimelineStrip extends View {
     }
 
     void follow() {
-        if (x(host.frame) > getWidth() - 12 * dp || x(host.frame) < gutter)
+        if (host.cut.active) {
+            scroll = CutLayout.scroll(host.frame, zoom, getWidth() - gutter);
+        } else if (x(host.frame) > getWidth() - 12 * dp || x(host.frame) < gutter)
             scroll = host.frame * zoom - (getWidth() - gutter) * .22f;
         clampView();
         invalidate();
@@ -122,8 +127,10 @@ final class TimelineStrip extends View {
                         Math.min(
                                 40 * dp,
                                 (getWidth() - gutter - 18 * dp)
+                                        * (host.cut.active ? .5f : 1f)
                                         / (float) Math.max(1, host.project.duration())));
         scroll = 0;
+        clampView();
         invalidate();
     }
 
@@ -256,9 +263,34 @@ final class TimelineStrip extends View {
                     py + 10.7f * dp,
                     0xfff4f6ff,
                     9.5f);
+        if (host.cut.active && !audio) {
+            JSONArray effects=c.optJSONArray("fx");
+            int placed=0;
+            for(int i=effects.length()-1;i>=0 && placed<3;i--){
+                JSONObject fxSpec=effects.optJSONObject(i);
+                JSONArray hits=fxSpec.optJSONArray("cutHits");
+                if(hits==null || hits.length()==0 || fxSpec.optBoolean("off"))continue;
+                int color=switch(CutCue.style(fxSpec).ordinal()/6){
+                    case 0 -> TimelineActivity.MINT;
+                    case 1 -> TimelineUI.LILAC;
+                    case 2 -> TimelineUI.TEAL;
+                    default -> TimelineUI.ORANGE;
+                };
+                p.setColor(color);
+                float y=bottom-(5+placed*4)*dp;
+                int length=Math.max(1,fxSpec.optInt("cutFrames",1));
+                for(int j=0;j<Math.min(CutOps.CUE_LIMIT,hits.length());j++){
+                    float begin=x(start(c)+hits.optInt(j)-c.optInt("timeOffset"));
+                    float finish=begin+Math.max(3*dp,length*zoom);
+                    if(finish<gutter||begin>getWidth()) continue;
+                    cv.drawRoundRect(Math.max(gutter,begin),y,Math.min(getWidth(),finish),y+3*dp,dp,dp,p);
+                }
+                placed++;
+            }
+        }
         if (!host.project.enabled(track(c))) cv.drawColor(0xa411141d);
         cv.restore();
-        p.setColor(selected ? 0xfff7faff : 0x447b92b4);
+        p.setColor(selected ? (host.cut.active ? TimelineUI.TEAL : 0xfff7faff) : 0x447b92b4);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth((selected ? 1.7f : .7f) * dp);
         cv.drawRoundRect(l + dp, py + dp, r - dp, bottom - dp, radius, radius, p);
@@ -267,7 +299,7 @@ final class TimelineStrip extends View {
             float cy = (py + bottom) * .5f;
             for (int i = 0; i < 2; i++) {
                 float x = (i == 0 ? l + 4 * dp : r - 4 * dp);
-                p.setColor(0xfff7faff);
+                p.setColor(host.cut.active ? TimelineUI.TEAL : 0xfff7faff);
                 cv.drawRoundRect(
                         x - 3.5f * dp,
                         py + 2 * dp,
@@ -370,6 +402,16 @@ final class TimelineStrip extends View {
                 cv.drawLine(tick, ruler - 3 * dp, tick, ruler, p);
             }
         }
+        if(host.cut.active && host.cut.loop!=null){
+            float a=x(host.cut.loop.first()),b=x(host.cut.loop.end());
+            p.setColor(0x243bffc5);
+            cv.drawRect(a,0,b,ruler,p);
+            p.setStrokeWidth(1.6f*dp);
+            p.setColor(0xb678e5c4);
+            cv.drawLine(a,0,a,getHeight(),p);
+            cv.drawLine(b,0,b,getHeight(),p);
+            p.setStrokeWidth(1);
+        }
         if(t.data.has("beatGrid")){
             host.displayBeats().visit(at(gutter),at(getWidth()),dp*6/zoom,(frame,weight)->{
                 float xx=x(frame);
@@ -395,7 +437,7 @@ final class TimelineStrip extends View {
         p.setColor(0x77000000);
         p.setStrokeWidth(dp * 3);
         cv.drawLine(line, 0, line, getHeight(), p);
-        p.setColor(0xffff9873);
+        p.setColor(host.cut.active ? 0xffa4ffe5 : 0xffff9873);
         p.setStrokeWidth(dp * 1.4f);
         cv.drawLine(line, 0, line, getHeight(), p);
         path.rewind();
@@ -423,6 +465,18 @@ final class TimelineStrip extends View {
         if (moved || consumed) return;
         consumed = true;
         if (downY < ruler) {
+            if(host.cut.active && downX >= gutter) {
+                host.seek(at(downX));
+                for(int i=0;i<host.project.markers.length();i++){
+                    JSONObject mark=host.project.markers.optJSONObject(i);
+                    if(Math.abs(mark.optInt("at")-host.frame)*zoom<9*dp){
+                        host.marker(mark);
+                        return;
+                    }
+                }
+                host.markerAt(host.frame);
+                return;
+            }
             host.seek(at(downX));
             host.markerAt(host.frame);
             return;
@@ -435,7 +489,7 @@ final class TimelineStrip extends View {
     }
 
     void cancelDrag() {
-        if (hit == null || !moved) return;
+        if (hit == null || !moved || action==5) return;
         put(hit, "start", from);
         put(hit, "in", oldIn);
         if (hadOffset) put(hit, "timeOffset", oldOffset);
@@ -464,6 +518,7 @@ final class TimelineStrip extends View {
             downY = py;
             originX = scroll;
             originY = top;
+            originFrame = host.frame;
             action = py < ruler ? 1 : 0;
             hit = null;
             if (action == 0) {
@@ -489,13 +544,22 @@ final class TimelineStrip extends View {
                         }
                     }
             }
-            postDelayed(hold, 480);
+            if(host.cut.active && hit!=null && host.cut.deck.moving) action=4;
+            else if (host.cut.active && (action==4 || hit!=null && hit!=host.clip()))
+                action=5; // Swipe through footage. Only the selected trim handles change the cut.
+            if (px>=gutter) postDelayed(hold, 480);
         } else if (!consumed && what == MotionEvent.ACTION_MOVE) {
             float dx = px - downX, dy = py - downY;
             if (!moved && Math.hypot(dx, dy) < 5 * dp) return true;
             removeCallbacks(hold);
             moved = true;
-            if (action == 1) host.seek(at(px));
+            if (host.cut.active && (action==5 || action==1 || action==0)) {
+                if (action!=1) top=originY-dy;
+                int at=CutLayout.drag(originFrame,dx,zoom,host.project.duration());
+                if (downX<gutter) at=originFrame;
+                if (at!=host.frame) host.seek(at);
+                clampView();
+            } else if (action == 1) host.seek(at(px));
             else if (action == 0) {
                 scroll = originX - dx;
                 top = originY - dy;
@@ -525,9 +589,20 @@ final class TimelineStrip extends View {
                 invalidate();
                 return true;
             }
-            if (moved && hit != null) {
-                if (host.project.free(hit, track(hit), start(hit), len(hit)) != start(hit))
+            if (host.cut.active && moved && (action==5 || action==1 || action==0)) {
+                if(downX>=gutter && Math.abs(px-downX)>Math.abs(py-downY) && host.sidebar.getVisibility()!=View.VISIBLE){
+                    JSONObject at=CutOps.under(host.project,host.lane,host.frame);
+                    if(at!=null && at!=host.clip()){
+                        host.selected=at.optString("id");
+                        host.cut.selected();
+                    }
+                }
+            } else if (moved && hit != null) {
+                if (host.project.free(hit, track(hit), start(hit), len(hit)) != start(hit)){
                     cancelDrag();
+                    if(host.cut.active)host.message(tr("This space is occupied","Здесь уже есть клип"));
+                }
+                if(host.cut.active&&action==4)host.cut.deck.endMove();
                 host.select(hit);
                 host.changed();
             } else if (!moved) {
@@ -542,7 +617,7 @@ final class TimelineStrip extends View {
                         JSONObject m = host.project.markers.optJSONObject(i);
                         if (Math.abs(x(m.optInt("at")) - px) < 8 * dp) {
                             host.seek(m.optInt("at"));
-                            host.marker(m);
+                            if(!host.cut.active) host.marker(m);
                             return true;
                         }
                     }
@@ -564,11 +639,14 @@ final class TimelineStrip extends View {
                     if (joint != null) {
                         host.selected = joint.optString("id");
                         host.seek(start(joint));
-                        host.tools.transitions();
+                        if(host.cut.active)host.cut.panels.joint(joint);
+                        else host.tools.transitions();
                         return true;
                     }
+                    JSONObject effect=host.cut.active && hit==host.clip() ? hitBar(hit,px,py):null;
                     host.seek(Math.min(end(hit) - 1, at(px)));
                     host.select(hit);
+                    if(effect!=null)host.cut.panels.fx.edit(effect);
                 } else {
                     host.deselect();
                     if (px > gutter) host.seek(at(px));
@@ -578,6 +656,27 @@ final class TimelineStrip extends View {
         }
         invalidate();
         return true;
+    }
+
+    // Only the colored strips on a selected clip open an effect. A drag always scrubs.
+    private JSONObject hitBar(JSONObject c,float px,float py){
+        if(track(c)<0||host.cut.deck.moving)return null;
+        float bottom=y(track(c))+row-2*dp;
+        int visible=0;
+        JSONArray effects=c.optJSONArray("fx");
+        for(int i=effects.length()-1;i>=0&&visible<3;i--){
+            JSONObject fx=effects.optJSONObject(i);
+            JSONArray hits=fx.optJSONArray("cutHits");
+            if(hits==null||hits.length()==0||fx.optBoolean("off"))continue;
+            float center=bottom-(3.5f+visible++*4)*dp;
+            if(Math.abs(center-py)>2.25f*dp||!CutCue.editable(fx))continue;
+            int length=Math.max(1,fx.optInt("cutFrames",1));
+            for(int j=0;j<Math.min(CutOps.CUE_LIMIT,hits.length());j++){
+                float begin=x(start(c)+hits.optInt(j)-c.optInt("timeOffset"));
+                if(px>=begin-dp&&px<=begin+Math.max(3*dp,length*zoom)+dp)return fx;
+            }
+        }
+        return null;
     }
 
     private int snap(int pos, int target) {

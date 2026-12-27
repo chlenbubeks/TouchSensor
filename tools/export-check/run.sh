@@ -18,7 +18,7 @@ javac -cp "$cp" -d "$out/folder" "${folder[@]}" stubs/android/content/Context.ja
 java -cp "$out/folder:$cp" com.nodeframe.mobile.FolderCheck
 mapfile -t graphics < <(find stubs decode -name '*.java' -print)
 javac -cp "$cp" -d "$out/check" "${graphics[@]}" ./*.java
-for test in CatalogCheck BandCheck EnvelopeCheck DeliverySignalCheck StudioCheck ControlCheck Geometry16Check ArchiveCheck EngineCheck TimelineLookCheck TimelineEditCheck TimelineCheck MontageCheck RhythmCheck AnimationCheck ExportRegression ProjectionCheck MovieCheck ExportCacheAudit ProjectsAudit DecodeAudit IndexedFrameProbe CompareAudit
+for test in CatalogCheck BandCheck EnvelopeCheck DeliverySignalCheck StudioCheck ControlCheck Geometry16Check ArchiveCheck EngineCheck TimelineLookCheck CutEditCheck TimelineEditCheck TimelineCheck MontageCheck RhythmCheck AnimationCheck ExportRegression ProjectionCheck MovieCheck ExportCacheAudit ProjectsAudit DecodeAudit IndexedFrameProbe CompareAudit
 do
   java -Xms512m -Xmx512m -cp "$out/check:$cp" "com.nodeframe.mobile.$test" pts.txt
 done
@@ -31,10 +31,15 @@ java -Dtouchsensor.probeQueue=true -Dtouchsensor.probeCover=true -cp "$out/queue
 # Keep the Java2D Canvas implementation isolated from the other test doubles.
 javac -cp "$out/check:$cp" -d "$out/motion" motion/android/*/*.java motion/*.java
 java -Djava.awt.headless=true -Xmx256m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.EditTimingCheck
+java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.ImpactCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.WarpCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.DeliveryCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.Studio16Examples
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.RidgeFilm
+java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.SunsetLine
+if [[ -n ${SUNSET_OUT:-} ]]; then
+    CLASSPATH="$out/motion:$out/check:$cp" bash motion/sunset.sh "$SUNSET_OUT"
+fi
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.GuideCheck
 if [[ -n ${RIDGE_OUT:-} ]]; then
     CLASSPATH="$out/motion:$out/check:$cp" bash motion/ridge.sh "$RIDGE_OUT"

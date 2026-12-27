@@ -67,6 +67,11 @@ final class StudioIcon extends Drawable {
         MAGIC,
         SWATCH,
         MUSIC,
+        PHONE,
+        LOOP,
+        VELOCITY,
+        PULSE,
+        SCAN,
         GRIP
     }
 
@@ -223,6 +228,35 @@ final class StudioIcon extends Drawable {
                 path(c, 8, 10, 20, 7);
                 dot(c, 5.8f, 18, 3);
                 dot(c, 17.8f, 15, 3);
+            }
+            case PHONE -> {
+                box(c, 6, 2, 12, 20, 3);
+                path(c, 10.5f, 18.6f, 13.5f, 18.6f);
+                path(c, 9.5f, 13, 14.5f, 8);
+                path(c, 9.5f, 9, 10, 9);
+                path(c, 14, 12, 14.5f, 12);
+            }
+            case LOOP -> {
+                path(c, 3, 10, 3, 7, 5, 5, 20, 5, 17, 2);
+                path(c, 20, 5, 17, 8);
+                path(c, 21, 14, 21, 17, 19, 19, 4, 19, 7, 22);
+                path(c, 4, 19, 7, 16);
+            }
+            case VELOCITY -> {
+                line.rewind();
+                line.moveTo(2, 17);
+                line.cubicTo(9, 17, 6, 5, 11, 5);
+                line.cubicTo(16, 5, 12, 17, 22, 17);
+                c.drawPath(line, pen);
+                c.drawCircle(11, 5, 2, pen);
+            }
+            case PULSE -> path(c, 2, 12, 5, 12, 8, 6, 12, 19, 16, 3, 19, 12, 22, 12);
+            case SCAN -> {
+                path(c, 3, 9, 3, 4, 8, 4);
+                path(c, 21, 9, 21, 4, 16, 4);
+                path(c, 3, 15, 3, 20, 8, 20);
+                path(c, 21, 15, 21, 20, 16, 20);
+                c.drawCircle(12, 12, 3.5f, pen);
             }
             case GRIP -> {
                 for (int i = 0; i < 3; i++) {

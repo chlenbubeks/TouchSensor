@@ -19,6 +19,7 @@ final class TimelineMonitor extends View {
     final GestureDetector taps;
     Bitmap picture, audition;
     TimelineRegion region;
+    CutFocus focus;
     MotionGizmo gizmo;
     WarpEditor warp;
     final StudioIcon addIcon = new StudioIcon(StudioIcon.Kind.NEW, TimelineActivity.MINT, 24);
@@ -57,7 +58,7 @@ final class TimelineMonitor extends View {
     public boolean performClick() {
         super.performClick();
         if (host.project.clips.length() == 0) host.addMedia();
-        else if (host.full) host.toggle();
+        else if (host.full || host.cut.active) host.toggle();
         else if (host.clip() != null) host.inspect();
         return true;
     }
@@ -97,6 +98,7 @@ final class TimelineMonitor extends View {
         bounds.set(l, top, w - l, h - top);
         brush.setColor(Color.WHITE);
         canvas.drawBitmap(picture, null, bounds, brush);
+        if(focus!=null){focus.draw(canvas,bounds);return;}
         if(warp!=null){warp.draw(canvas,bounds);return;}
         if (gizmo != null) {
             gizmo.draw(canvas, bounds);
@@ -147,6 +149,7 @@ final class TimelineMonitor extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if(focus!=null)return focus.touch(e,bounds);
         if(warp!=null)return warp.touch(e,bounds);
         if (gizmo != null) return gizmo.touch(e, bounds);
         if (region != null) return region.touch(e, bounds);

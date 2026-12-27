@@ -72,7 +72,13 @@ final class TimelineRenderer implements AutoCloseable {
 
     Bitmap sourceFrame(JSONObject c, int frame, int fps, int w, int h, int proxy)
             throws IOException {
-        return fit(rawFrame(c, frame, fps, w, h, proxy, null), w, h, c.optBoolean("fit"));
+        return frameFit(c,rawFrame(c, frame, fps, w, h, proxy, null), w,h,CutCue.clock(c,frame),null);
+    }
+
+    Bitmap reframe(Timeline t,JSONObject c,int at,int w,int h)throws IOException{
+        video.beginPicture();
+        float[] bands=audio.bands(t,at);
+        return frameFit(c,rawFrame(c,at,t.fps,w,h,0,bands),w,h,CutCue.clock(c,at),bands);
     }
 
     private Bitmap rawFrame(
@@ -159,15 +165,27 @@ final class TimelineRenderer implements AutoCloseable {
         return raw;
     }
 
+    CutFraming lastFraming;
+
+    Bitmap frameFit(JSONObject c,Bitmap raw,int w,int h,int clock,float[] bands) {
+        boolean contain=c.optBoolean("fit");
+        return fit(raw,w,h,contain,
+                contain?.5f:value(c,"cropX",.5f,clock,bands),
+                contain?.5f:value(c,"cropY",.5f,clock,bands));
+    }
+
     Bitmap fit(Bitmap raw, int w, int h, boolean contain) {
+        return fit(raw,w,h,contain,.5f,.5f);
+    }
+
+    Bitmap fit(Bitmap raw,int w,int h,boolean contain,float x,float y) {
+        CutFraming box=CutFraming.place(raw.getWidth(),raw.getHeight(),w,h,contain,x,y);
+        lastFraming=box;
         if (raw.getWidth() == w && raw.getHeight() == h) return raw;
         Bitmap result = blank(w, h);
-        float x = w / (float) raw.getWidth(),
-                y = h / (float) raw.getHeight(),
-                scale = contain ? Math.min(x, y) : Math.max(x, y);
-        float dx = (w - scale * raw.getWidth()) * .5f, dy = (h - scale * raw.getHeight()) * .5f;
         paint.setAlpha(255);
-        new Canvas(result).drawBitmap(raw, null, new RectF(dx, dy, w - dx, h - dy), paint);
+        new Canvas(result).drawBitmap(raw,null,new RectF(box.left(),box.top(),
+                box.left()+box.width(),box.top()+box.height()),paint);
         return result;
     }
 
@@ -180,20 +198,31 @@ final class TimelineRenderer implements AutoCloseable {
     }
 
     Bitmap render(Timeline t,int at,int w,int h,boolean transparent)throws IOException {
+        return renderUntil(t, at, w, h, transparent, null);
+    }
+
+    // Graph thumbnails and tracking use snapshots too. Release their JSON keys on snapshot changes.
+    void beginPicture(Timeline t) {
         video.beginPicture();
-        float[] levels = audio.bands(t, at);
-        Bitmap result = blank(w, h);
-        if (!transparent) result.eraseColor(Color.BLACK);
         if (t != lastProject || lanes.size() != t.clips.length()) {
             graphKeys.clear();
             lastProject = t;
             lanes = t.ordered();
         }
+    }
+
+    private Bitmap renderUntil(Timeline t, int at, int w, int h, boolean transparent,
+                               JSONObject stopBefore) throws IOException {
+        beginPicture(t);
+        float[] levels = audio.bands(t, at);
+        Bitmap result = blank(w, h);
+        if (!transparent) result.eraseColor(Color.BLACK);
         List<JSONObject> sorted = lanes;
         layers.begin(t, sorted, at);
         for (int i = 0; i < sorted.size(); i++) {
             if (stopping.getAsBoolean()) throw new InterruptedIOException();
             JSONObject c = sorted.get(i);
+            if (c == stopBefore) return result;
             if (track(c) < 0 || !active(c, at) || !t.enabled(track(c)) || layers.hidden(c))
                 continue;
             JSONObject next = i + 1 < sorted.size() ? sorted.get(i + 1) : null,
@@ -269,25 +298,41 @@ final class TimelineRenderer implements AutoCloseable {
     // A picture-frame preset can request an uncropped source without changing the clip.
     // Turning the preset off (or deleting it) restores the user's framing.
     static boolean contain(JSONObject c, int clock, float[] bands) {
-        if (c.optBoolean("fit")) return true;
+        return c.optBoolean("fit") || firstCard(c, clock, bands) >= 0;
+    }
+
+    private static int firstCard(JSONObject c, int clock, float[] bands) {
         JSONArray effects = c.optJSONArray("fx");
         for (int i = 0; effects != null && i < effects.length(); i++) {
             JSONObject spec = effects.optJSONObject(i);
             if (spec.optBoolean("fitMedia")
                     && !spec.optBoolean("off")
-                    && value(spec, "mix", 1, clock, bands) > 0) return true;
+                    && value(spec, "mix", 1, clock, bands) > 0) return i;
         }
-        return false;
+        return -1;
     }
 
-    /** Preview and track in the same coordinates as the effect, before motion, mask and grade. */
+    /** Input before effect index, or before the clip graph for index -1. */
     Bitmap effectInput(Timeline t, JSONObject c, int at, int index, int w, int h)
             throws IOException {
-        video.beginPicture();
         int clock = local(c, at) + c.optInt("timeOffset");
         float[] bands = audio.bands(t, at);
-        Bitmap raw = rawFrame(c, at, t.fps, w, h, 0, bands);
-        return frameStack(t, c, raw, fit(raw, w, h, c.optBoolean("fit")), clock, bands, index);
+        Bitmap raw;
+        if ("adjust".equals(c.optString("kind"))) {
+            // The adjustment sees the layers below it only, before final output compositing.
+            raw = renderUntil(t, at, w, h, false, c);
+        } else {
+            beginPicture(t);
+            raw = rawFrame(c, at, t.fps, w, h, 0, bands);
+        }
+        int card = firstCard(c, clock, bands);
+        if (card >= 0 && index <= card) {
+            // The card and preceding effects run on the fitted branch, even for a partial mix.
+            Bitmap fitted = fit(raw, w, h, true);
+            return index < 0 ? fitted : stack(t, c, fitted, clock, bands, index);
+        }
+        Bitmap base = frameFit(c, raw, w, h, clock, bands);
+        return index < 0 ? base : frameStack(t, c, raw, base, clock, bands, index);
     }
 
     // For a partial-strength card blend against the original crop, not the padded
@@ -368,7 +413,7 @@ final class TimelineRenderer implements AutoCloseable {
         boolean adjust = c.optString("kind").equals("adjust");
         int offset = local(c, at), clock = offset + c.optInt("timeOffset");
         Bitmap raw = adjust ? back : rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"), bands);
-        Bitmap base = fit(raw, w, h, c.optBoolean("fit"));
+        Bitmap base = frameFit(c,raw,w,h,clock,bands);
         Bitmap cur = frameStack(t, c, raw, base, clock, bands, Integer.MAX_VALUE);
         JSONObject grade = c.optJSONObject("colorGrade");
         if (grade != null && grade.length() > 0) {

@@ -251,7 +251,10 @@ final class TimelineLooks {
         "Exposure dip",
         "Solarize",
         "Color sweep",
-        "Lens pulse"
+        "Lens pulse",
+        "Snap zoom", "Camera shake", "Roll", "Shockwave",
+        "Ink cut", "Speed lines", "Glitch cut", "Light leak",
+        "RGB shift", "Zoom blur", "Whip left", "Shutter"
     };
     static final String[] TRANS_RU = {
         "Засветка",
@@ -261,7 +264,10 @@ final class TimelineLooks {
         "Затемнение",
         "Соляризация",
         "Смена тона",
-        "Пульс линзы"
+        "Пульс линзы",
+        "Зум", "Тряска", "Поворот", "Ударная волна",
+        "Тушь", "Лучи", "Глитч", "Засветка плёнки",
+        "Сдвиг RGB", "Зум-блюр", "Рывок влево", "Затвор"
     };
 
     static String name(int n) {
@@ -430,7 +436,14 @@ final class TimelineLooks {
             if (points == null || points.length() == 0) continue;
             put(scaled, name, fitKeys(points, from, n, offset, length));
         }
+        boolean rebuild=CutCue.generated(result,from);
         put(result, "curves", scaled);
+        CutCue.scaleHints(result, from, n, offset, length);
+        // An attack and its trailing zero can round onto the same frame when pasting onto
+        // a short clip. Regenerate only the original, unedited pair of timing curves.
+        int[] hits=CutCue.clocks(result);
+        if(rebuild&&hits.length>0)
+            CutCue.timing(result,hits,result.optInt("cutFrames"),CutCue.shape(result));
         return result;
     }
 
@@ -657,6 +670,13 @@ final class TimelineLooks {
         }
     }
 
+    static final CutStyle[] CUT_TRANSITIONS = {
+        CutStyle.PUNCH, CutStyle.JOLT, CutStyle.ROLL, CutStyle.WAVE,
+        CutStyle.INK, CutStyle.RAYS, CutStyle.GLITCH, CutStyle.BURN,
+        CutStyle.RGB, CutStyle.ZOOM, CutStyle.SWIPE, CutStyle.BARS
+    };
+    static final int CUT_BASE = 8;
+
     static JSONObject transition(int index, int frames) {
         TimelineLooks b = new TimelineLooks(0, frames);
         Node target = b.branch(IMAGE);
@@ -703,7 +723,18 @@ final class TimelineLooks {
                 b.add(LENS_DISTORT, 5, 1);
                 expression = "0.86*" + hill;
             }
-            default -> throw invalid();
+            default -> {
+                if (index < CUT_BASE || index >= TRANS_EN.length) throw invalid();
+                CutStyle style = CUT_TRANSITIONS[index - CUT_BASE];
+                int tint = style.tint;
+                b.add(TOP_IMPACT, 0, style.ordinal(), 1, style.strength, 6,
+                        style == CutStyle.SWIPE ? 180 : style.angle,
+                        9, (tint >> 16 & 255) / 255f, 10, (tint >> 8 & 255) / 255f,
+                        11, (tint & 255) / 255f);
+                if (!b.g.setBinding(b.current.id, 3, u)) throw invalid();
+                param = 2;
+                expression = hill;
+            }
         }
         if (!b.g.setBinding(b.current.id, param, expression)) throw invalid();
         put(b.spec, "transitionId", index);

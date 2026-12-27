@@ -209,7 +209,8 @@ final class WideColorExport {
                                 src.steps,
                                 p.project.width,
                                 p.project.height,
-                                src.clip != null && src.clip.optBoolean("fit"));
+                                src.clip != null && src.clip.optBoolean("fit"),
+                                Timeline.f(src.clip,"cropX",.5f),Timeline.f(src.clip,"cropY",.5f));
                 sequence.addItem(
                         new EditedMediaItem.Builder(item)
                                 .setRemoveAudio(true)

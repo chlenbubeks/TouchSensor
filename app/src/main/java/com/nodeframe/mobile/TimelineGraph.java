@@ -80,6 +80,7 @@ final class TimelineGraph implements AutoCloseable {
         TOP_CARD,
         TOP_MATTE_BARS,
         TOP_CAMERA_MOVE,
+        TOP_IMPACT,
         TOP_TABLE,
         MATH_TABLE,
         MATH_TIMELINE
@@ -104,7 +105,7 @@ final class TimelineGraph implements AutoCloseable {
     static int cost(GraphDocument.Type type) {
         return switch (type) {
             case TOP_REGION, TOP_MOTION_BLUR, TOP_CLEANUP, TOP_CARD -> 4;
-            case TOP_CAMERA_MOVE, TOP_HUE_RANGE, TOP_BALANCE -> 2;
+            case TOP_CAMERA_MOVE, TOP_HUE_RANGE, TOP_BALANCE, TOP_IMPACT -> 2;
             case BLOOM, DISPLACE, LENS_DISTORT, NOISE, LUMA_BLUR, TOP_SSAO, TOP_PROJECTION -> 4;
             case BLUR,
                             SHARPEN,

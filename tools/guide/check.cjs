@@ -30,26 +30,35 @@ for(const [name,value] of Object.entries(packed.files)){
   const file=path.join(root,name.startsWith('SKILL')?'':name.includes('.touchsensor.')?'examples':'docs',name);
   assert.ok(fs.readFileSync(file).equals(Buffer.from(value,'base64')),name);
 }
-assert.equal(Object.keys(packed.files).length,11);
+assert.equal(packed.version,'1.61');
+assert.equal(Object.keys(packed.files).length,12);
+assert.ok(packed.files['sunset-line.touchsensor.zip']);
 assert.ok(fs.readFileSync(path.join(root,'docs/north-ridge.png')).equals(Buffer.from(packed.poster,'base64')));
 for(const lang of ['ru','en']){
   assert.equal(d.documentElement.lang,lang);
-  assert.equal(all('.grid article').length,6);
-  assert.equal(all('[data-file]').length,11);
+  assert.equal(packed.data[lang].slots,980);
+  assert.equal(all('.grid article').length,7);
+  hit('[data-project=sunset]');
+  assert.equal(d.activeElement.dataset.file,'sunset-line.touchsensor.zip');
+  assert.equal(all('[data-file]').length,12);
   for(const a of all('[data-file]')){
     assert.ok(Object.hasOwn(packed.files,a.dataset.file));
     a.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,cancelable:true}));
     assert.equal(clicked.at(-1),a.dataset.file);
   }
+  hit('[data-guide=cut]');
+  assert.equal(all('#taskList details[open]').length,7);
+  assert.equal(get('#tasks').hidden,false);
+  find('#taskFind','');
   hit('nav [data-page=tasks]');
-  assert.equal(all('#taskList details').length,23);
+  assert.equal(all('#taskList details').length,30);
   find('#taskFind','hdr');assert.equal(all('#taskList details[open]').length,1);
   find('#taskFind','');
   hit('nav [data-page=nodes]');
   hit('#clear');
   const data=packed.data[lang].nodes;
-  assert.equal(all('#nodeList button').length,161);
-  for(const [cat,count] of Object.entries({TOP:103,MATH:19,AUDIO:8,GEO:31})){
+  assert.equal(all('#nodeList button').length,162);
+  for(const [cat,count] of Object.entries({TOP:104,MATH:19,AUDIO:8,GEO:31})){
     hit('[data-group='+cat+']');
     assert.equal(all('#nodeList button').length,count);
     for(const n of all('#nodeList button')){
@@ -67,7 +76,7 @@ for(const lang of ['ru','en']){
     }
   }
   hit('#clear');
-  for(const [query,id] of [['Анимация','MATH_ANIMATION'],['XY Pad','MATH_PAD'],['pivotY','TRANSFORM'],['Audio Band','AUDIO_BAND'],['Гироскоп','MATH_GYRO'],['COMPOSITE','COMPOSITE']]){
+  for(const [query,id] of [['Speed lines','TOP_IMPACT'],['Манга','TOP_IMPACT'],['Анимация','MATH_ANIMATION'],['XY Pad','MATH_PAD'],['pivotY','TRANSFORM'],['Audio Band','AUDIO_BAND'],['Гироскоп','MATH_GYRO'],['COMPOSITE','COMPOSITE']]){
     find('#nodeFind',query);
     assert.ok(get('[data-node="'+id+'"]'),query);
   }
@@ -76,8 +85,8 @@ for(const lang of ['ru','en']){
   assert.equal(get('#nodeList button[aria-pressed=true]').dataset.node,'GEO_FIELD');
   hit('nav [data-page=home]');
 }
-assert.equal(clicked.length,22);
+assert.equal(clicked.length,24);
 assert.deepEqual(failures,[]);
 dom.window.close();
-console.log('PASS offline guide · 161 × 2 nodes, 23 × 2 workflows, search, 22 downloads, 11 byte comparisons');
+console.log('PASS offline guide · 162 × 2 nodes, 30 × 2 workflows, search, 24 downloads, 12 byte comparisons');
 

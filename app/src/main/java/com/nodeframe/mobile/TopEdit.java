@@ -36,6 +36,7 @@ final class TopEdit {
             case TOP_CARD -> f.card();
             case TOP_MATTE_BARS -> f.matte();
             case TOP_CAMERA_MOVE -> f.camera(ms);
+            case TOP_IMPACT -> ImpactRaster.render(f);
             default -> throw new IllegalArgumentException(step.type.name());
         };
     }

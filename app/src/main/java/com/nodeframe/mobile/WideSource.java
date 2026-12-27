@@ -143,6 +143,9 @@ final class WideSource {
                     || LayerMotion.extra(c)
                     || MotionLayers.enabled(c))
                 throw unsupported(title + tr(" · layer composite", " · композиция слоёв"));
+            if(!c.optBoolean("fit"))for(String axis:new String[]{"cropX","cropY"})
+                if(of(c,"bands",axis)||of(c,"curves",axis)||of(c,"xyRoutes",axis))
+                    throw unsupported(title+tr(" · animated crop (use SDR)"," · анимация кадрирования (выбери SDR)"));
             if (f(c, "trail", 0) != 0
                     || of(c, "bands", "trail")
                     || of(c, "curves", "trail")

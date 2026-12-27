@@ -965,6 +965,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.PHONE, "Sunset Line · Cut Edit",
+                tr("Portrait · 4 shots · beats, velocity and transitions",
+                        "Вертикальный монтаж · 4 плана · биты, скорость и стыки"),
+                false, () -> openPortableExample("sunset-line"), null, null);
         addHomeEntry(content, StudioIcon.Kind.SPARK, "Phase Array · Nodes",
                 tr("XY pad · CSV palette · two 3D fields", "Пульт XY · палитра CSV · два поля 3D"),
                 false, () -> openMotionExample("phase-array"), null, null);
@@ -4462,7 +4466,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         ArchiveTransfer.example(this,file,timeline->{
             if(timeline!=null){
                 if(home!=null)renderHome();
-                openTimeline(timeline);
+                if("sunset-line".equals(file)){
+                    dismissSettings();
+                    startActivityForResult(new Intent(this,TimelineActivity.class)
+                        .putExtra("timeline",timeline).putExtra("cut_edit",true),TIMELINE_EDITOR);
+                } else openTimeline(timeline);
             }else{
                 enterEditor();
                 showOutput(true,true);

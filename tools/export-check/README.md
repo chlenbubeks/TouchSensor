@@ -6,7 +6,10 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
-## Version 1.6 coverage
+## Version 1.61 coverage
+
+To rebuild the editable Sunset Line sample and silent preview, set `SUNSET_OUT` to an absolute output directory when running the host suite. This option needs FFmpeg with libx264, a desktop JDK and about 1 GiB of temporary space. `motion/SunsetArt.java` draws four original camera plates. `motion/SunsetLine.java` packs one video into the project, reopens it, renders 240 frames using the Timeline renderer and checks every frame against reverse-seek preview. Without the option, the suite still checks the packaged MP4, shot ranges, retiming, cue metadata and relinking.
+
 
 Run from the root after `./gradlew assembleDebug`. Supply a local `JSON_JAR` as described above. For the optional splice test install Python 3, FFmpeg and ffprobe with libx264, libx265 and AAC. `RIDGE_OUT` enables the slower example renderer, which also needs FFmpeg with libx264, room for 180 raw 720p frames and a fresh output directory.
 
@@ -17,7 +20,8 @@ RIDGE_OUT="$PWD/build/landscapes" bash tools/export-check/run.sh
 
 | Tests | What they verify |
 | --- | --- |
-| CatalogCheck, GuideCheck | English and Russian JSON catalogs, 161 node IDs, 968 fixed value slots, defaults, eight complete projects per guide and renders of the new Nodes and Timeline examples. |
+| CatalogCheck, GuideCheck | English and Russian JSON catalogs, 162 node IDs, 980 fixed slots including 18 named Transform fields, defaults, at least eight projects per guide and two example renders per language. |
+| CutEditCheck, ImpactCheck | Portrait layout arithmetic, fixed cursor, loop boundaries, beat cuts, ripple edits, repeated and reversed frames, ten speed curves, crop anchors, 24 impact styles, transparency, cue timing and frame comparisons across cuts. |
 | ControlCheck, EnvelopeCheck, StudioCheck, BandCheck | Channel routing, wire history, recorded gestures, interpolation outside a punch, tempo sections, speed integration and source alignment, clip splits, linked effects, mixer groups, stereo, envelopes and multiple sample formats. |
 | ArchiveCheck, Geometry16Check | Actual ZIP streams, duplicate references, LUT and plugin round trips, storage ownership, corrupt input and rollback. Binary GLB, materials, texture mapping, named objects and fields. |
 | WarpCheck, Studio16Examples, RidgeFilm | Homography, tracking, smoothing, crop, mesh deformation, parent transforms, shutter sampling, text ranges and editable scenes. The optional generator builds the original mountain GLB, a portable video project and an RGBA sequence. |
@@ -32,7 +36,7 @@ Use [the physical device checklist](PHONE-CHECKS.md) for foreground notification
 
 `TimelineEditCheck` compares all 288 frames of [Focus Lab](../../examples/focus-lab.touchsensor.json) and a 108-frame sequence covering the 36 new recipes through preview and export. It checks 1×1, portrait and square inputs, alpha, cover and inset behavior, tracking keys, trim timing, preset transfer, random seeks, audio zoom, bypass and strength. Run `TimelineExample project.json preview.rgb focus` from the harness to regenerate the sample and raw RGB preview at 640×360.
 
-`TimelineLookCheck` renders the 100 gallery presets on a shared fixture, checks for duplicate and unchanged results and exercises eight node transitions at the start, midpoint and end.
+`TimelineLookCheck` renders the 100 gallery presets on a shared fixture, checks for duplicate and unchanged results and exercises 20 node transitions at the start, midpoint and end.
 
 ## Animation and keyframes
 
@@ -74,7 +78,9 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb shell am instrument -w -r -e mode all com.nodeframe.mobile.test/com.nodeframe.mobile.TimelineDeviceCheck
 ```
 
-Look for `PASS TimelineDeviceCheck all` and `INSTRUMENTATION_CODE: -1`. To isolate a failure, replace `all` with `ui`, `art`, `video`, `audio` or `delivery`. The UI test opens a temporary Timeline, inserts a scene, splits it, checks undo, redo, full screen, reload, fade phase, template timing and the keyframed value after a seek. The graphics test draws each graphic at frame 40 on Android Canvas and compares scene midpoints at 160 × 90 using the preview and export renderers. Each MP4 check runs the production VideoExporter directly into a temporary cache file and reads its tracks and timestamps with MediaExtractor. The audio fixture uses the current stereo PCM cache with opposite polarity across channels and exercises reverse, split, mixing and AAC encoding.
+Look for `PASS TimelineDeviceCheck all` and `INSTRUMENTATION_CODE: -1`. To isolate a failure, replace `all` with `ui`, `cut`, `art`, `video`, `audio` or `delivery`. The UI test opens a temporary Timeline, inserts a scene, splits it, checks undo, redo, full screen, reload, fade phase, template timing and the keyframed value after a seek. The graphics test draws each graphic at frame 40 on Android Canvas and compares scene midpoints at 160 × 90 using the preview and export renderers. Each MP4 check runs the production VideoExporter directly into a temporary cache file and reads its tracks and timestamps with MediaExtractor. The audio fixture uses the current stereo PCM cache with opposite polarity across channels and exercises reverse, split, mixing and AAC encoding.
+
+Run `cut` or `all` full screen on a phone that honors app orientation requests. The Cut Edit test waits up to 15 seconds per layout or preview change. It clicks controls in a temporary Timeline, checks the centered playhead and the preview pixels with Flash enabled and bypassed, exercises undo, redo and a clip loop, returns to landscape and verifies the saved graph, dimensions, FPS and duration. Check gestures and audio playback separately using [the phone checklist](PHONE-CHECKS.md).
 
 The `delivery` test uses private, temporary copies of Gyro Knot and North Ridge to check the asset provider, texture loading, source decoding and the Timeline graph. It decodes three transparent PNGs using Android, restarts a private job before its source check and after 96 encoded frames, writes one final blue frame and muxes a silent stereo AAC track. It inspects the MP4 timestamps and decodes both boundary colors. It uses the phone's available encoders and does not require a user-selected folder. It does not call the system picker or run a foreground service. Verify those and HDR editing separately using [the device checklist](PHONE-CHECKS.md).
 

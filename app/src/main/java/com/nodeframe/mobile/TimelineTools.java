@@ -647,11 +647,18 @@ final class TimelineTools {
                 });
     }
 
+    private static int transitionFrames(JSONObject trans, int fallback, int minimum, int limit) {
+        int requested = trans == null ? fallback : trans.optInt("frames", fallback);
+        return Math.min(limit, Math.max(minimum, requested));
+    }
+
     void transitions() {
         JSONObject c = a.clip();
         if (c == null) return;
+        a.pause();
         a.panel(tr("Transition", "Переход"));
-        JSONObject b = c;
+        JSONObject b = a.cut.active ? CutOps.joint(a.project, c, a.frame) : c;
+        if (b == null) b = c;
         if (a.project.before(b) == null) {
             for (JSONObject other : a.project.ordered())
                 if (track(other) == track(c) && start(other) == end(c)) {
@@ -682,10 +689,7 @@ final class TimelineTools {
             a.hint(tr("Clips need two frames", "Нужно хотя бы два кадра на клип"));
             return;
         }
-        int duration =
-                Math.min(
-                        limit,
-                        trans == null ? Math.max(2, a.project.fps / 2) : trans.optInt("frames", 2));
+        int duration = transitionFrames(trans, a.project.fps / 2, 2, limit);
         a.action(
                 "Nodes  ·  A → B",
                 true,
@@ -694,7 +698,8 @@ final class TimelineTools {
                         put(
                                 target,
                                 "transition",
-                                put(TimelineGraph.make(null, true), "frames", duration));
+                                put(TimelineGraph.make(null, true), "frames",
+                                        transitionFrames(trans, duration, 2, limit)));
                         a.changed();
                     }
                     a.seek(start(target));
@@ -703,25 +708,43 @@ final class TimelineTools {
                     graph(target.optJSONObject("transition"), true, this::transitions);
                 });
         if (trans != null) {
-            a.slider(
-                    tr("Frames", "Кадры"),
-                    2,
-                    limit,
-                    duration,
-                    v -> put(trans, "frames", Math.min(limit, Math.max(2, Math.round(v)))));
+            // A preset has neutral endpoints. It needs an interior frame to show its effect.
+            int minimum = trans.optInt("transitionId", -1) >= 0 ? 3 : 2;
+            if (duration < minimum && limit >= minimum) {
+                a.action(tr("Extend preset to 3 frames", "Удлинить пресет до 3 кадров"), () -> {
+                    put(trans, "frames", minimum);
+                    a.changed();
+                    a.seek(start(target));
+                    transitions();
+                });
+            } else if (limit > minimum) {
+                a.integerSlider(tr("Frames", "Кадры"), minimum, limit, duration,
+                        v -> put(trans, "frames", v));
+            } else {
+                a.hint(tr("Frames", "Кадры") + " · " + duration);
+            }
             a.action(
-                    tr("Play transition", "Просмотреть переход"),
+                    a.cut.active ? tr("Preview loop", "Цикл стыка")
+                            : tr("Play transition", "Просмотреть переход"),
                     () -> {
+                        int n = TimelineRenderer.span(prev, target);
+                        if (a.cut.active) {
+                            a.cut.panels.preview(start(target) - n, start(target) + n);
+                            return;
+                        }
                         a.pause();
-                        a.seek(Math.max(0, start(target) - trans.optInt("frames")));
+                        a.seek(start(target) - n);
                         a.strip.follow();
                         a.toggle();
                     });
         }
         a.section(tr("Node presets", "Переходы на нодах"));
-        for (int i = 0; i < TimelineLooks.TRANS_EN.length; i += 2) {
+        if (limit < 3)
+            a.hint(tr("Node presets need at least 3 frames per clip",
+                    "Для пресетов на нодах в каждом клипе нужно хотя бы 3 кадра"));
+        for (int i = 0; limit >= 3 && i < TimelineLooks.TRANS_EN.length; i += 2) {
             LinearLayout line = a.layout(true);
-            for (int j = i; j < i + 2; j++) {
+            for (int j = i; j < i + 2 && j < TimelineLooks.TRANS_EN.length; j++) {
                 int id = j;
                 TextView cell =
                         a.button(
@@ -731,9 +754,7 @@ final class TimelineTools {
                                     JSONObject next =
                                             TimelineLooks.transition(
                                                     id,
-                                                    trans == null
-                                                            ? duration
-                                                            : trans.optInt("frames", duration));
+                                                    transitionFrames(trans, duration, 3, limit));
                                     put(target, "transition", next);
                                     a.seek(start(target));
                                     a.strip.follow();
@@ -764,9 +785,7 @@ final class TimelineTools {
                                             "type",
                                             t.name(),
                                             "frames",
-                                            trans == null
-                                                    ? duration
-                                                    : trans.optInt("frames", duration)));
+                                            transitionFrames(trans, duration, 2, limit)));
                         a.seek(start(target));
                         a.strip.follow();
                         a.changed();
@@ -860,6 +879,7 @@ final class TimelineTools {
     }
 
     String fxName(JSONObject item) {
+        if (CutCue.editable(item)) return "Cut · " + CutCue.style(item).label();
         int look = item.optInt("look", -1);
         if (look >= 0 && look < TimelineLooks.EN.length) return TimelineLooks.name(look);
         String name = item.optString("name");
@@ -897,13 +917,22 @@ final class TimelineTools {
     }
 
     void effectAt(int index) {
+        if(a.clip()==null)return;
+        JSONObject effect=a.clip().optJSONArray("fx").optJSONObject(index);
+        if(a.cut.active && CutCue.editable(effect))a.cut.panels.fx.edit(effect);
+        else effectDetails(index);
+    }
+
+    void effectDetails(int index) {
         if (a.clip() == null) return;
         JSONArray list = a.clip().optJSONArray("fx");
         JSONObject item = list.optJSONObject(index);
         if (item == null) return;
-        Runnable reload = () -> effectAt(index);
+        Runnable reload = () -> effectDetails(index);
         a.panel(fxName(item));
         a.lab.activeFx=item;
+        if(a.cut.active&&CutCue.editable(item))
+            a.action("‹ Cut · "+CutCue.style(item).label(),true,()->a.cut.panels.fx.edit(item));
         a.action("‹ " + tr("Effects", "Эффекты"), this::effects);
         a.action(
                         tr("Remove", "Удалить"),
