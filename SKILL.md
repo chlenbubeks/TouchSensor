@@ -3,23 +3,23 @@ name: touchsensor
 description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.61 for AI agents and developers
+# TouchSensor 1.62 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-**Quick links** · [Cut Edit](#cut-edit-in-161) · [Authoring for 1.61](#authoring-for-161) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
+**Quick links** · [Cut Edit](#cut-edit-in-162) · [Authoring for 1.62](#authoring-for-162) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
 
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
 
-### Authoring for 1.61
+### Authoring for 1.62
 
 The fastest safe workflow is to choose a project type, copy a matching example, modify the smallest possible set of fields and reopen the saved result. Use [the machine-readable catalog](docs/nodes.json) for all 162 node IDs, 980 fixed parameter slots (962 indexed and 18 named), channel names and choice values. [The Russian catalog](docs/nodes.ru.json) uses the same keys. For a `TRANSFORM` use the named fields under `named`. A `PLUGIN` gets its inputs and parameters from its embedded manifest. Read `common` separately. Never translate JSON keys or type IDs.
 
 | Goal | Start here | Inspect or change |
 | --- | --- | --- |
-| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-161). The archive includes footage. Inspect hit timing and transitions. |
+| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-162). The archive includes footage. Inspect hit timing and transitions. |
 | Move a field of objects with a finger | [Phase Array](examples/phase-array.touchsensor.json) | `FieldPad` drives two fields and the camera. `Palette` reads CSV. |
 | Use a textured model and phone angles | [Gyro Knot](examples/gyro-knot.touchsensor.zip) | `Tilt` starts in fixed mode for repeatable renders. Select an object inside `Knot`. |
 | Render an animated landscape | [First Light](examples/first-light.touchsensor.zip) | `Camera` uses `Time.seconds`. A GLB carries 45,418 vertices and 89,808 triangles. |
@@ -284,14 +284,17 @@ Region coordinates are normalized from (0, 0) at the upper left of the effect in
 
 Picture Frame graphs use the effect-level `fitMedia` flag to preserve the full source width. Turning it off restores clip framing. Place picture-in-picture on an upper video track. For bass zoom, recipe 83 sets `bands["<nodeId>.0"]` with `band=0` and `gain=0.54`. Use an active audio track. Presets saved since 1.2 include a temporary `presetTiming` object. Insertion rescales keys to the target clip and removes that object.
 
-### Cut Edit in 1.61
+### Cut Edit in 1.62
 
-Use a `TouchSensor.Timeline` project, version 1. **Cut Edit** changes the workspace to portrait. Width, height, FPS, media references, clip selection and undo history carry over. Choosing a ratio explicitly resizes the project. Hold Loop to set an inclusive A–B preview range. It does not trim the export.
+Use a `TouchSensor.Timeline` project, version 1. **Rotate** and the orientation sensor switch between Timeline and portrait Cut Edit. Width, height, FPS, media references, clip selection and undo history carry over. Choosing a ratio explicitly resizes the project. Hold Loop to set an inclusive A–B preview range. It does not trim the export.
 
 - **Clock.** A project frame `f` is inside a clip when `start ≤ f < start + frames`. The effect clock is `timeOffset + f − start`, with `timeOffset` defaulting to 0. For a clip starting at 90 with offset 18, a hit at project frame 102 belongs at 30 in `cutHits` and the effect curves. Keep these clocks through splits, reverse and speed changes. Use `CutCue.make` with project frames and `CutCue.timing` with effect clocks.
 - **Impact FX.** Each `fx` entry stores an ordinary graph. Keep `cutNode` equal to its [TOP_IMPACT](#top_impact) ID. Set `<id>.0` for style and `<id>.1` for strength. `<id>.2` is the envelope and `<id>.3` is phase. Use `cutShape` values `HIT`, `PULSE`, `RISE` or `HOLD`. `cutFrames` is the length per hit. The renderer samples the curves. The editor uses the timing fields to rebuild those two curves, replacing manual changes to them. Preserve other curves, graph wiring and audio bindings. To place a center directly, open **FX → FX stack**, select a style such as Speed lines and choose **Place center on preview**.
-- **Combos and scopes.** The ten combinations in **FX → Combos** expand into two or three separate graphs ordered in the clip's `fx` array. Each has its own duration, curves and bypass. To apply Beat FX to a sequence or an A–B preview range, use a single `adjust` clip above all visible shots, ending at the exclusive range end. Convert all hits to that layer's clock. For linked copies, `mix` controls one clip and the base node strength is shared.
-- **Beats.** **Beats → Find beats** analyzes an audio clip. **Tap** adds markers with `beat: true` and `cutTap: true`. **Auto cut** splits the selected picture clip. **Beat FX** builds keys at beats, markers or tempo-grid points. Step selects every nth point and Gap sets minimum spacing in frames. Later marker edits leave the keys in place. Run the operation again from the effect to retime it. A batch allows at most 128 cuts or 1,024 hits. Large embedded graphs can lower the cut limit.
+- **Combos and scopes.** The 19 combinations in **FX → Combos** expand into two or three separate graphs ordered in the clip's `fx` array. Each has its own duration, curves and bypass. To apply Beat FX to a sequence or an A–B preview range, use a single `adjust` clip above all visible shots, ending at the exclusive range end. Convert all hits to that layer's clock. For linked copies, `mix` controls one clip and the base node strength is shared.
+- **Beats.** **Beats → Auto beats** analyzes an audio clip. **Tap** adds markers with `beat: true` and `cutTap: true`. **Auto cut** splits the selected picture clip. **Beat FX** builds keys at beats, markers or tempo-grid points. Step selects every nth point and Gap sets minimum spacing in frames. Later marker edits leave the keys in place. Run the operation again from the effect to retime it. A batch allows at most 128 cuts or 1,024 hits. Large embedded graphs can lower the cut limit.
+- **Beat anchors.** Inspect `markers` in [Pulse Cut](examples/pulse-cut.touchsensor.zip). Store the absolute project frame in `at`, the audio clip ID in `source`, the fractional source-frame position in `samplePoint` and its floor in `sampleFrame`. For a forward 1× clip with `start=40` and `in=6`, a manual tap at `at=50` anchors to `samplePoint=16.5` and `sampleFrame=16`. For speed maps use `CutBeats.tap` and `Retime.boundary`. Call `Timeline.updateBeats()` after edits. For a global beat use `beat=true` and omit all three anchor fields. Retain manual `cutTap` markers when refreshing detected beats. Detection defaults to full mix, 50/100 sensitivity and 180 ms spacing. Cut spacing uses frames.
+- **FX placement.** In `CutStamp.plan`, mode 0 stamps the playhead, 1 uses clip beats, 2 uses alternating beats starting with the first, 3 creates a full-edit adjustment layer and 4 limits it to the loop. Use `end=B+1` in `CutLoop`. Pick style 1 or 24–29 for shakes, 30–35 for drag and snap or 36–41 for digital treatments. Preserve IDs 0–23 in older projects. Favorites and preview options stay on the device.
+- **Layers and scene cuts.** V1 maps to `track=0`, V2 to 1 and A1 to −1. Set `videoTracks` and `audioTracks` high enough to contain every clip before saving. Use `TrackStack.above` with the clip start and length for overlays. **Speed → Twixtor** finds existing cuts in rendered slow-motion packs. Review each candidate for flashes and holds. This operation preserves source frames.
 - **Motion.** `CutVelocity.apply` fits one of ten curves to the existing source range. It writes `speedMap`. Preserve the boundary key at the exclusive end of the shot. `CutOps.repeat` fills an interval with a stutter or freeze while the animation clock continues. Ripple trim and delete affect later clips on the same track. For new join presets 8–19, place a transition graph on the incoming clip and allow at least three frames on both sides.
 - **Framing.** For a video or image with `"fit":false`, `cropX` and `cropY` range from 0 (left/top) to 1 (right/bottom) and default to 0.5. Only the axis that overflows moves. Use clip-level curves, or **Fill → Reframe on preview → Key this position**. `"fit":true` centers the full image. Use standard SDR export for animated crops or Impact FX.
 
@@ -1761,7 +1764,7 @@ Shows the graph result over other apps with adjustable opacity.
 | ---: | --- | ---: | --- |
 | `0` | Layer opacity | `0.75` | `0…1`, step `0.01` |
 
-### TOP · Additions in 1.61
+### TOP · Additions in 1.62
 
 #### TOP_IMPACT
 
@@ -1771,7 +1774,7 @@ One TOP input. Strength is multiplied by Envelope. At zero the input passes thro
 
 | Index | Parameter | Default | UI range and step or enum values |
 | ---: | --- | ---: | --- |
-| `0` | Style | `0` | 0 = Punch in, 1 = Shake, 2 = Tilt snap, 3 = Whip, 4 = Stretch, 5 = Shockwave, 6 = Ink hit, 7 = Speed lines, 8 = Manga dots, 9 = Dash, 10 = Negative, 11 = Edge glow, 12 = RGB split, 13 = Double, 14 = Glitch, 15 = Tape, 16 = Heat wave, 17 = Split lens, 18 = Flash, 19 = Film burn, 20 = Noir, 21 = Soft glow, 22 = Zoom blur, 23 = Shutter |
+| `0` | Style | `0` | 0 = Punch in, 1 = Shake, 2 = Tilt snap, 3 = Whip, 4 = Stretch, 5 = Shockwave, 6 = Ink hit, 7 = Speed lines, 8 = Manga dots, 9 = Dash, 10 = Negative, 11 = Edge glow, 12 = RGB split, 13 = Double, 14 = Glitch, 15 = Tape, 16 = Heat wave, 17 = Split lens, 18 = Flash, 19 = Film burn, 20 = Noir, 21 = Soft glow, 22 = Zoom blur, 23 = Shutter, 24 = Kick shake, 25 = Handheld, 26 = Roll shake, 27 = Bass bounce, 28 = Jitter, 29 = Quake, 30 = Drag blur, 31 = Ghost trail, 32 = Slit cut, 33 = Jerk snap, 34 = Elastic, 35 = Scan lock, 36 = Pixel sort, 37 = Prism, 38 = Star glints, 39 = LED grid, 40 = Duotone, 41 = Laser edge |
 | `1` | Strength | `0.88` | `0…1`, step `0.01` |
 | `2` | Envelope | `1` | `0…1`, step `0.01` |
 | `3` | Phase | `0` | `0…1`, step `0.01` |

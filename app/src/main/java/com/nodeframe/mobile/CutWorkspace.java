@@ -74,14 +74,14 @@ final class CutWorkspace {
         header = a.layout(true);
         header.setBackgroundColor(BG);
         header.setPadding(dp(3), 0, dp(8), 0);
-        iconButton(
-                header,
-                BACK,
-                tr("Back to Timeline", "Назад в Timeline"),
-                WHITE,
-                0,
-                39,
-                () -> set(false));
+        TextView rotate =
+                iconButton(
+                        header, ROTATE, tr("Rotate", "Поворот"), WHITE, 0, 39, a::rotateWorkspace);
+        rotate.setOnLongClickListener(
+                v -> {
+                    a.settings();
+                    return true;
+                });
         LinearLayout identity = a.layout(false);
         identity.setGravity(Gravity.CENTER_VERTICAL);
         identity.setBackground(ripple(a, 0, 10));
@@ -200,7 +200,7 @@ final class CutWorkspace {
                     panels.loopControls();
                     return true;
                 });
-        iconButton(transport, FIT, tr("Full screen", "На весь экран"), MUTED, 0, 0, a::fullscreen);
+        deck.transportKey(transport);
         transport.setVisibility(View.GONE);
         a.stack.addView(
                 transport,
@@ -335,7 +335,12 @@ final class CutWorkspace {
         boolean panel = a.sidebar.getVisibility() == View.VISIBLE;
         CutLayout plan =
                 CutLayout.plan(
-                        Math.round(width / density), Math.round(height / density), ratio, panel);
+                        Math.round(width / density),
+                        Math.round(height / density),
+                        ratio,
+                        panel,
+                        deck.index);
+        deck.fitExtras(Math.round(height / density));
         arrange(plan.bottom(), dp(plan.inspector()));
         show(a.vertical, false);
         show(deck.root, !panel && !a.full);
@@ -382,6 +387,7 @@ final class CutWorkspace {
             a.strip.follow();
         }
         transportState();
+        deck.refresh();
         a.strip.invalidate();
         if (playing) a.toggle();
     }
@@ -426,10 +432,14 @@ final class CutWorkspace {
         if (!active) return;
         time.setText(a.clock.getText());
         a.strip.follow();
+        if (deck.index == 2) deck.rhythm.invalidate();
     }
 
     void selected() {
-        if (active) deck.refresh();
+        if (active) {
+            if (a.clip() != null && track(a.clip()) < 0) deck.rhythm.select(a.clip());
+            deck.refresh();
+        }
     }
 
     void panelClosed() {
@@ -443,12 +453,19 @@ final class CutWorkspace {
     void tap(View v, int contact) {
         int at = contact < 0 ? (a.playing ? a.playbackFrame() : a.frame) : contact;
         at = Math.min(a.project.duration() - 1, at);
-        if (!CutOps.tap(a.project, at)) return;
+        JSONObject source = deck.rhythm.music(at);
+        if (!CutBeats.tap(a.project, source, at)) {
+            if (!a.playing) a.message(tr("Beat already here", "Здесь уже есть бит"));
+            return;
+        }
+        deck.pulse(v);
         if (motion(a)) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         if (a.playing) {
             unsavedTaps = true;
             undo.setEnabled(true);
             undo.setAlpha(1);
+            redo.setEnabled(false);
+            redo.setAlpha(.36f);
             a.strip.invalidate();
         } else a.changed();
         deck.tapState();

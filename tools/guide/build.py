@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent.parent
 DOCS = PROJECT / 'docs'
 EXAMPLES = PROJECT / 'examples'
-VERSION = '1.61'
+VERSION = '1.62'
 
 
 def style(text):
@@ -51,9 +51,9 @@ def reference(language):
             content['tasks'].append([title, style(text), 'Cut Edit' if cut else ''])
         if line.startswith('- '):
             content['limits'].append(style(line[2:]))
-    assert len(content['tasks']) == 30 and len(content['examples']) == 7
+    assert len(content['tasks']) == 36 and len(content['examples']) == 8
     assert len(content['steps']) == 4 and len(content['limits']) >= 7
-    assert sum(label == 'Cut Edit' for _, _, label in content['tasks']) == 7
+    assert sum(label == 'Cut Edit' for _, _, label in content['tasks']) == 13
     assert len(catalog['types']) == 162 and catalog['version'] == VERSION
     content['slots'] = sum(len(t.get('values', [])) + len(t.get('named', []))
                            for t in catalog['types'].values())
@@ -76,7 +76,7 @@ def main():
     assert records['ru']['nodes'].keys() == records['en']['nodes'].keys()
     names = [f for _, f, _ in records['en']['examples']]
     assert names == [f for _, f, _ in records['ru']['examples']]
-    assert 'sunset-line.touchsensor.zip' in names and len(set(names)) == 7
+    assert 'sunset-line.touchsensor.zip' in names and 'pulse-cut.touchsensor.zip' in names and len(set(names)) == 8
     files = [EXAMPLES / f for f in names]
     files += [DOCS / 'north-ridge.csv', PROJECT / 'SKILL.md', PROJECT / 'SKILL.ru.md',
               DOCS / 'nodes.json', DOCS / 'nodes.ru.json']

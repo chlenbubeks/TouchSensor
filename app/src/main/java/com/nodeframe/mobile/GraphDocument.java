@@ -1064,7 +1064,7 @@ public final class GraphDocument {
         }
 
         public String[] searchNames() {
-            if (this == TOP_IMPACT) return new String[]{name(), namePrefix, title, "Cut Edit", "anime", "hit", "shake", "glitch", "manga", "аниме", "удар", "тряска", "глитч", "манга"};
+            if (this == TOP_IMPACT) return new String[]{name(), namePrefix, title, "Cut Edit", "anime", "hit", "shake", "jerk", "drag", "glitch", "manga", "аниме", "удар", "тряска", "шейк", "джерк", "драг", "глитч", "манга"};
             if (this == TOP_MONTAGE) return new String[]{name(), namePrefix, title, "Timeline editor", "sequence", "cut",
                     "clips", "crossfade", "transitions", "нарезка", "клипы", "переходы", "склейка"};
             if (this == MATH_BEAT) return new String[]{name(), namePrefix, title, "Beat CHOP", "Tap tempo", "BPM", "темп", "бит"};

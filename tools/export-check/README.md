@@ -6,6 +6,12 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.62 coverage
+
+The host suite checks sparse layer allocation and reload, shot detection, music transients and marker anchoring, timed FX, viewport constraints, parallel pixel work, sequential decode requests and reverse reads. The indexed reader tests use a decoder double. Time real decoding, preview and hardware encoding on a phone using [the device checklist](PHONE-CHECKS.md).
+
+For the eight-second Pulse Cut video and editable project set `PULSE_OUT` to an absolute output directory and run the suite. Use `PULSE_CHECK=1` to render the bundled archive or leave it unset to regenerate the archive. FFmpeg needs libx264 and AAC. Allow about 1 GiB of temporary space. Each of 240 exported frames is compared to the reverse-seek preview. Audio is a synthetic 120 BPM click track for onset tests.
+
 ## Version 1.61 coverage
 
 To rebuild the editable Sunset Line sample and silent preview, set `SUNSET_OUT` to an absolute output directory when running the host suite. This option needs FFmpeg with libx264, a desktop JDK and about 1 GiB of temporary space. `motion/SunsetArt.java` draws four original camera plates. `motion/SunsetLine.java` packs one video into the project, reopens it, renders 240 frames using the Timeline renderer and checks every frame against reverse-seek preview. Without the option, the suite still checks the packaged MP4, shot ranges, retiming, cue metadata and relinking.

@@ -222,6 +222,7 @@ final class AdvancedExport implements AutoCloseable {
                     if (Timeline.track(c) < 0 && cut.enabled(Timeline.track(c))) sound.load(c, closed::get);
                 }
                 editorRenderer = new TimelineRenderer(context, sound, true, closed::get);
+                if (!settings.turbo) editorRenderer.video.streaming(false);
                 if (settings.includeAudio) {
                     mixedAudio = sound.wave(cut, closed::get);
                     if (mixedAudio != null) projectAudio = new AudioTrack(Uri.fromFile(mixedAudio).toString(),

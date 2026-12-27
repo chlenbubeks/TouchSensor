@@ -30,7 +30,28 @@ enum CutStyle {
     NOIR("Noir", "Нуар", .95f, 470, 0, 0xffc8deff),
     HALO("Soft glow", "Сияние", .94f, 500, 0, 0xffffd6aa),
     ZOOM("Zoom blur", "Зум-блюр", .92f, 310, 0, 0xffffc793),
-    BARS("Shutter", "Затвор", .96f, 350, 0, 0xff141320);
+    BARS("Shutter", "Затвор", .96f, 350, 0, 0xff141320),
+
+    KICK("Kick shake", "Отдача", .83f, 310, 12, 0xffffb078),
+    HANDHELD("Handheld", "С рук", .78f, 1100, 0, 0xffffb078),
+    SPIN("Roll shake", "Качка", .72f, 420, 13, 0xffffb078),
+    BASS("Bass bounce", "Бас", .84f, 390, 90, 0xffffb078),
+    JITTER("Jitter", "Дрожь", .78f, 360, 24, 0xffffb078),
+    QUAKE("Quake", "Тремор", .84f, 530, 5, 0xffffb078),
+
+    DRAG("Drag blur", "Шлейф", .90f, 360, 13, 0xffa4f9e3),
+    GHOST("Ghost trail", "Фантом", .84f, 480, -12, 0xff94eaff),
+    SLITS("Slit cut", "Полосы", .89f, 340, 0, 0xffa4f9e3),
+    SNAP("Jerk snap", "Джерк", .83f, 280, -13, 0xffa4f9e3),
+    ELASTIC("Elastic", "Пружина", .83f, 510, 0, 0xffa4f9e3),
+    SCAN("Scan lock", "Развёртка", .91f, 610, 90, 0xffa4f9e3),
+
+    SORT("Pixel sort", "Сортировка", .94f, 470, 0, 0xffddbeff),
+    PRISM("Prism", "Призма", .83f, 360, 9, 0xffddbeff),
+    STARS("Star glints", "Искры", .94f, 560, 9, 0xffffefd3),
+    PIXELS("LED grid", "LED-сетка", .88f, 430, 0, 0xffddbeff),
+    DUOTONE("Duotone", "Дуотон", .98f, 380, 0, 0xffff906f),
+    LASER("Laser edge", "Лазер", .94f, 510, -14, 0xff83ffe0);
     final String en, ru;
     final float strength;
     final int ms, angle, tint;
@@ -60,9 +81,45 @@ enum CutStyle {
         return tr(en, ru);
     }
 
+    boolean shake() {
+        return this == JOLT || ordinal() >= KICK.ordinal() && ordinal() <= QUAKE.ordinal();
+    }
+
+    boolean drag() {
+        return ordinal() >= DRAG.ordinal() && ordinal() <= SCAN.ordinal();
+    }
+
+    String detailLabel() {
+        if (shake()) return tr("Frequency ×", "Частота ×");
+        return switch (this) {
+            case DRAG, GHOST -> tr("Trail length ×", "Длина шлейфа ×");
+            case SLITS, STARS -> tr("Density ×", "Плотность ×");
+            case SNAP, ELASTIC -> tr("Rebound ×", "Отскок ×");
+            case SCAN -> tr("Scan width ×", "Ширина полосы ×");
+            case SORT -> tr("Run length ×", "Длина ряда ×");
+            case PRISM -> tr("Dispersion ×", "Дисперсия ×");
+            case PIXELS -> tr("Pixel size ×", "Размер пикселя ×");
+            case DUOTONE -> tr("Contrast ×", "Контраст ×");
+            case LASER -> tr("Edge width ×", "Толщина контура ×");
+            default -> tr("Detail", "Детали");
+        };
+    }
+
     boolean hasCenter() {
         return switch (this) {
-            case PUNCH,
+            case KICK,
+                            HANDHELD,
+                            SPIN,
+                            BASS,
+                            JITTER,
+                            QUAKE,
+                            SLITS,
+                            SNAP,
+                            ELASTIC,
+                            SCAN,
+                            PRISM,
+                            LASER,
+                            PUNCH,
                             JOLT,
                             ROLL,
                             SWIPE,
@@ -82,7 +139,22 @@ enum CutStyle {
 
     boolean directed() {
         return switch (this) {
-            case JOLT,
+            case KICK,
+                            HANDHELD,
+                            SPIN,
+                            BASS,
+                            JITTER,
+                            QUAKE,
+                            DRAG,
+                            GHOST,
+                            SLITS,
+                            SNAP,
+                            ELASTIC,
+                            SCAN,
+                            PRISM,
+                            STARS,
+                            LASER,
+                            JOLT,
                             ROLL,
                             SWIPE,
                             STRETCH,
@@ -107,6 +179,12 @@ enum CutStyle {
 
     boolean seeded() {
         return this == JOLT
+                || this == HANDHELD
+                || this == JITTER
+                || this == QUAKE
+                || this == SLITS
+                || this == STARS
+                || this == SORT
                 || this == MELT
                 || this == GLITCH
                 || this == TAPE
@@ -117,7 +195,22 @@ enum CutStyle {
 
     boolean tinted() {
         return switch (this) {
-            case INK, RAYS, MANGA, STREAKS, NEON, ECHO, LIGHT, BURN, NOIR, HALO, BARS -> true;
+            case GHOST,
+                            DUOTONE,
+                            STARS,
+                            LASER,
+                            INK,
+                            RAYS,
+                            MANGA,
+                            STREAKS,
+                            NEON,
+                            ECHO,
+                            LIGHT,
+                            BURN,
+                            NOIR,
+                            HALO,
+                            BARS ->
+                    true;
             default -> false;
         };
     }

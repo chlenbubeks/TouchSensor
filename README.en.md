@@ -1,4 +1,4 @@
-# TouchSensor 1.61
+# TouchSensor 1.62
 
 [Русский](README.md) · **English**
 
@@ -14,18 +14,22 @@ Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
 
-## Cut Edit in 1.61
+## Cut Edit in 1.62
 
-Open a **Timeline** project and tap **Cut Edit** in the top bar. The phone switches to portrait. The top-left arrow returns to landscape with the same playhead, selection and undo history. To make the video itself vertical, tap the aspect ratio and select **9:16**. This changes the canvas for the whole project.
+Open **Projects → Examples → Pulse Cut · Cut Edit** for eight seconds of cuts and camera hits. The [Pulse Cut archive](examples/pulse-cut.touchsensor.zip) includes the footage and a 16-hit test track. [Sunset Line](examples/sunset-line.touchsensor.zip) is a second, silent example.
 
-For an editable example with footage included, open **Projects → Examples → Sunset Line · Cut Edit** or import the [silent Sunset Line project](examples/sunset-line.touchsensor.zip).
+In Timeline, turn the phone upright or tap **Rotate**. Turn it sideways or use the rotation icon at the top to go back. Editor settings include an auto-rotation switch. Selection and history carry over. Choose an aspect ratio such as **9:16** to resize the video itself.
 
 1. **Clip** — Drag the strip under the fixed playhead. Pinch to zoom. Tap a clip and drag its handles to trim. Hold the clip for quick actions. Tap **Move** and drag a clip to an empty slot. Tap a colored strip on the selected clip to edit that effect. Try a freeze, a short repeated fragment or reverse. Ripple edits move later clips on the same track.
-2. **Beats** — Add an audio track, then tap **Find beats** or mark beats by tapping during playback. Select a picture clip. Choose **Auto cut** to split it or **Beat FX** to animate an effect. Check the count and spacing before applying. One Undo reverses the batch.
-3. **FX** — Choose one of 24 Impact FX styles from Camera, Anime, Signal or Cinema. Tap a thumbnail to put a hit at the playhead. Open **FX stack** to edit its strength, duration, curve and timing. For supported styles, place the effect center directly on the preview.
-   **Combos** offers ten starting points. For example, Impact frame layers Punch in, Ink hit and Speed lines. Each layer is editable separately. Choose **Beats → Beat FX → Apply to** to target a clip, the whole edit or the current A–B preview loop. A sequence or range gets a single adjustment layer above the clips.
+2. **Beats** — Add an audio track, then tap **Auto beats** or mark beats by tapping during playback. Select a picture clip. Choose **Auto cut** to split it or **Beat FX** to animate an effect. Check the count and spacing before applying. One Undo reverses the batch.
+3. **FX** — Choose from 42 Impact FX styles in seven collections. Hold a card to pin it to ★. Tap a thumbnail to put a hit at the playhead. Open **FX stack** to edit its strength, duration, curve and timing. For supported styles, place the effect center directly on the preview.
+   **Combos** offers 19 starting points including Jugg, Jerk and Drag. For example, Impact frame layers Punch in, Ink hit and Speed lines. Each layer is editable separately. Choose **Beats → Beat FX → Apply to** to target a clip, the whole edit or the current A–B preview loop. A sequence or range gets a single adjustment layer above the clips.
 4. **Speed** and **Joins** — Try ten speed curves that preserve the cut points. Twelve new transitions bring the total to 20 editable transition graphs. Place two clips together on one video track, then choose a transition near their cut.
 5. **Preview** — Hold Loop to set A and B, including the frame at B. Tap the picture to play or pause. Double-tap for full screen. The loop affects preview only. Use the aspect-ratio button and **Fill → Reframe on preview** to follow a subject with keyframes. Use standard SDR export for animated crops and Impact FX.
+6. **Beats → Track** — Select the music. Tap on the waveform to mark a beat, drag a marker to move it or hold to remove it. During playback use the orange beat key. In **Detection** select the band, sensitivity and interval. Choose **Beat shake** and a style for hits across the edit. In FX, **Here** selects a different target or timing.
+7. **Speed → Twixtor** — Detect existing shot boundaries in a pre-rendered slow-motion pack. Review and nudge cuts before adding markers or splitting the clip. Optionally scan just the A–B loop. Edits preserve the original media.
+8. **Clip → Layers** — Select several assets to stack them, lift a copy or create an adjustment layer. Use **Jump to layer** to navigate long stacks. Practical playback capacity depends on available memory, effects and decoding hardware.
+9. **Performance** — Adaptive preview changes resolution only while playing. Pause to check the selected detail level. Parallel video export overlaps decode with processing when supported. Keep the same output dimensions, FPS, bitrate and codec when comparing exports.
 
 ## Try version 1.6
 
@@ -114,7 +118,7 @@ Tracks show source thumbnails and waveforms. Tap a track icon to hide video or m
 
 Choose **Projects → Timeline** for a multitrack edit or **Nodes** for a standalone graph. **New montage** still builds a Montage TOP graph. Open **Projects → Examples → Tidal Shift** to explore a [six-second animation](examples/tidal-shift.touchsensor.json) with three generated clips, two node transitions and an adjustment layer. No media files are needed.
 
-1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a graphic, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Find beats** to place or update beat markers for that clip.
+1. Set the dimensions and frame rate. Tap **＋** to add video, a photo, a graphic, a solid or audio. The last clip determines the duration. Video starts silent. Choose **Extract audio** or add an audio track from a music or video file. Select the audio clip and tap **Auto beats** to place or update beat markers for that clip.
 2. Drag clips between tracks, trim the edges or hold for quick edits. Pinch to zoom, drag dividers to resize panels and double-tap the monitor for full screen. Enable snapping under **Settings** if needed. Use **Marker** to add a colored marker.
 3. Place two clips next to each other on one video track. Select the second, open **Transition → Nodes · A → B**, scrub the blend, add a TOP and adjust its values. **Clip nodes** opens the graph for one clip. An adjustment layer processes the tracks below it.
 4. Tap one of 100 effect thumbnails, adjust strength, edit its graph, drag to reorder, copy or save a preset. Cost labels are estimates. **Color** offers four primary wheels, five-point RGB curves, selective grading, 3D `.cube` LUTs and three scopes. Draw a mask and select a high-contrast point to track translation forward. Rotation and scale are not tracked.

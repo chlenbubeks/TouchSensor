@@ -33,6 +33,7 @@ final class DeliveryFrames implements AutoCloseable {
         crop = plan.outputs.get(output);
         if (plan.cut != null) {
             renderer = new TimelineRenderer(app, sound, true, stop);
+            if (!plan.options.turbo) renderer.video.streaming(false);
             media = null;
             session = null;
         } else {

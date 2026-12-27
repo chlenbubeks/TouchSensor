@@ -469,6 +469,13 @@ final class Timeline {
                 markers.remove(i);
                 continue;
             }
+            if (m.has("samplePoint")) {
+                int pos = CutBeats.offset(c, m.optDouble("samplePoint", Double.NaN));
+                if (!CutBeats.isMusic(c) || pos < 0 || pos >= len(c)) markers.remove(i);
+                else put(m, "at", start(c) + pos);
+                continue;
+            }
+            // Legacy projects store only integer sampleFrame and use boundary rounding.
             if(c.has(Retime.FIELD)){
                 int pos=Retime.of(c).beatOffset(c,m.optInt("sampleFrame"));
                 if(pos<0||pos>=len(c))markers.remove(i);else put(m,"at",start(c)+pos);
@@ -546,7 +553,10 @@ final class Timeline {
     static float curve(JSONArray keys, float time, float base) {
         if (keys == null || keys.length() == 0) return base;
         JSONObject[] pair = around(keys, time);
-        JSONObject a = pair[0], b = pair[1];
+        return between(pair[0], pair[1], time, base);
+    }
+
+    static float between(JSONObject a, JSONObject b, float time, float base) {
         if (a == null) return f(b, "value", base);
         float v = f(a, "value", base);
         if (b == null) return v;

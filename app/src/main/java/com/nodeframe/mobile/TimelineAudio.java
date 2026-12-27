@@ -38,6 +38,8 @@ final class TimelineAudio {
         final File file;
         final int count;
         final float[][] levels;
+        // First and last non-silent stereo sample, packed at two-sample resolution.
+        final short[] edges;
         final LinkedHashMap<String,float[]> custom=new LinkedHashMap<String,float[]>(6,.75f,true){
             protected boolean removeEldestEntry(Map.Entry<String,float[]> e){return size()>4;}
         };
@@ -58,6 +60,7 @@ final class TimelineAudio {
             file = src;
             count = (int) Math.min(Integer.MAX_VALUE, src.length() / STRIDE);
             levels = new float[4][1 + (count - 1) / STEP];
+            edges = new short[levels[0].length];
             byte[] bytes = new byte[STEP * STRIDE];
             FloatFilter filter = new FloatFilter();
             try (DataInputStream in =
@@ -66,7 +69,7 @@ final class TimelineAudio {
                     if (stop.getAsBoolean()) throw new InterruptedIOException();
                     int n = Math.min(STEP, count - i * STEP);
                     in.readFully(bytes, 0, n * STRIDE);
-                    filter.process(bytes, n, levels, i);
+                    edges[i] = filter.process(bytes, n, levels, i);
                 }
             }
         }
@@ -95,6 +98,7 @@ final class TimelineAudio {
             return peak;
         }
 
+        // Keep the landscape command compatible with existing projects.
         List<Integer> beats(JSONObject clip, int fps) {
             List<Integer> result = new ArrayList<>();
             int last = -fps;
@@ -113,21 +117,32 @@ final class TimelineAudio {
             }
             return result;
         }
+
+        List<Integer> beats(
+                JSONObject clip, int fps, CutBeats.Band band, int sensitivity, int spacingMs) {
+            return CutOnsets.detect(this, clip, fps, band, sensitivity, spacingMs);
+        }
     }
 
     static final class FloatFilter {
         private final float[] bass = new float[2], mid = new float[2];
 
-        void process(byte[] bytes, int n, float[][] levels, int index) {
+        short process(byte[] bytes, int n, float[][] levels, int index) {
             // Analyse channels independently. Opposite phase stereo must not
             // disappear from the waveform or the audio-reactive controls.
             float peak = 0, lo = 0, md = 0, hi = 0;
+            int first = -1, last = -1;
             for (int k = 0; k < n * STRIDE; k += 2) {
                 int ch = (k / 2) & 1;
                 float s = ((bytes[k] & 255) | (bytes[k + 1] << 8)) / 32768f;
                 bass[ch] += .025f * (s - bass[ch]);
                 mid[ch] += .305f * (s - mid[ch]);
-                peak = Math.max(peak, Math.abs(s));
+                float amplitude = Math.abs(s);
+                peak = Math.max(peak, amplitude);
+                if (amplitude >= .003f) {
+                    if (first < 0) first = k / STRIDE;
+                    last = k / STRIDE;
+                }
                 lo += bass[ch] * bass[ch];
                 md += (mid[ch] - bass[ch]) * (mid[ch] - bass[ch]);
                 hi += (s - mid[ch]) * (s - mid[ch]);
@@ -136,6 +151,7 @@ final class TimelineAudio {
             levels[1][index] = (float) Math.sqrt(lo / (n * 2));
             levels[2][index] = (float) Math.sqrt(md / (n * 2));
             levels[3][index] = (float) Math.sqrt(hi / (n * 2));
+            return first < 0 ? 0 : (short) ((first / 2) | (((n - 1 - last) / 2) << 8));
         }
     }
 

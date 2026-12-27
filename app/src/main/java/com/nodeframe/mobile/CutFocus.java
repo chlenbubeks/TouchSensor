@@ -94,14 +94,14 @@ final class CutFocus {
                 crop
                         ? tr(
                                 "Drag the picture to reframe. Only excess width or height can move."
-                                    + " A matching aspect ratio has no excess.",
+                                        + " A matching aspect ratio has no excess.",
                                 "Потяни изображение. Сдвигается только обрезанная часть. Если"
-                                    + " пропорции совпадают, сдвиг не нужен.")
+                                        + " пропорции совпадают, сдвиг не нужен.")
                         : tr(
                                 "Touch or drag to move the crosshair. The preview isolates this"
-                                    + " stage where possible.",
+                                        + " stage where possible.",
                                 "Тяни прицел или коснись нужной точки. По возможности показан"
-                                    + " только этот этап обработки."));
+                                        + " только этот этап обработки."));
         a.action(
                 tr("Key this position", "Поставить ключ позиции"),
                 () -> {
@@ -119,9 +119,9 @@ final class CutFocus {
         a.hint(
                 tr(
                         "With keys, dragging updates the current frame. The guides are preview"
-                            + " only.",
+                                + " only.",
                         "Если уже есть ключи, движение меняет текущий кадр. Направляющие видны"
-                            + " только здесь."));
+                                + " только здесь."));
         a.monitor.invalidate();
         a.request();
     }

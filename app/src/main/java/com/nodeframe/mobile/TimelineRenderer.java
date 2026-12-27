@@ -10,6 +10,7 @@ import android.util.LruCache;
 import org.json.*;
 
 import java.io.*;
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 
@@ -50,6 +51,7 @@ final class TimelineRenderer implements AutoCloseable {
         this.export = export;
         stopping = stopped;
         video = new IndexedExportVideo(app, stopped);
+        video.streaming(export && options.mode != EngineOptions.COMPATIBLE);
         proxyDir = new File(app.getCacheDir(), "timeline-proxies");
         if (!export) {
             proxyDir.mkdirs();
@@ -65,6 +67,10 @@ final class TimelineRenderer implements AutoCloseable {
     }
 
     private final IdentityHashMap<JSONObject, String> graphKeys = new IdentityHashMap<>();
+    // Pure pulse graphs carry tiny parameter plans; keep them for the lifetime of a snapshot.
+    // They must not evict one another from the 12-session texture cache on long FX stacks.
+    private final IdentityHashMap<JSONObject, TimelineGraph.Impact> impacts = new IdentityHashMap<>();
+    private WeakReference<Bitmap> lastImpact;
     private Timeline lastProject;
     private List<JSONObject> lanes;
     private int proxies = 0;
@@ -116,7 +122,9 @@ final class TimelineRenderer implements AutoCloseable {
         boolean cover = export && !c.optBoolean("fit");
         String profile = cover ? "fill:" + w + "x" + h + ":" : "";
         String key = profile + "v3:" + options.decoder + ":" + path + "@" + edge + "#" + sample + "/" + fps;
-        Bitmap raw = image ? stills.get(key) : null;
+        long us = (long) sample * 1_000_000 / fps;
+        String cachePath=profile + path;
+        Bitmap raw = image ? stills.get(key) : seekCache.get(cachePath, us, edge, edge);
         File file = null;
         if (proxy > 0 && raw == null) {
             file =
@@ -131,9 +139,7 @@ final class TimelineRenderer implements AutoCloseable {
             if (image) raw = cover ? VideoPreview.decodeCoverImage(app, Uri.parse(path), w, h, false)
                     : VideoPreview.decodeLocalImage(app, Uri.parse(path), edge);
             else {
-                long us = (long) sample * 1000000 / fps;
-                raw = seekCache.get(profile + path, us, edge, edge);
-                if (raw == null && options.decoder != EngineOptions.SOFTWARE)
+                if (options.decoder != EngineOptions.SOFTWARE)
                     raw = cover ? video.frame(path, us / 1000, w, h, true)
                             : video.frame(path, us / 1000, edge, edge);
                 if (raw == null) {
@@ -144,7 +150,7 @@ final class TimelineRenderer implements AutoCloseable {
                     }
                     raw = movie.at(us, cover ? movie.coverEdge(w, h, false) : edge);
                 }
-                if (raw != null) seekCache.put(profile + path, us, edge, edge, raw);
+                if (raw != null) seekCache.put(cachePath, us, edge, edge, raw);
             }
             if (raw == null) throw new IOException("Media unavailable: " + c.optString("name"));
             if (file != null) {
@@ -162,6 +168,14 @@ final class TimelineRenderer implements AutoCloseable {
             }
         }
         if (image) stills.remember(key, raw);
+        else {
+            if (file!=null)seekCache.put(cachePath,us,edge,edge,raw);
+            if(video.streaming() && options.decoder!=EngineOptions.SOFTWARE
+                    && active(c,frame) && frame+1<end(c) && !c.has("freeze")){
+                int next=source(c,frame+1);
+                if (sample!=next) video.ahead(path, (long)next*1000/fps, cover?w:edge, cover?h:edge,cover);
+            }
+        }
         return raw;
     }
 
@@ -206,6 +220,7 @@ final class TimelineRenderer implements AutoCloseable {
         video.beginPicture();
         if (t != lastProject || lanes.size() != t.clips.length()) {
             graphKeys.clear();
+            impacts.clear();
             lastProject = t;
             lanes = t.ordered();
         }
@@ -217,6 +232,9 @@ final class TimelineRenderer implements AutoCloseable {
         float[] levels = audio.bands(t, at);
         Bitmap result = blank(w, h);
         if (!transparent) result.eraseColor(Color.BLACK);
+        // Drawing source-over on an opaque canvas cannot open transparent holes. Only an
+        // adjustment replaces the whole image; a final black underlay is needed in that case.
+        boolean underlay = false;
         List<JSONObject> sorted = lanes;
         layers.begin(t, sorted, at);
         for (int i = 0; i < sorted.size(); i++) {
@@ -259,8 +277,13 @@ final class TimelineRenderer implements AutoCloseable {
                                     .05f);
             } else layer = clip(t, c, at, result, w, h, levels);
             if ("adjust".equals(c.optString("kind"))) {
-                // Never hand a graph cache entry to Media3, which may recycle the queued image.
-                if (layer != result) result = layer.copy(Bitmap.Config.ARGB_8888, true);
+                if (layer != result) {
+                    // ImpactRaster outputs are private allocations. Anything else might be a
+                    // cached graph input, which must not be recycled by the encoder.
+                    result = lastImpact != null && lastImpact.get() == layer && layer.isMutable()
+                            ? layer : layer.copy(Bitmap.Config.ARGB_8888, true);
+                    underlay = true;
+                }
             } else if (MotionLayers.enabled(c)) {
                 JSONObject source = layers.mask(c);
                 Bitmap matte = source == null ? null : clip(t, source, at, result, w, h, levels);
@@ -272,7 +295,7 @@ final class TimelineRenderer implements AutoCloseable {
         }
         if (!result.isMutable()) result = result.copy(Bitmap.Config.ARGB_8888, true);
         if(!transparent) {
-            new Canvas(result).drawColor(Color.BLACK, PorterDuff.Mode.DST_OVER);
+            if (underlay) new Canvas(result).drawColor(Color.BLACK, PorterDuff.Mode.DST_OVER);
             result.setHasAlpha(false);
         }
         return result;
@@ -368,10 +391,32 @@ final class TimelineRenderer implements AutoCloseable {
     private Bitmap effectRange(JSONArray fx, int start, int count, Bitmap cur, int clock, int fps,
                                float[] bands) throws IOException {
         int stop = fx == null ? 0 : Math.min(count, fx.length());
+        if (stop <= start) return cur;
         boolean exact = options.mode == EngineOptions.AUTO;
         boolean batch = options.mode != EngineOptions.COMPATIBLE && GpuChain.available(exact)
                 && (!exact || (long) cur.getWidth() * cur.getHeight() >= 65536);
         for (int j = start; j < stop;) {
+            JSONObject current = fx.optJSONObject(j);
+            if (current.optBoolean("off")) {
+                j++;
+                continue;
+            }
+            if (current.has("cutNode")) {
+                float strength = clamp(value(current, "mix", 1, clock, bands));
+                if (strength == 0) {
+                    j++;
+                    continue;
+                }
+                TimelineGraph.Impact pulse = impact(current);
+                if (pulse != null) {
+                    Bitmap out = pulse.render(current, cur, clock, fps, bands);
+                    Bitmap mixed = mix(cur, out, strength);
+                    if (mixed != cur) lastImpact = new WeakReference<>(mixed);
+                    cur = mixed;
+                    j++;
+                    continue;
+                }
+            }
             if (batch && j + 1 < stop) {
                 List<GraphDocument.Step> steps = new ArrayList<>();
                 int end = j;
@@ -379,6 +424,7 @@ final class TimelineRenderer implements AutoCloseable {
                     JSONObject spec = fx.optJSONObject(end);
                     if (spec == null || spec.optBoolean("off") || spec.optBoolean("fitMedia")
                             || !(value(spec, "mix", 1, clock, bands) >= 1)
+                            || (spec.has("cutNode") && impact(spec) != null)
                             || !graphFor(spec).appendSteps(steps, clock, bands, exact)) break;
                     end++;
                 }
@@ -464,6 +510,17 @@ final class TimelineRenderer implements AutoCloseable {
         return renderEffect(spec, src, b, p, offset, fps, bands, power, src);
     }
 
+    private TimelineGraph.Impact impact(JSONObject spec) {
+        if (impacts.containsKey(spec)) return impacts.get(spec);
+        // Do not turn a large array of timed keys into a JSON string for the session-cache key.
+        TimelineGraph.Impact pulse;
+        try (TimelineGraph graph = new TimelineGraph(app, spec)) {
+            pulse = graph.directImpact();
+        }
+        impacts.put(spec, pulse);
+        return pulse;
+    }
+
     private TimelineGraph graphFor(JSONObject spec) {
         String key = graphKeys.computeIfAbsent(spec, JSONObject::toString);
         TimelineGraph graph = graphs.get(key);
@@ -492,13 +549,24 @@ final class TimelineRenderer implements AutoCloseable {
                         src.getWidth(),
                         src.getHeight(),
                         false);
-        return power >= 1
-                ? out
-                : MontagePixels.blend(normal, out, Montage.Transition.DISSOLVE, power, 0);
+        return mix(normal, out, power);
+    }
+
+    private static Bitmap mix(Bitmap normal, Bitmap out, float power) {
+        if (power >= 1) return out;
+        // Blending a picture with itself is the identity. Keep the original conversion path
+        // for wide-gamut or non-ARGB inputs that are normalized by MontagePixels.
+        if (normal == out && out.getConfig() == Bitmap.Config.ARGB_8888
+                && (android.os.Build.VERSION.SDK_INT < 26 || out.getColorSpace() != null
+                && out.getColorSpace().isSrgb())) return out;
+        return MontagePixels.blend(normal, out, Montage.Transition.DISSOLVE, power, 0);
     }
 
     @Override
     public void close() {
+        impacts.clear();
+        graphKeys.clear();
+        lastImpact = null;
         seekCache.clear();
         video.close();
         graphs.evictAll();

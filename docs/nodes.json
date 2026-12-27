@@ -4668,7 +4668,7 @@
         {
           "default": 0,
           "min": 0,
-          "max": 23,
+          "max": 41,
           "index": 0,
           "step": 1,
           "label": "Style",
@@ -4696,7 +4696,25 @@
             "Noir",
             "Soft glow",
             "Zoom blur",
-            "Shutter"
+            "Shutter",
+            "Kick shake",
+            "Handheld",
+            "Roll shake",
+            "Bass bounce",
+            "Jitter",
+            "Quake",
+            "Drag blur",
+            "Ghost trail",
+            "Slit cut",
+            "Jerk snap",
+            "Elastic",
+            "Scan lock",
+            "Pixel sort",
+            "Prism",
+            "Star glints",
+            "LED grid",
+            "Duotone",
+            "Laser edge"
           ]
         },
         {
@@ -11408,5 +11426,5 @@
     }
   ],
   "language": "en",
-  "version": "1.61"
+  "version": "1.62"
 }

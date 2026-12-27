@@ -71,6 +71,8 @@ final class StudioIcon extends Drawable {
         LOOP,
         VELOCITY,
         PULSE,
+        SHAKE,
+        ROTATE,
         SCAN,
         GRIP
     }
@@ -249,6 +251,24 @@ final class StudioIcon extends Drawable {
                 line.cubicTo(16, 5, 12, 17, 22, 17);
                 c.drawPath(line, pen);
                 c.drawCircle(11, 5, 2, pen);
+            }
+            case ROTATE -> {
+                c.save(); c.rotate(36,12,12);
+                c.drawRoundRect(7.8f,5,16.2f,19,2,2,pen);
+                c.restore();
+                c.drawArc(1.5f,1.5f,22.5f,22.5f,190,68,false,pen);
+                path(c,1.1f,6,1.5f,10,5.5f,9);
+                c.drawArc(1.5f,1.5f,22.5f,22.5f,10,68,false,pen);
+                path(c,22.9f,18,22.5f,14,18.5f,15);
+            }
+            case SHAKE -> {
+                c.save();
+                c.rotate(-12,12,12);
+                c.drawRoundRect(6,5,18,19,3,3,pen);
+                path(c, 9.5f,13,11.5f,10,13,14,15,11);
+                c.restore();
+                path(c,3,8,2,12,4,16);
+                path(c,20,7,22,11,21,15);
             }
             case PULSE -> path(c, 2, 12, 5, 12, 8, 6, 12, 19, 16, 3, 19, 12, 22, 12);
             case SCAN -> {

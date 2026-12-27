@@ -325,13 +325,14 @@ public final class TimelineDeviceCheck extends Instrumentation {
                     .putExtra("timeline", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             TimelineActivity a = (TimelineActivity) startActivitySync(launch);
             try {
+                ui(()->a.rotation.stop());
                 awaitUi("initial landscape", () -> settled(a, false));
                 ui(() -> {
                     a.select(a.project.byId(shot));
                     put(a.clip(), "color", original);
                     a.changed();
                     a.seek(16);
-                    click(a.topbar, "Cut Edit");
+                    click(a.topbar, tr("Rotate","Поворот"));
                 });
                 awaitUi("portrait deck", () -> settled(a, true)
                         && a.cut.deck.root.isShown() && a.cut.deck.root.getHeight() > 0);
@@ -375,7 +376,7 @@ public final class TimelineDeviceCheck extends Instrumentation {
                     check(new CutLoop(7, 61).equals(a.cut.loopForPlayback()) && a.frame == 7,
                             "preview range");
                     a.seek(16);
-                    click(a.column, tr("Back to Timeline", "Назад в Timeline"));
+                    click(a.column, tr("Rotate","Поворот"));
                 });
                 awaitUi("return to landscape", () -> settled(a, false) && a.topbar.isShown());
                 ui(() -> {

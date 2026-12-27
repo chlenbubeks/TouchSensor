@@ -7,6 +7,7 @@ import static com.nodeframe.mobile.Timeline.*;
 import android.content.Context;
 import android.graphics.Bitmap;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
@@ -195,6 +196,7 @@ final class TimelineGraph implements AutoCloseable {
     final TopProgram program;
     final JSONObject effect;
     final Map<String, float[]> values = new HashMap<>();
+    private final Map<String, Parameters> parameters = new HashMap<>();
     private final List<TopProgram.Operation> linear;
 
     TimelineGraph(Context ctx, JSONObject effect) {
@@ -206,6 +208,13 @@ final class TimelineGraph implements AutoCloseable {
                     && n.type != OUTPUT
                     && !Arrays.asList(LIBRARY).contains(n.type)
                     && !Arrays.asList(EXTRA).contains(n.type)) throw invalid();
+            if (!n.parameters().isEmpty() || n.type == TRANSFORM) {
+                Parameters params = new Parameters(effect, n);
+                if (params.values.length > 0) {
+                    parameters.put(n.id, params);
+                    values.put(n.id, params.values);
+                }
+            }
         }
         program = TopProgram.compile(doc, doc.outputId());
         if (program == null)
@@ -241,29 +250,123 @@ final class TimelineGraph implements AutoCloseable {
         if (linear.isEmpty() || steps.size() + linear.size() > 24) return false;
         for (TopProgram.Operation op : linear) if (!GpuChain.accepts(op, exact)) return false;
         for (TopProgram.Operation op : linear)
-            steps.add(op.step.withValues(sample(op.id, op.step, time, bands)));
+            steps.add(op.step.withValues(parameters.get(op.id).sample(effect, time, bands, 0)));
         return true;
     }
 
-    private float[] sample(String id, GraphDocument.Step step, int time, float[] bands) {
-        float[] v = new float[step.valueCount()];
-        for (int i = 0; i < v.length; i++)
-            v[i] = value(effect, id + "." + i, step.value(i), time, bands);
-        return v;
+    /*
+     * A renderer works on an immutable project snapshot and a single worker thread. Resolve node
+     * names, parameter names and clock indexes once. Both GPU chains and normal graph rendering
+     * consume a copy of the sampled values (Step.withValues clones the array).
+     */
+    private static final class Parameters {
+        final GraphDocument.Step step;
+        final String[] names;
+        final float[] values;
+        final JSONArray[] ordered;
+        final boolean progress;
+
+        Parameters(JSONObject spec, GraphDocument.Node node) {
+            step = new GraphDocument.Step(node);
+            progress = node.type == MATH_CONSTANT && node.name().equals("Progress");
+            int count = step.valueCount();
+            values = new float[count];
+            names = new String[count];
+            ordered = new JSONArray[count];
+            JSONObject curves = spec.optJSONObject("curves");
+            for (int i = 0; i < count; i++) {
+                names[i] = node.id + "." + i;
+                if (curves == null) continue;
+                JSONArray keys = curves.optJSONArray(names[i]);
+                if (keys != null && keys.length() > 2 && sorted(keys)) ordered[i] = keys;
+            }
+        }
+
+        private static boolean sorted(JSONArray keys) {
+            int previous = 0;
+            for (int i = 0; i < keys.length(); i++) {
+                JSONObject key = keys.optJSONObject(i);
+                if (key == null) return false;
+                int at = key.optInt("frame");
+                if (i != 0 && at <= previous) return false;
+                previous = at;
+            }
+            return true;
+        }
+
+        private float read(JSONObject spec, int i, int time, float[] bands) {
+            JSONArray keys = ordered[i];
+            if (keys == null || spec.has("xyRoutes") || spec.has("bands")
+                    || spec.optJSONObject("curves") == null
+                    || spec.optJSONObject("curves").optJSONArray(names[i]) != keys) {
+                return value(spec, names[i], step.value(i), time, bands);
+            }
+            // Same float time comparison and easing as Timeline.curve, even for long clips.
+            // Unsorted, duplicate or externally driven keys use the regular evaluator above.
+            float frame = time;
+            int lo = 0, hi = keys.length();
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (keys.optJSONObject(mid).optInt("frame") <= frame) lo = mid + 1;
+                else hi = mid;
+            }
+            return between(lo == 0 ? null : keys.optJSONObject(lo - 1),
+                    lo == keys.length() ? null : keys.optJSONObject(lo), frame,
+                    f(spec, names[i], step.value(i)));
+        }
+
+        float[] sample(JSONObject spec, int time, float[] bands, int from) {
+            for (int i = from; i < values.length; i++) values[i] = read(spec, i, time, bands);
+            return values;
+        }
+    }
+
+    /**
+     * An Impact card can have thousands of keys but needs no texture session between frames.
+     * Verify the compiled ports, not the editor's cutNode hint. A customized graph, additional
+     * processing, expression or non-default output must use the full evaluator.
+     */
+    static final class Impact {
+        private final Parameters slots;
+
+        private Impact(Parameters slots) {
+            this.slots = slots;
+        }
+
+        Bitmap render(JSONObject spec, Bitmap input, int time, int fps, float[] bands) {
+            float[] values = slots.values;
+            values[2] = slots.read(spec, 2, time, bands);
+            if (values[2] <= 0) return input;
+            values[1] = slots.read(spec, 1, time, bands);
+            if (values[1] <= 0) return input;
+            values[0] = slots.read(spec, 0, time, bands);
+            slots.sample(spec, time, bands, 3);
+            return TopEdit.apply(input, slots.step.withValues(values), time * 1000L / fps);
+        }
+    }
+
+    Impact directImpact() {
+        Parameters found = null;
+        for (TopProgram.Operation op = program.root; op != null; op = op.inputs.get(0)) {
+            if (!op.bindings.isEmpty() || op.common[0] >= .5f || op.common[1] > 0
+                    || op.common[2] > 0 || op.common[5] != 1) return null;
+            if (op.step.type == IMAGE) {
+                return found != null && "clip:A".equals(op.uri) ? new Impact(found) : null;
+            }
+            if (op.inputs.size() != 1) return null;
+            if (op.step.type == OUTPUT || op.step.type == NULL) continue;
+            if (op.step.type != TOP_IMPACT || found != null) return null;
+            found = parameters.get(op.id);
+            if (found == null) return null;
+        }
+        return null;
     }
 
     Bitmap render(Bitmap a, Bitmap b, float progress, int time, int fps, float[] bands, String node)
             throws IOException {
-        values.clear();
-        for (GraphDocument.Node n : doc.nodes()) {
-            if (n.type == MATH_CONSTANT && n.name().equals("Progress")) {
-                float[] v = new float[n.parameters().size()];
-                v[0] = progress;
-                values.put(n.id, v);
-            } else if (!n.parameters().isEmpty() || n.type == TRANSFORM) {
-                float[] v = sample(n.id, new GraphDocument.Step(n), time, bands);
-                if (v.length > 0) values.put(n.id, v);
-            }
+        for (Parameters p : parameters.values()) {
+            if (p.progress) p.values[0] = progress;
+            else p.sample(effect, time, bands, 0);
         }
         TopProgram plan = node == null ? program : TopProgram.compile(doc, node);
         if (plan == null) return a;

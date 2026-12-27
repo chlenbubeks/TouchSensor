@@ -287,9 +287,9 @@ final class CutPanels {
         a.hint(
                 tr(
                         "The cut stays in place. To change the source range or retime extracted"
-                            + " audio, open Keyframes.",
+                                + " audio, open Keyframes.",
                         "Стык остаётся на месте. Чтобы изменить диапазон исходника или перенести"
-                            + " скорость на извлечённый звук, открой «Ключи»."));
+                                + " скорость на извлечённый звук, открой «Ключи»."));
         a.action(
                 tr("Another shape", "Другая кривая"),
                 () ->
@@ -407,18 +407,17 @@ final class CutPanels {
         a.hint(
                 tr(
                         "Mark A, scrub to the last frame, then mark B. The loop is for preview"
-                            + " only.",
+                                + " only.",
                         "Поставь A, промотай до последнего кадра и поставь B. Цикл действует только"
-                            + " в предпросмотре."));
+                                + " в предпросмотре."));
     }
 
-    void detect() {
+    private CutBeats.Band band = CutBeats.Band.FULL;
+    private int sensitivity = 50, intervalMs = 180;
+
+    void musicPicker() {
         a.pause();
-        if (finding) {
-            a.message(tr("Analyzing audio…", "Анализ звука…"));
-            return;
-        }
-        ArrayList<JSONObject> sources = new ArrayList<>();
+        List<JSONObject> sources = new ArrayList<>();
         List<String> options = new ArrayList<>();
         for (JSONObject c : a.project.ordered())
             if (track(c) < 0) {
@@ -431,34 +430,161 @@ final class CutPanels {
                                 + "  ·  "
                                 + a.project.time(start(c)));
             }
-        if (sources.isEmpty()) {
-            a.message(
-                    tr(
-                            "Add audio or a video soundtrack first",
-                            "Сначала добавь аудио или звуковую дорожку из видео"));
-            a.pick(TimelineActivity.AUDIO);
-        } else if (sources.size() == 1) detect(sources.get(0));
-        else
-            a.choices(
-                    tr("Find beats in", "Искать биты в"),
-                    options.toArray(new String[0]),
-                    i -> detect(sources.get(i)));
+        JSONObject visual = CutOps.atPicture(a.project, a.lane, a.frame);
+        if (CutBeats.isMusic(visual))
+            options.add(tr("Extract audio", "Извлечь звук") + " · " + visual.optString("name"));
+        options.add(tr("+ Add audio from file", "+ Звук из файла"));
+        a.choices(
+                tr("Music track", "Музыкальная дорожка"),
+                options.toArray(new String[0]),
+                i -> {
+                    if (i < sources.size()) {
+                        JSONObject c = sources.get(i);
+                        if (a.project.index(c) < 0) return;
+                        a.select(c);
+                        owner.deck.openMusic(c);
+                    } else if (i == options.size() - 1) a.pick(TimelineActivity.AUDIO);
+                    else if (a.project.index(visual) >= 0) a.extractAudio(visual);
+                });
+    }
+
+    private JSONObject audioSource() {
+        JSONObject c = owner.deck.rhythm.visibleClip();
+        if (c == null) musicPicker();
+        return c;
+    }
+
+    private void saveSettings() {
+        a.getSharedPreferences("cut-tools", 0)
+                .edit()
+                .putInt("sensitivity", sensitivity)
+                .putInt("spacing", intervalMs)
+                .putInt("band", band.ordinal())
+                .apply();
+    }
+
+    void loadSettings() {
+        android.content.SharedPreferences prefs = a.getSharedPreferences("cut-tools", 0);
+        sensitivity = Math.max(0, Math.min(100, prefs.getInt("sensitivity", 50)));
+        intervalMs = Math.max(40, Math.min(2000, prefs.getInt("spacing", 180)));
+        band = CutBeats.Band.values()[Math.max(0, Math.min(2, prefs.getInt("band", 0)))];
+    }
+
+    void detection() {
+        a.pause();
+        JSONObject c = audioSource();
+        if (c == null) return;
+        a.panel(tr("Auto beats", "Автобиты"));
+        a.action(
+                "A" + (-track(c)) + " · " + c.optString("name"),
+                () -> {
+                    a.closePanel();
+                    musicPicker();
+                });
+        LinearLayout row = a.layout(true);
+        for (CutBeats.Band value : CutBeats.Band.values()) {
+            TextView choice =
+                    a.button(
+                            value.label(),
+                            value == band,
+                            () -> {
+                                band = value;
+                                saveSettings();
+                                detection();
+                            });
+            choice.setSingleLine(false);
+            choice.setMaxLines(2);
+            choice.setTextSize(11);
+            choice.setPadding(a.dp(2), 0, a.dp(2), 0);
+            cell(a, row, choice, 42, 4);
+        }
+        a.row(row, 42);
+        // Keep detection preferences outside the project's undo stack.
+        detectionSlider(
+                tr("Sensitivity", "Чувствительность"), 0, 100, sensitivity, n -> sensitivity = n);
+        detectionSlider(
+                tr("Min. gap, ms", "Интервал, мс"), 40, 2000, intervalMs, n -> intervalMs = n);
+        pair(
+                tr("Detect", "Найти"),
+                true,
+                () -> {
+                    a.closePanel();
+                    detect(c);
+                },
+                tr("Reset", "Сбросить"),
+                false,
+                () -> {
+                    band = CutBeats.Band.FULL;
+                    sensitivity = 50;
+                    intervalMs = 180;
+                    saveSettings();
+                    detection();
+                });
+        a.hint(
+                tr(
+                        "Replaces automatic beats on this track. Hand-placed beats stay.",
+                        "Обновятся автоматические метки этого клипа. Ручные останутся."));
+    }
+
+    private void detectionSlider(
+            String label, int lo, int hi, int current, java.util.function.IntConsumer apply) {
+        LinearLayout box = a.layout(false);
+        TextView value = a.text(label + "   " + current, 13, WHITE);
+        value.setPadding(a.dp(12), 0, a.dp(8), 0);
+        box.addView(value, -1, a.dp(24));
+        android.widget.SeekBar bar = new android.widget.SeekBar(a);
+        bar.setContentDescription(label);
+        bar.setMax(hi - lo);
+        bar.setProgress(current - lo);
+        bar.setOnSeekBarChangeListener(
+                new android.widget.SeekBar.OnSeekBarChangeListener() {
+                    public void onStartTrackingTouch(android.widget.SeekBar b) {}
+
+                    public void onStopTrackingTouch(android.widget.SeekBar b) {
+                        saveSettings();
+                    }
+
+                    public void onProgressChanged(android.widget.SeekBar b, int v, boolean user) {
+                        if (user) {
+                            apply.accept(v + lo);
+                            value.setText(
+                                    String.format(AppLanguage.locale(), "%s   %d", label, v + lo));
+                        }
+                    }
+                });
+        box.addView(bar, -1, a.dp(32));
+        a.row(box, 56);
+    }
+
+    void detect() {
+        a.pause();
+        JSONObject c = audioSource();
+        if (c != null) detect(c);
     }
 
     private void detect(JSONObject c) {
-        if (a.sound.get(c) == null) {
-            a.message(tr("Audio is loading", "Звук ещё загружается"));
+        if (finding) {
+            a.message(tr("Analyzing audio…", "Анализ звука…"));
             return;
         }
+        if (a.project.index(c) < 0) return;
+        saveSettings();
+        owner.deck.rhythm.select(c);
         Timeline t = a.project;
         String original = c.toString();
-        TimelineAudio.Sound sound = a.sound.get(c);
+        int strength = sensitivity, gapMs = intervalMs;
+        CutBeats.Band mode = band;
         finding = true;
-        a.message(tr("Analyzing audio…", "Анализ звука…"));
+        a.message(tr("Analyzing audio", "Анализ звука") + " · " + mode.label());
         a.io.execute(
                 () -> {
                     try {
-                        List<Integer> positions = sound.beats(parse(original), t.fps);
+                        JSONObject copy = parse(original);
+                        // This runs behind any outstanding decode on the same IO executor.
+                        a.sound.load(copy, () -> a.destroyed);
+                        if (a.destroyed) return;
+                        List<Integer> positions =
+                                a.sound.get(copy).beats(copy, t.fps, mode, strength, gapMs);
                         a.main.post(
                                 () -> {
                                     finding = false;
@@ -475,29 +601,61 @@ final class CutPanels {
                                     if (positions.isEmpty()) {
                                         a.message(
                                                 tr(
-                                                        "No beats detected. Tap to place them.",
-                                                        "Биты не найдены. Расставь их касаниями."));
+                                                        "No beats found. Raise sensitivity.",
+                                                        "Биты не найдены. Повысь"
+                                                            + " чувствительность."));
                                         return;
                                     }
                                     a.pause();
                                     target = CutOps.Targets.BEATS;
                                     a.installBeats(c, positions);
                                 });
-                    } catch (RuntimeException failure) {
+                    } catch (Exception e) {
                         a.main.post(
                                 () -> {
                                     finding = false;
-                                    if (!a.destroyed) a.fail(failure);
+                                    if (!a.destroyed) a.fail(e);
                                 });
                     }
                 });
     }
 
+    void moveBeat(int delta) {
+        a.pause();
+        JSONObject source = owner.deck.rhythm.music(a.frame);
+        int radius = Math.max(1, a.project.fps / 5);
+        JSONObject m = CutBeats.nearest(a.project, source, a.frame, radius);
+        if (m == null && source != null) {
+            JSONObject global = CutBeats.nearest(a.project, null, a.frame, radius);
+            if (global != null && !global.has("source")) m = global;
+        }
+        if (m == null) {
+            a.message(tr("Tap a beat first", "Сначала коснись бита"));
+            return;
+        }
+        int at = m.optInt("at") + delta;
+        if (delta == 0 ? CutBeats.remove(a.project, m) : CutBeats.move(a.project, m, at)) {
+            a.changed();
+            a.seek(at);
+        } else
+            a.message(tr("Beat outside clip or position taken", "За краем клипа или кадр занят"));
+    }
+
     void clearTaps() {
         a.pause();
-        int n = CutOps.clearTaps(a.project);
-        if (n > 0) a.changed();
-        a.message(tr("Removed taps", "Удалено ручных битов") + " · " + n);
+        JSONObject c = owner.deck.rhythm.visibleClip();
+        a.choices(
+                c == null ? tr("Clear beats", "Убрать биты") : c.optString("name"),
+                new String[] {
+                    tr("Automatic beats", "Автоматические биты"),
+                    tr("Hand-placed beats", "Ручные биты"),
+                    tr("Both types", "Оба вида")
+                },
+                i -> {
+                    int n = CutBeats.clear(a.project, c, i != 0, i != 1);
+                    if (n > 0) a.changed();
+                    a.message(tr("Removed beats", "Удалено битов") + " · " + n);
+                });
     }
 
     void beatCuts() {
@@ -535,6 +693,15 @@ final class CutPanels {
         if (c == null) return;
         if (effect != null && !fx.attached(effect)) return;
         a.panel(split ? tr("Cut on beats", "Нарезка по битам") : tr("Beat FX", "FX по битам"));
+        JSONObject music = owner.deck.rhythm.selected();
+        if (target == CutOps.Targets.BEATS && music != null) {
+            a.action(
+                    "A" + (-track(music)) + " · " + music.optString("name") + "  ×",
+                    () -> {
+                        owner.deck.rhythm.select(null);
+                        beatPanel(effect, split, scope);
+                    });
+        }
         String[] names =
                 Arrays.stream(CutOps.Targets.values())
                         .map(CutOps.Targets::label)
@@ -589,7 +756,9 @@ final class CutPanels {
                                 }));
         int[] points;
         try {
-            points = CutOps.points(a.project, c, target, stride, gap, split);
+            points =
+                    CutOps.points(
+                            a.project, c, target, stride, gap, split, owner.deck.rhythm.selected());
             if (split) CutOps.checkSplits(c, points.length);
         } catch (IllegalArgumentException e) {
             a.hint(e.getMessage());
@@ -599,9 +768,9 @@ final class CutPanels {
             a.hint(
                     tr(
                             "No points in this clip. Add beats, select a different source or reduce"
-                                + " the gap.",
+                                    + " the gap.",
                             "В клипе нет подходящих точек. Добавь биты, смени источник или уменьши"
-                                + " зазор."));
+                                    + " зазор."));
             pair(
                     tr("Detect beats", "Найти биты"),
                     false,
@@ -641,18 +810,18 @@ final class CutPanels {
                         ? tr(
                                 "Only this clip will be split. Undo restores all cuts at once.",
                                 "Разрезы только на выбранном клипе. Отмена уберёт их одним"
-                                    + " действием.")
+                                        + " действием.")
                         : overlay
                                 ? tr(
                                         "Adds an adjustment layer above the clips. Original clips"
-                                            + " stay intact.",
+                                                + " stay intact.",
                                         "Добавится корректирующий слой поверх клипов. Исходные"
-                                            + " клипы сохранятся.")
+                                                + " клипы сохранятся.")
                                 : tr(
                                         "Hits become editable keys. Moving markers later does not"
-                                            + " move the keys.",
+                                                + " move the keys.",
                                         "Акценты станут ключами. Перенос меток после применения не"
-                                            + " сдвигает ключи."));
+                                                + " сдвигает ключи."));
     }
 
     void addEffect(CutStyle style) {
@@ -836,53 +1005,64 @@ final class CutPanels {
                 a.hint(
                         tr(
                                 "Move the part that spills outside the frame. Only the cropped axis"
-                                    + " moves.",
+                                        + " moves.",
                                 "Выбери, какая часть исходника останется видимой. Смещается только"
-                                    + " обрезанная сторона."));
+                                        + " обрезанная сторона."));
             }
         }
         a.action(tr("Custom size", "Свой размер"), a::settings);
         a.hint(
                 tr(
                         "Size affects the whole project. Switching to Cut Edit alone keeps the"
-                            + " original size.",
+                                + " original size.",
                         "Размер меняется во всём проекте. Сам вход в Cut Edit сохраняет исходный"
-                            + " формат."));
+                                + " формат."));
     }
 
     void help() {
         a.panel("Cut Edit");
         a.hint(
                 tr(
+                        "Beats · Tap the waveform to mark. Drag a diamond to move it. Hold to"
+                            + " delete. Tap A1 to change music.",
+                        "Биты · Коснись волны для метки. Перетащи ромб для сдвига, удерживай для"
+                            + " удаления. Нажми A1 для выбора музыки."));
+        a.hint(
+                tr(
+                        "FX · Hold a style to save it. Tap Here to sync to beats.",
+                        "FX · Удерживай стиль для добавления в избранное. Кнопка «Здесь»"
+                            + " переключает синхронизацию с битами."));
+        a.hint(
+                tr(
                         "Clip → Move enables one drag to a free space or another track. Tap a"
-                            + " colored stripe on a selected clip to edit its effect.",
+                                + " colored stripe on a selected clip to edit its effect.",
                         "«Клип → Сдвинуть» разрешает один перенос в свободное место или на другую"
-                            + " дорожку. Нажми на цветную полоску выбранного клипа для правки"
-                            + " эффекта."));
+                                + " дорожку. Нажми на цветную полоску выбранного клипа для правки"
+                                + " эффекта."));
         a.hint(
                 tr(
                         "Swipe a clip to scrub under the cursor. Pinch to zoom. Tap a clip and drag"
-                            + " its handles to trim. Hold it for quick actions.",
+                                + " its handles to trim. Hold it for quick actions.",
                         "Веди клипы под курсором, масштабируй двумя пальцами. Коснись клипа и тяни"
-                            + " за ручки, чтобы обрезать. Удерживай для меню."));
+                                + " за ручки, чтобы обрезать. Удерживай для меню."));
         a.hint(
                 tr(
                         "Tap the picture to play or pause. Double-tap for full screen. Hold the"
-                            + " frame arrows to jump between cuts. Hold Loop for A–B.",
+                                + " frame arrows to jump between cuts. Hold Loop for A–B.",
                         "Касание кадра запускает и останавливает просмотр, двойное раскрывает его."
-                            + " Удерживай стрелки для перехода к стыкам или значок цикла для"
-                            + " A–B."));
+                                + " Удерживай стрелки для перехода к стыкам или значок цикла для"
+                                + " A–B."));
         a.hint(
                 tr(
                         "Add music on Beats. Tap along as it plays, or analyze an audio clip."
-                            + " Choose Auto cut or Beat FX on a picture clip.",
+                                + " Choose Auto cut or Beat FX on a picture clip.",
                         "На вкладке «Биты» добавь музыку. Ставь биты в такт или выбери анализ"
-                            + " аудио. На видеоклипе нажми «Нарезка» или «FX по битам»."));
+                                + " аудио. На видеоклипе нажми «Нарезка» или «FX по битам»."));
         a.hint(
                 tr(
                         "Undo reverses a whole batch. Hold Undo for saved versions. Tap the"
-                            + " top-left arrow to return to Timeline.",
+                                + " top-left arrow to return to Timeline.",
                         "Одно нажатие отменяет всю серию правок. Удерживай отмену для истории."
-                            + " Стрелка слева сверху вернёт в Timeline."));
+                                + " Стрелка слева сверху вернёт в Timeline."));
     }
 }

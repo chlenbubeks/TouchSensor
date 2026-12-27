@@ -75,6 +75,16 @@ public final class TimelineActivity extends Activity {
     TimelineTools tools;
     final EditLab lab=new EditLab(this);
     final CutWorkspace cut = new CutWorkspace(this);
+    CutRotation rotation;
+    private final PreviewPace pace = new PreviewPace();
+    private boolean adaptive = true, parallel = true;
+    static final int LAYER_MEDIA=118;
+    void rotateWorkspace(){
+        rotation.manual();
+        boolean resume=playing;
+        cut.set(!cut.active);
+        if(resume&&!playing)toggle();
+    }
     private CutLoop playbackLoop;
     final TimelineMotion graphics = new TimelineMotion(this);
     final TimelineSceneShelf scenes = new TimelineSceneShelf(this);
@@ -113,6 +123,9 @@ public final class TimelineActivity extends Activity {
         }
         current = project.data.toString();
         SharedPreferences prefs = getSharedPreferences("timeline-layout", MODE_PRIVATE);
+        rotation=new CutRotation(this,prefs.getBoolean("auto-rotate",true));
+        adaptive=prefs.getBoolean("adaptive",true);
+        parallel=prefs.getBoolean("fast-export",true);
         snap = prefs.getBoolean("snap", false);
         panelRatio = prefs.getFloat("panel", .36f);
         stripRatio = prefs.getFloat("strip", .36f);
@@ -131,7 +144,11 @@ public final class TimelineActivity extends Activity {
         tools = new TimelineTools(this);
         build();
         cut.restore(saved);
-        if(saved==null&&getIntent().getBooleanExtra("cut_edit",false))cut.set(true);
+        if(saved==null&&getIntent().getBooleanExtra("cut_edit",false)){
+            rotation.manual();
+            if(getIntent().getBooleanExtra("beat_deck",false)) cut.deck.index=2;
+            cut.set(true);
+        }
         immersive();
         loadAudio();
     }
@@ -184,6 +201,7 @@ public final class TimelineActivity extends Activity {
         super.onStart();
         started = true;
         if (project != null) {
+            rotation.start();
             request();
             main.post(poll);
         }
@@ -192,6 +210,7 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onStop() {
         started = false;
+        if(rotation!=null)rotation.stop();
         getSharedPreferences("timeline-layout", MODE_PRIVATE)
                 .edit()
                 .putBoolean("snap", snap)
@@ -246,7 +265,7 @@ public final class TimelineActivity extends Activity {
             return;
         }
         if (cut.active) {
-            cut.set(false);
+            rotateWorkspace();
             return;
         }
         if (needsSave) {
@@ -408,13 +427,14 @@ public final class TimelineActivity extends Activity {
                     else settings();
                 });
         weight(topbar, identity);
-        TextView portrait = button("Cut Edit", false, () -> cut.set(true));
+        TextView portrait = button(tr("Rotate","Поворот"), false, this::rotateWorkspace);
         portrait.setTypeface(MEDIUM);
         portrait.setTextColor(TEAL);
         portrait.setTextSize(12);
         portrait.setBackground(ripple(this, 0xff17342f, 12));
-        portrait.setContentDescription(tr("Cut Edit · Portrait editor", "Cut Edit · Вертикальный монтаж"));
-        glyph(portrait, PHONE, TEAL, 17);
+        portrait.setContentDescription(tr("Rotate","Поворот"));
+        portrait.setOnLongClickListener(v->{settings();return true;});
+        glyph(portrait, ROTATE, TEAL, 17);
         topbar.addView(portrait, -2, dp(36));
         undo = control(topbar, UNDO, tr("Undo", "Отменить"), 37, WHITE, 0, () -> undo(false));
         redo = control(topbar, REDO, tr("Redo", "Повторить"), 37, WHITE, 0, () -> undo(true));
@@ -1075,6 +1095,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void pause() {
+        boolean restorePreview=playing && adaptive;
         playing = false;
         playback++;
         cut.flushTaps();
@@ -1083,6 +1104,7 @@ public final class TimelineActivity extends Activity {
         if (strip != null) strip.invalidate();
         if (gallery != null) gallery.observe(monitor.picture, frame);
         if(cut.active)cut.deck.settled();
+        if(restorePreview)request();
     }
 
     void toggle() {
@@ -1103,6 +1125,7 @@ public final class TimelineActivity extends Activity {
             strip.follow();
         }
         playing = true;
+        pace.reset(requestedWidth);
         playIcon();
         int rev = ++playback, at = frame;
         Timeline snap = new Timeline(project.data.toString());
@@ -1154,6 +1177,9 @@ public final class TimelineActivity extends Activity {
         rendering = true;
         repeat = false;
         int at = frame, rev = revision, previewWidth = requestedWidth;
+        boolean playRequest=playing;
+        int playGeneration=playback;
+        int displayEdge=pace.edge(previewWidth,adaptive && playing);
         // Serialize on the UI thread only for an in-progress edit. The last committed
         // document already has an immutable JSON snapshot shared with undo and storage.
         String model =
@@ -1164,6 +1190,7 @@ public final class TimelineActivity extends Activity {
         String solo=warp==null?"":warp.solo();
         worker.execute(
                 () -> {
+                    long renderStart=System.nanoTime();
                     Bitmap result = null;
                     String issue = "";
                     try {
@@ -1172,9 +1199,10 @@ public final class TimelineActivity extends Activity {
                             modelRevision = rev;
                         }
                         Timeline snapshot = frozen;
-                        int[] size = snapshot.settings().previewSize(previewWidth);
+                        int[] size = snapshot.settings().previewSize(displayEdge);
                         if (renderer == null)
                             renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
+                        renderer.video.streaming(playRequest && renderer.options.mode!=EngineOptions.COMPATIBLE);
                         JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
                         JSONObject isolated=solo.isEmpty()?null:snapshot.byId(solo);
                         JSONObject focused=aim==null?null:snapshot.byId(aim.clipId);
@@ -1197,6 +1225,7 @@ public final class TimelineActivity extends Activity {
                                         ? tr("Preview error", "Ошибка предпросмотра")
                                         : ex.getMessage();
                     }
+                    long nanos=System.nanoTime()-renderStart;
                     Bitmap rendered = result;
                     CutFraming framing=aim!=null&&aim.crop&&renderer!=null?renderer.lastFraming:null;
                     String error = issue;
@@ -1207,7 +1236,10 @@ public final class TimelineActivity extends Activity {
                                 if (rev == revision
                                         && editing == monitor.region && warp==monitor.warp && aim==monitor.focus
                                         && previewWidth == requestedWidth
+                                        && (displayEdge==previewWidth || playing && playback==playGeneration)
                                         && (playing || at == frame)) {
+                                    if(playRequest&&adaptive&&playing&&rev==revision&&playback==playGeneration&&rendered!=null)
+                                        pace.rendered(previewWidth,project.fps,nanos);
                                     if (!error.isEmpty() && !lastError.equals(error))
                                         message(error);
                                     lastError = error;
@@ -1231,7 +1263,7 @@ public final class TimelineActivity extends Activity {
         tiles(
                 tr("Add to timeline", "Добавить на таймлайн"),
                 new StudioIcon.Kind[] {
-                    CLIP, StudioIcon.Kind.AUDIO, OVERLAY, LAYERS, SWATCH, MONTAGE, MUSIC, MAGIC
+                    CLIP, StudioIcon.Kind.AUDIO, OVERLAY, LAYERS, SWATCH, MONTAGE, MUSIC, MAGIC, COPY
                 },
                 new String[] {
                     tr("Video or photo", "Видео или фото"),
@@ -1241,9 +1273,11 @@ public final class TimelineActivity extends Activity {
                     tr("Solid color", "Заливка"),
                     tr("New video track", "Новая видеодорожка"),
                     tr("New audio track", "Новая аудиодорожка"),
-                    tr("Motion scenes", "Моушн-сцены")
+                    tr("Motion scenes", "Моушн-сцены"),
+                    tr("Stack files as layers","Файлы по слоям")
                 },
                 i -> {
+                    if(i==8){pick(LAYER_MEDIA);return;}
                     if (i == 7) {
                         scenes.open();
                         return;
@@ -1261,10 +1295,9 @@ public final class TimelineActivity extends Activity {
                         addLane(i == 5);
                         return;
                     }
-                    int track = i == 2 ? Math.max(1, lane) : Math.max(0, lane);
-                    if (track >= project.video()) put(project.data, "videoTracks", track + 1);
                     int frames = i == 2 ? Math.max(1, project.duration() - frame) : project.fps * 4;
                     if (frames == 1) frames = project.fps * 4;
+                    int track=i==2 ? TrackStack.above(project,frame,frames,false) : Math.max(0,lane);
                     int pos = project.free(null, track, frame, frames);
                     JSONObject c =
                             project.add(
@@ -1292,6 +1325,44 @@ public final class TimelineActivity extends Activity {
         strip.show(lane);
     }
 
+    void layers(){
+        pause();
+        JSONObject c=clip();
+        String[] choices={tr("Stack photos or videos","Фото и видео по слоям"),
+             tr("Adjustment above","Коррекция поверх"),
+             tr("New video track","Добавить видеослой"),
+             tr("New audio track","Добавить аудиослой"),
+             tr("Jump to layer","К слою по номеру"),
+             tr("Duplicate above","Копия на новом слое"),
+             tr("Move to new layer","Перенести на новый слой")};
+        choices(tr("Layers","Слои")+" · V"+project.video()+"  A"+project.audio(),
+            c==null?java.util.Arrays.copyOf(choices,5):choices, i->cut.panels.tryRun(()->{
+                switch(i){
+                    case 0 -> pick(LAYER_MEDIA);
+                    case 1 -> {
+                        CutLoop loop=cut.loopForPlayback();
+                        int begin=loop==null?frame:loop.first();
+                        int until=loop!=null?loop.end():project.duration();
+                        if(until<=begin+1)until=begin+project.fps*4;
+                        JSONObject q=TrackStack.adjustment(project,begin,until);
+                        changed();select(q);
+                    }
+                    case 2,3 -> addLane(i==3);
+                    case 4 -> input(tr("Layer · V1, A1…","Слой · V1, A1…"),lane<0?"A"+(-lane):"V"+(lane+1),false,v->{
+                        String value=v.toUpperCase(Locale.ROOT).trim();
+                        if(!value.matches("[AV]?[1-9][0-9]{0,7}"))throw invalid();
+                        int number=Integer.parseInt(value.replaceAll("[AV]",""));
+                        int chosen=value.startsWith("A")?-number:number-1;
+                        if(chosen< -project.audio() || chosen>=project.video())throw invalid();
+                        deselect();lane=chosen; strip.show(lane);
+                    });
+                    case 5,6 -> {
+                        JSONObject next=TrackStack.lift(project,c,i==5);changed();select(next);
+                    }
+                }
+            }));
+    }
+
     void tracks() {
         choices(
                 tr("Tracks", "Дорожки"),
@@ -1300,10 +1371,12 @@ public final class TimelineActivity extends Activity {
                     tr("+ Audio", "+ Звук"),
                     tr("Fit timeline", "Весь таймлайн"),
                     tr("Snapping", "Привязка") + (snap ? " ✓" : ""),
-                    tr("Audio mixer","Аудиомикшер")
+                    tr("Audio mixer","Аудиомикшер"),
+                    tr("Layers","Слои")
                 },
                 i -> {
-                    if (i < 2) addLane(i == 1);
+                    if (i==5)layers();
+                    else if (i < 2) addLane(i == 1);
                     else if (i == 2) strip.fit();
                     else if(i==4)new SoundPanel(this).show();
                     else {
@@ -1352,6 +1425,7 @@ public final class TimelineActivity extends Activity {
                                 () -> {
                                     if (!destroyed) {
                                         strip.invalidate();
+                                        if(cut.active)cut.deck.rhythm.invalidate();
                                         request();
                                     }
                                 });
@@ -1416,6 +1490,8 @@ public final class TimelineActivity extends Activity {
         JSONObject replace = code == REPLACE ? project.byId(pendingClip) : null;
         if (code == REPLACE && replace == null) return;
         boolean a = code == AUDIO || replace != null && track(replace) < 0;
+        boolean stack=code==LAYER_MEDIA;
+        JSONObject stacked=null;
         int target = a ? Math.min(lane, -1) : Math.max(lane, 0), pos = frame;
         for (Uri u : items)
             try {
@@ -1480,6 +1556,7 @@ public final class TimelineActivity extends Activity {
                 JSONObject c;
                 if (replace != null) {
                     c = replace;
+                    if(!u.toString().equals(c.optString("uri"))) CutBeats.clear(project,c,true,true);
                     put(c, "kind", kind);
                     put(c, "name", name);
                     put(c, "uri", u.toString());
@@ -1489,17 +1566,21 @@ public final class TimelineActivity extends Activity {
                     c.remove("freeze");
                     put(c, "frames", Math.min(len(c), frames));
                 } else {
-                    pos = project.free(null, target, pos, frames);
+                    if(stack)target=TrackStack.above(project,frame,frames,false);
+                    else pos = project.free(null, target, pos, frames);
                     c = project.add(kind, name, u.toString(), target, pos, frames);
-                    pos = end(c);
+                    if(!stack)pos = end(c);
                 }
                 if (!a) put(c, "hasAudio", hasAudio);
+                if(stack){stacked=c;continue;}
                 if (a) decode(c);
                 changed();
                 select(c);
+                if(cut.active && a)cut.deck.openMusic(c);
             } catch (Exception e) {
                 fail(e);
             }
+        if(stacked!=null){changed();select(stacked);}
     }
 
     void importLut(Uri uri, String id) {
@@ -1761,30 +1842,7 @@ public final class TimelineActivity extends Activity {
                 action(
                         tr("Extract audio", "Извлечь звук"),
                         () -> {
-                            int target = -1;
-                            while (target >= -project.audio()
-                                    && project.free(null, target, start(c), len(c)) != start(c))
-                                target--;
-                            if (target < -project.audio())
-                                put(project.data, "audioTracks", -target);
-                            JSONObject a =
-                                    project.add(
-                                            "audio",
-                                            c.optString("name"),
-                                            c.optString("uri"),
-                                            target,
-                                            start(c),
-                                            len(c));
-                            put(a, "in", c.optInt("in"));
-                            put(a, "reverse", c.optBoolean("reverse"));
-                            if(c.has(Retime.FIELD)){
-                                put(a,Retime.FIELD,parse(c.optString(Retime.FIELD)));
-                                put(a,"timeOffset",c.optInt("timeOffset"));
-                            }
-                            put(a, "sourceFrames", c.optInt("sourceFrames", len(c)));
-                            decode(a);
-                            changed();
-                            select(a);
+                            extractAudio(c);
                         });
         }
         if (!c.optString("uri").isEmpty())
@@ -1793,6 +1851,36 @@ public final class TimelineActivity extends Activity {
                 tr(
                         "Hold a clip for quick edits. Drag its edges to trim.",
                         "Удерживай клип для меню. Тяни за края для обрезки."));
+    }
+
+    void extractAudio(JSONObject c) {
+        if(project.index(c)<0 || !CutBeats.isMusic(c) || track(c)<0)return;
+        pause();
+        int target = -1;
+        while (target >= -project.audio()
+                && project.free(null, target, start(c), len(c)) != start(c))
+            target--;
+        if (target < -project.audio())
+            put(project.data, "audioTracks", -target);
+        JSONObject a =
+                project.add(
+                        "audio",
+                        c.optString("name"),
+                        c.optString("uri"),
+                        target,
+                        start(c),
+                        len(c));
+        put(a, "in", c.optInt("in"));
+        put(a, "reverse", c.optBoolean("reverse"));
+        if(c.has(Retime.FIELD)){
+            put(a,Retime.FIELD,parse(c.optString(Retime.FIELD)));
+            put(a,"timeOffset",c.optInt("timeOffset"));
+        }
+        put(a, "sourceFrames", c.optInt("sourceFrames", len(c)));
+        decode(a);
+        changed();
+        select(a);
+        if(cut.active)cut.deck.openMusic(a);
     }
 
     void findBeats() {
@@ -1810,27 +1898,9 @@ public final class TimelineActivity extends Activity {
     }
 
     void installBeats(JSONObject c, List<Integer> positions) {
-        String id = c.optString("id");
-        for (int i = project.markers.length() - 1; i >= 0; i--)
-            if (id.equals(project.markers.optJSONObject(i).optString("source")))
-                project.markers.remove(i);
-        for (int at : positions)
-            project.markers.put(
-                    obj(
-                            "at",
-                            at,
-                            "name",
-                            "Beat",
-                            "beat",
-                            true,
-                            "source",
-                            id,
-                            "sampleFrame",
-                            source(c, at),
-                            "color",
-                            0xffbbadff));
+        int count=CutBeats.install(project,c,positions);
         changed();
-        message(tr("Beat markers", "Маркеров битов") + " · " + positions.size());
+        message(tr("Beat markers", "Маркеров битов") + " · " + count);
     }
 
     void chooseColor(IntConsumer use) {
@@ -1864,6 +1934,7 @@ public final class TimelineActivity extends Activity {
                                 v -> {
                                     put(m, "name", v);
                                     m.remove("beat");
+                                    for (String key : new String[] {"cutTap","sampleFrame","samplePoint","source"}) m.remove(key);
                                     changed();
                                 });
                     else if (i == 1)
@@ -1913,9 +1984,19 @@ public final class TimelineActivity extends Activity {
 
     void settings() {
         panel("Timeline");
-        action(cut.active ? tr("Back to landscape", "Вернуть горизонтальный монтаж")
-                : tr("Cut Edit · Portrait", "Cut Edit · Вертикальный монтаж"),
-                true, () -> cut.set(!cut.active));
+        action(tr("Rotate","Поворот")+" · "+(cut.active?"Timeline":"Cut Edit"), true,this::rotateWorkspace);
+        if(rotation.canDetectOrientation()){
+            action((rotation.enabled()?"✓ ":"")+tr("Auto-rotate editor","Автоповорот редактора"),rotation.enabled(),()->{rotation.toggle();settings();});
+            hint(tr("Turn your phone to switch layouts. Close the inspector to rotate. Output size stays fixed.",
+                "Поверни телефон для смены режима. Если открыта панель, сначала закрой её. Формат видео сохранится."));
+        }
+        action((adaptive?"✓ ":"")+tr("Adaptive preview","Адаптивный просмотр"),adaptive,()->{
+            adaptive=!adaptive;
+            getSharedPreferences("timeline-layout",0).edit().putBoolean("adaptive",adaptive).apply();
+            pace.reset(requestedWidth);settings();request();
+        });
+        hint(tr("Adjusts preview detail during playback. Pause to restore full preview quality.",
+                "При воспроизведении подстраивает детализацию. На паузе возвращает полное качество предпросмотра."));
         action(ArchiveTransfer.title(),()->{
             pause();changed();if(!needsSave)ArchiveTransfer.choose(this,project.data.optString("name"));
         });
@@ -2030,6 +2111,15 @@ public final class TimelineActivity extends Activity {
                     noAudio = !noAudio;
                     exportMenu();
                 });
+        if(EngineOptions.effective().mode!=EngineOptions.COMPATIBLE && EngineOptions.effective().decoder!=EngineOptions.SOFTWARE){
+            action((parallel?"✓ ":"")+tr("Parallel video export","Параллельный экспорт"),parallel,()->{
+                parallel=!parallel;
+                getSharedPreferences("timeline-layout",0).edit().putBoolean("fast-export",parallel).apply();
+                exportMenu();
+            });
+            hint(tr("Reads the next MP4 or MOV frame while effects render. Uses extra RAM.",
+                    "Читает следующий кадр MP4 или MOV во время обработки эффектов. Занимает больше памяти."));
+        }
         action(DeliveryPanel.label(),()->{
             if(project.clips.length()==0){message(tr("Add media first","Сначала добавь медиа"));return;}
             if(deliveryPanel!=null)deliveryPanel.close();
@@ -2125,7 +2215,7 @@ public final class TimelineActivity extends Activity {
                         5000,
                         true,
                         true,
-                        true);
+                        parallel);
     }
 
     void showExport() {

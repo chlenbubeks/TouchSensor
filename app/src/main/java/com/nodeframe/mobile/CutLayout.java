@@ -6,9 +6,30 @@ record CutLayout(boolean bottom, int inspector, int tracks, int deck, int transp
     static final float DEFAULT = .24f;
 
     static CutLayout plan(int width, int height, float ratio, boolean panel) {
+        return plan(width, height, ratio, panel, 0);
+    }
+
+    /** Wait through the diagonal between orientations, including a phone lying flat. */
+    static int orientation(int degrees) {
+        if (degrees < 0 || degrees >= 360) return -1;
+        int angle = degrees % 180;
+        if (angle <= 25 || angle >= 155) return 1;
+        if (angle >= 65 && angle <= 115) return 0;
+        return -1;
+    }
+
+    static int extra(int index, int h) {
+        if (h < 320) return 0;
+        if (index == 1) return h < 430 ? 32 : 39;
+        if (index == 2) return h < 430 ? 51 : h < 550 ? 60 : 74;
+        return 0;
+    }
+
+    static CutLayout plan(int width, int height, float ratio, boolean panel, int index) {
         int h = Math.max(0, height), w = Math.max(0, width);
         boolean bottom = w < 600 || h >= w * .88f;
         int tools = panel ? 0 : h >= 525 ? 136 : h >= 385 ? 124 : 108;
+        if (!panel) tools += extra(index, h);
         int transport = h < 345 ? 39 : 46;
         int inspector = 0;
         if (panel) {

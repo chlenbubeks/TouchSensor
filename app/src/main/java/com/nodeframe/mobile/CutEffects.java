@@ -52,48 +52,94 @@ final class CutEffects {
         if (c != null) choose(c, new int[] {a.frame}, false, true);
     }
 
+    void stamp(CutStyle style, CutCombo combo, int timing) {
+        a.pause();
+        JSONObject c = timing >= 3 ? null : p.current(true);
+        if (timing < 3 && c == null) return;
+        CutStamp.Plan plan =
+                CutStamp.plan(
+                        a.project,
+                        c,
+                        p.owner.deck.rhythm.selected(),
+                        a.frame,
+                        timing,
+                        p.owner.loopForPlayback());
+        finish(plan, style, combo);
+    }
+
+    private void finish(CutStamp.Plan plan, CutStyle style, CutCombo combo) {
+        a.pause();
+        JSONObject target = CutStamp.apply(a.project, plan, style, combo);
+        a.selected = target.optString("id");
+        a.lane = track(target);
+        a.strip.show(a.lane);
+        a.changed();
+        JSONArray stack = list(target, "fx");
+        JSONObject first =
+                stack.optJSONObject(stack.length() - (combo == null ? 1 : combo.parts.length));
+        int at = CutCue.closest(first, target, a.frame);
+        if (at >= 0) a.seek(at);
+        if (combo == null) edit(first);
+        else a.tools.effects();
+        if (plan.frames().length > 1) a.message(CutStamp.countLabel(plan.frames().length));
+    }
+
+    private void pickStyle(java.util.function.Consumer<CutStyle> select, Runnable combos) {
+        String[] groups = {
+            tr("Camera", "Камера"),
+            tr("Anime", "Аниме"),
+            tr("Signal", "Сигнал"),
+            tr("Cinema", "Кино"),
+            "Shake",
+            "Drag",
+            tr("Digital", "Цифра")
+        };
+        int[] order = {4, 5, 6, 1, 0, 2, 3};
+        String[] names = new String[groups.length + (combos == null ? 0 : 1)];
+        for (int i = 0; i < groups.length; i++) names[i] = groups[order[i]];
+        if (combos != null) names[groups.length] = tr("Combos", "Комбо");
+        a.choices(
+                tr("Choose collection", "Набор эффектов"),
+                names,
+                i -> {
+                    if (i == groups.length) {
+                        combos.run();
+                        return;
+                    }
+                    CutStyle[] styles =
+                            Arrays.stream(CutStyle.ALL)
+                                    .filter(s -> (s.shake() ? 4 : s.ordinal() / 6) == order[i])
+                                    .toArray(CutStyle[]::new);
+                    a.choices(
+                            names[i],
+                            Arrays.stream(styles).map(CutStyle::label).toArray(String[]::new),
+                            n -> p.tryRun(() -> select.accept(styles[n])));
+                });
+    }
+
     void choose(JSONObject c, int[] points, boolean overlay, boolean combosOnly) {
         a.pause();
         Timeline project = a.project;
-        int count = combosOnly ? 0 : CutStyle.ALL.length;
-        String[] choices = new String[count + CutCombo.ALL.length];
-        for (int i = 0; i < count; i++) choices[i] = CutStyle.ALL[i].label();
-        for (int i = 0; i < CutCombo.ALL.length; i++) {
-            choices[count + i] =
-                    (combosOnly ? "" : tr("Combo", "Комбо") + " · ")
-                            + CutCombo.ALL[i].description();
-        }
-        a.choices(
-                combosOnly ? tr("Combos", "Комбо") : tr("Choose impact", "Выбери эффект"),
-                choices,
-                i -> {
-                    if (a.project != project || !overlay && c != a.clip()) return;
-                    JSONArray layers;
-                    if (i < count) {
-                        CutStyle style = CutStyle.ALL[i];
-                        layers =
-                                new JSONArray()
-                                        .put(
-                                                CutCue.make(
-                                                        style,
-                                                        c,
-                                                        points,
-                                                        style.frames(project.fps),
-                                                        CutCue.Shape.HIT));
-                    } else layers = CutCombo.ALL[i - count].build(c, points, project.fps);
-                    JSONObject target = c;
-                    if (overlay) {
-                        target = CutCombo.overlay(project, start(c), end(c), layers);
-                        a.selected = target.optString("id");
-                        a.lane = track(target);
-                        a.strip.show(a.lane);
-                    } else CutCombo.attach(target, layers);
-                    a.changed();
-                    JSONObject first = layers.optJSONObject(0);
-                    a.seek(CutCue.closest(first, target, a.frame));
-                    if (layers.length() == 1) edit(first);
-                    else a.tools.effects();
-                });
+        CutStamp.Plan plan = new CutStamp.Plan(c, points, overlay);
+        Runnable combos =
+                () ->
+                        a.choices(
+                                tr("Combos", "Комбо"),
+                                Arrays.stream(CutCombo.ALL)
+                                        .map(CutCombo::description)
+                                        .toArray(String[]::new),
+                                i -> {
+                                    if (a.project != project || !overlay && c != a.clip()) return;
+                                    p.tryRun(() -> finish(plan, null, CutCombo.ALL[i]));
+                                });
+        if (combosOnly) combos.run();
+        else
+            pickStyle(
+                    style -> {
+                        if (a.project == project && (overlay || c == a.clip()))
+                            finish(plan, style, null);
+                    },
+                    combos);
     }
 
     void retarget(JSONObject effect, int[] frames) {
@@ -203,7 +249,7 @@ final class CutEffects {
                 tr(
                         "Changing timing rewrites Envelope and Phase. Other keys stay in place.",
                         "Правка времени заменяет ключи огибающей и фазы. Остальные ключи"
-                            + " сохраняются."));
+                                + " сохраняются."));
     }
 
     private void remove(JSONObject effect) {
@@ -269,6 +315,18 @@ final class CutEffects {
                     style.strength,
                     reload);
         } else a.tools.param(effect, q + "1", tr("Impact", "Сила"), 0, 1, style.strength, reload);
+        if (style.shake() || style.drag()) {
+            a.tools.param(effect, q + "7", style.detailLabel(), .25f, 3, 1, reload);
+            if (style.directed())
+                a.tools.param(
+                        effect,
+                        q + "6",
+                        tr("Direction, °", "Направление, °"),
+                        -180,
+                        180,
+                        style.angle,
+                        reload);
+        }
         if (times.length > 0) {
             a.integerSlider(
                     tr("Frames per hit", "Кадров на акцент"),
@@ -316,14 +374,14 @@ final class CutEffects {
                 tr("Style", "Стиль") + " · " + style.label(),
                 false,
                 () ->
-                        a.choices(
-                                tr("Style", "Стиль"),
-                                names(),
-                                i -> {
-                                    CutCue.configure(effect, CutStyle.ALL[i]);
+                        pickStyle(
+                                next -> {
+                                    if (!attached(effect)) return;
+                                    CutCue.configure(effect, next);
                                     a.changed();
                                     reload.run();
-                                }),
+                                },
+                                null),
                 tr("All FX", "Все FX"),
                 false,
                 a.tools::effects);
@@ -345,11 +403,11 @@ final class CutEffects {
             a.tools.param(effect, q + "4", tr("Center X", "Центр X"), 0, 1, .5f, reload);
             a.tools.param(effect, q + "5", tr("Center Y", "Центр Y"), 0, 1, .5f, reload);
         }
-        if (style.directed())
+        if (style.directed() && !style.shake() && !style.drag())
             a.tools.param(
                     effect, q + "6", tr("Angle, °", "Угол, °"), -180, 180, style.angle, reload);
-        if (style.detailed())
-            a.tools.param(effect, q + "7", tr("Detail", "Детали"), .25f, 3, 1, reload);
+        if (style.detailed() && !style.shake() && !style.drag())
+            a.tools.param(effect, q + "7", style.detailLabel(), .25f, 3, 1, reload);
         if (style.seeded())
             a.tools.param(effect, q + "8", tr("Seed", "Вариант"), 0, 999, 7, reload);
         a.section(tr("Animation", "Анимация"));

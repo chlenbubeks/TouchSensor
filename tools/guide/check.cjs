@@ -30,28 +30,28 @@ for(const [name,value] of Object.entries(packed.files)){
   const file=path.join(root,name.startsWith('SKILL')?'':name.includes('.touchsensor.')?'examples':'docs',name);
   assert.ok(fs.readFileSync(file).equals(Buffer.from(value,'base64')),name);
 }
-assert.equal(packed.version,'1.61');
-assert.equal(Object.keys(packed.files).length,12);
-assert.ok(packed.files['sunset-line.touchsensor.zip']);
+assert.equal(packed.version,'1.62');
+assert.equal(Object.keys(packed.files).length,13);
+assert.ok(packed.files['pulse-cut.touchsensor.zip']);
 assert.ok(fs.readFileSync(path.join(root,'docs/north-ridge.png')).equals(Buffer.from(packed.poster,'base64')));
 for(const lang of ['ru','en']){
   assert.equal(d.documentElement.lang,lang);
   assert.equal(packed.data[lang].slots,980);
-  assert.equal(all('.grid article').length,7);
-  hit('[data-project=sunset]');
-  assert.equal(d.activeElement.dataset.file,'sunset-line.touchsensor.zip');
-  assert.equal(all('[data-file]').length,12);
+  assert.equal(all('.grid article').length,8);
+  hit('[data-project=pulse]');
+  assert.equal(d.activeElement.dataset.file,'pulse-cut.touchsensor.zip');
+  assert.equal(all('[data-file]').length,13);
   for(const a of all('[data-file]')){
     assert.ok(Object.hasOwn(packed.files,a.dataset.file));
     a.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,cancelable:true}));
     assert.equal(clicked.at(-1),a.dataset.file);
   }
   hit('[data-guide=cut]');
-  assert.equal(all('#taskList details[open]').length,7);
+  assert.equal(all('#taskList details[open]').length,13);
   assert.equal(get('#tasks').hidden,false);
   find('#taskFind','');
   hit('nav [data-page=tasks]');
-  assert.equal(all('#taskList details').length,30);
+  assert.equal(all('#taskList details').length,36);
   find('#taskFind','hdr');assert.equal(all('#taskList details[open]').length,1);
   find('#taskFind','');
   hit('nav [data-page=nodes]');
@@ -85,8 +85,8 @@ for(const lang of ['ru','en']){
   assert.equal(get('#nodeList button[aria-pressed=true]').dataset.node,'GEO_FIELD');
   hit('nav [data-page=home]');
 }
-assert.equal(clicked.length,24);
+assert.equal(clicked.length,26);
 assert.deepEqual(failures,[]);
 dom.window.close();
-console.log('PASS offline guide · 162 × 2 nodes, 30 × 2 workflows, search, 24 downloads, 12 byte comparisons');
+console.log('PASS offline guide · 162 × 2 nodes, 36 × 2 workflows, search, 26 downloads, 13 byte comparisons');
 

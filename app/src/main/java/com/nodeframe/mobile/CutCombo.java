@@ -48,7 +48,46 @@ enum CutCombo {
             hit(STRETCH, .69f, 242),
             hit(JOLT, .77f, 284),
             hit(RGB, .36f, 130)),
-    SHUTTER("Film gate", "Кинозатвор", hit(NOIR, .8f, 500), hit(BARS, .65f, 360));
+    SHUTTER("Film gate", "Кинозатвор", hit(NOIR, .8f, 500), hit(BARS, .65f, 360)),
+    JERK(
+            "Jerk Edit",
+            "Jerk Edit",
+            hit(SNAP, .77f, 280),
+            hit(SLITS, .38f, 151),
+            hit(PRISM, .52f, 221)),
+    DRAG_EDIT(
+            "Drag Edit",
+            "Drag Edit",
+            hit(KICK, .56f, 296),
+            hit(DRAG, .76f, 257),
+            hit(GHOST, .52f, 386)),
+    BASS_HIT(
+            "Bass hit",
+            "Басовый удар",
+            hit(BASS, .91f, 341),
+            hit(WAVE, .49f, 420),
+            hit(RGB, .3f, 169)),
+    SHIVER("Aftershock", "Афтершок", hit(QUAKE, .68f, 565), hit(JITTER, .43f, 240)),
+    CRYSTAL(
+            "Crystal",
+            "Кристалл",
+            hit(SPIN, .37f, 465),
+            hit(PRISM, .35f, 300),
+            hit(STARS, .97f, 501)),
+    PCB("Circuit", "Схема", hit(SORT, .72f, 440), hit(PIXELS, .57f, 310), hit(LASER, .95f, 375)),
+    INK_DROP(
+            "Pop print",
+            "Поп-арт",
+            hit(ELASTIC, .83f, 501),
+            hit(MANGA, .67f, 301),
+            hit(DUOTONE, .9f, 363)),
+    TRACKING(
+            "Tape jam",
+            "Зажевало",
+            hit(HANDHELD, .77f, 811),
+            hit(SCAN, .78f, 574),
+            hit(TAPE, .54f, 611)),
+    JUGG("Jugg Edit", "Джагг", hit(KICK, .73f, 236), hit(LASER, .92f, 204), hit(RGB, .53f, 151));
 
     record Part(CutStyle style, float strength, int millis) {}
 

@@ -1,10 +1,10 @@
-# TouchSensor 1.61 · Hands-on guide
+# TouchSensor 1.62 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 
 The app opens in English. You can change the language under **Settings → App settings**. Back up important work with **Pack with media…**. Installing over a previous Android build requires a matching signing certificate. Save copies outside the app before uninstalling it.
 
-For portrait editing, open [Sunset Line](../examples/sunset-line.touchsensor.zip) and follow the [Cut Edit steps](#cut-edit--portrait-workflow).
+For portrait editing, open [Pulse Cut](../examples/pulse-cut.touchsensor.zip) and follow the [Cut Edit steps](#cut-edit--portrait-workflow).
 
 ## A quick first edit
 
@@ -17,6 +17,7 @@ Go to **Projects → Examples → North Ridge · Timeline**. Play the clip. The 
 
 | Project | Try this |
 | --- | --- |
+| [Pulse Cut](../examples/pulse-cut.touchsensor.zip) | **Cut Edit** · 720 × 1280, 30 FPS. Six shots, three joins and a 16-hit test track. Try a shake on the beats or a Jugg or Drag combo. |
 | [Sunset Line](../examples/sunset-line.touchsensor.zip) | **Cut Edit** · 720 × 1280, 30 FPS. Eight seconds with four shots, seven effects and three transitions. Inspect the hit at frame 30 and the first cut at frame 60. |
 | [Phase Array](../examples/phase-array.touchsensor.json) | Select `FieldPad` and replace just one bar of the recorded move. |
 | [Gyro Knot](../examples/gyro-knot.touchsensor.zip) | Pick an object by name in `Knot`. Turn on the sensor in `Tilt`, then set zero. |
@@ -64,13 +65,19 @@ When using the external example bundle, extract the outer ZIP once. Open each `.
 
 | # | Task | Steps |
 | ---: | --- | --- |
-| 24 | Open Cut Edit | Open **Projects → Examples → Sunset Line · Cut Edit** or tap **Cut Edit** in a Timeline project. The phone turns upright. The project retains its size, undo history and selected clip. Swipe the strip below the playhead. Pinch to zoom. The top-left arrow returns to landscape. |
+| 24 | Open Cut Edit | Open **Projects → Examples → Sunset Line · Cut Edit** or tap **Rotate** in a Timeline project. The phone turns upright. The project retains its size, undo history and selected clip. Swipe the strip below the playhead. Pinch to zoom. The top-left arrow returns to landscape. |
 | 25 | Place an Impact FX hit | Go to frame 30 of **Sunset Line**. Open **FX → FX stack → Speed lines** on Westbound. Adjust the strength or change the 14-frame duration. **Hits** lets you move one hit or add another. Choose **Loop hit** to check it. Timing edits regenerate Envelope and Phase. For layered accents, try **FX → Combos**. Each of the ten combinations adds two or three separately editable effects. |
-| 26 | Cut to the beat | **Sunset Line** has 16 beat markers at 120 BPM and no soundtrack. On your own footage, add audio under **Beats**, then tap **Find beats** or mark beats with **Tap** during playback. Select a picture clip. Choose **Auto cut** for splits or **Beat FX** for keys. Pick beats, markers or a tempo grid. Set Step and Gap, check the count and apply. One Undo reverses the batch. |
+| 26 | Cut to the beat | **Sunset Line** has 16 beat markers at 120 BPM and no soundtrack. On your own footage, add audio under **Beats**, then tap **Auto beats** or mark beats with **Tap** during playback. Select a picture clip. Choose **Auto cut** for splits or **Beat FX** for keys. Pick beats, markers or a tempo grid. Set Step and Gap, check the count and apply. One Undo reverses the batch. |
 | 27 | Retime an action | Choose a moving clip. In **Speed**, try Drop or Slow center. The ten curves preserve the cut points. Adjust the curve strength and compare the source frame at a marker. For a short repeat, place the playhead where the motion starts and select **Clip → Stutter**. **Hold frame** freezes a span. |
 | 28 | Try a transition | At frame 120 of **Sunset Line**, open **Joins → Edit join** and loop the zoom blur between Golden hour and Window seat. To build your own, place two shots side by side on one video track, each at least three frames long. Select a tile near the cut. Open **Nodes** for the editable A → B graph. |
 | 29 | Follow a subject in a vertical crop | On wide footage, tap the aspect ratio and choose **9:16**. This resizes the whole project. Select **Fill → Reframe on preview**, drag the picture and tap **Key this position**. Move to a later frame and drag again. Only the overflowing axis moves. **Fit** centers the full image. Use standard SDR export for animated crops and Impact FX. |
 | 30 | Review a short section | In **Cut Edit** hold Loop. Set A on the first frame, scrub to the last frame to include and set B. Tap the picture to play or pause. Double-tap for full screen. Hold either frame arrow to jump to a cut. Tap Loop to stop looping. Export still uses the full timeline. |
+| 31 | Shake on beats | Open **Pulse Cut**. Choose **Beats → Beat shake**, then tap **Kick shake** in Shake. The hits go on a separate layer. In **FX stack** lower the strength, play through the edit and undo the batch with one tap. |
+| 32 | Keep favorite effects | In FX, hold a Jugg or Drag card, then open ★. Tap **Here** to switch from the playhead to clip beats, alternating beats, the whole edit or an A–B loop. Select the timing before tapping the card. Each effect in a combo has separate controls. |
+| 33 | Correct music markers | In **Beats → Track** choose A1. In **Detection** try Bass & kicks and Full mix. Tap the waveform to mark a beat or use the orange key during playback. Drag a marker, nudge it by one frame or hold to delete it. |
+| 34 | Split a slow-motion pack | Select a rendered compilation and open **Speed → Twixtor**. To scan part of a clip set a loop first. Adjust sensitivity, minimum shot length and gap detection. Review candidates, move or skip unwanted cuts and add markers or split. The tool preserves the original frames without synthesizing motion. |
+| 35 | Layer multiple shots | Set the playhead. Open **Clip → Layers → Stack photos or videos** and select multiple files. Their starts align on separate tracks. Try **Duplicate above** to work on a copy. Use **Jump to layer** to navigate directly to V1, V4 or A1. |
+| 36 | Check throughput on your device | Enable **Adaptive preview** and pause to inspect fine detail. Compare MP4 exports with **Parallel video export** on and off. Keep dimensions, FPS, quality and codec identical. Check elapsed time, boundary frames, beat sync and device temperature. |
 
 ## Before exporting
 

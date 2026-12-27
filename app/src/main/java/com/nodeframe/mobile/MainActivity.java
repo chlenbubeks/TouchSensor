@@ -965,6 +965,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     () -> showProjectActions(project));
         }
         addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+        addHomeEntry(content, StudioIcon.Kind.PULSE, "Pulse Cut · Cut Edit",
+                tr("6 shots · tap the drum track · Jugg & Drag", "6 клипов · разметка ударов · Jugg и Drag"),
+                false, () -> openPortableExample("pulse-cut"), null, null);
         addHomeEntry(content, StudioIcon.Kind.PHONE, "Sunset Line · Cut Edit",
                 tr("Portrait · 4 shots · beats, velocity and transitions",
                         "Вертикальный монтаж · 4 плана · биты, скорость и стыки"),
@@ -4466,10 +4469,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         ArchiveTransfer.example(this,file,timeline->{
             if(timeline!=null){
                 if(home!=null)renderHome();
-                if("sunset-line".equals(file)){
+                if("sunset-line".equals(file)||"pulse-cut".equals(file)){
                     dismissSettings();
                     startActivityForResult(new Intent(this,TimelineActivity.class)
-                        .putExtra("timeline",timeline).putExtra("cut_edit",true),TIMELINE_EDITOR);
+                        .putExtra("timeline",timeline).putExtra("cut_edit",true)
+                        .putExtra("beat_deck","pulse-cut".equals(file)),TIMELINE_EDITOR);
                 } else openTimeline(timeline);
             }else{
                 enterEditor();

@@ -157,7 +157,7 @@ public final class ImpactCheck {
         }
         System.out.println(
                 "PASS Animated Fill · left, center and right, opaque borders, 45 frames across"
-                    + " cuts");
+                        + " cuts");
     }
 
     static void paste() {
@@ -246,7 +246,108 @@ public final class ImpactCheck {
                         + " distinct Cut Edit combos, isolated FX stack and A–B adjustment layer");
     }
 
+    private static Bitmap run(GraphDocument.Node effect, Bitmap input) {
+        return TopEdit.apply(input, new GraphDocument.Step(effect), 0);
+    }
+
+    private static void responds(
+            GraphDocument.Node effect,
+            Bitmap source,
+            Bitmap base,
+            int index,
+            float test,
+            CutStyle style) {
+        float old = effect.value(index);
+        effect.setValue(index, test);
+        ok(!base.sameAs(run(effect, source)), "inert slider " + style + "/" + index);
+        effect.setValue(index, old);
+    }
+
+    static void controls() {
+        ok(
+                CutStyle.BARS.ordinal() == 23
+                        && CutStyle.KICK.ordinal() == 24
+                        && CutStyle.DRAG.ordinal() == 30
+                        && CutStyle.SORT.ordinal() == 36,
+                "serialized Impact FX indices");
+        ok(CutStyle.ALL.length == 42 && CutCombo.ALL.length == 19, "Cut Edit catalog");
+        Bitmap chart = TimelineLookCheck.chart();
+        Bitmap matte = chart.copy(Bitmap.Config.ARGB_8888, true);
+        Bitmap hidden = chart.copy(Bitmap.Config.ARGB_8888, true);
+        for (int x = 33; x < 82; x++) {
+            for (int y = 8; y < 72; y++) {
+                matte.setPixel(x, y, 0x00000000);
+                hidden.setPixel(x, y, 0x00ffffff);
+            }
+        }
+        for (CutStyle style : CutStyle.ALL) {
+            if (style.ordinal() < 24) continue;
+            GraphDocument.Node fx = new GraphDocument().add(GraphDocument.Type.TOP_IMPACT, 0, 0);
+            fx.setValue(0, style.ordinal());
+            fx.setValue(1, style.strength);
+            fx.setValue(6, style.angle);
+            Bitmap first = run(fx, chart);
+            ok(!chart.sameAs(first), "invisible attack " + style);
+            fx.setValue(3, .19f);
+            ok(!first.sameAs(run(fx, chart)), "static phase " + style);
+            // Axis-aligned bands respond only to the perpendicular coordinate.
+            if (style == CutStyle.SLITS || style == CutStyle.SCAN) fx.setValue(6, 43);
+            Bitmap mid = run(fx, chart);
+            responds(fx, chart, mid, 7, 2.67f, style);
+            if (style.directed()) responds(fx, chart, mid, 6, -61, style);
+            if (style.hasCenter()) {
+                responds(fx, chart, mid, 4, .11f, style);
+                responds(fx, chart, mid, 5, .82f, style);
+            }
+            if (style.seeded()) responds(fx, chart, mid, 8, 217, style);
+            if (style.tinted()) responds(fx, chart, mid, 9, .18f, style);
+            int[] a = TopRaster.pixels(run(fx, matte)), b = TopRaster.pixels(run(fx, hidden));
+            for (int i = 0; i < a.length; i++) {
+                if (a[i] != b[i] && ((a[i] | b[i]) >>> 24) != 0)
+                    throw new AssertionError(style + " hidden RGB at " + i);
+            }
+            fx.setValue(1, 0);
+            ok(chart.sameAs(run(fx, chart)), "zero strength " + style);
+        }
+        System.out.println(
+                "PASS Shake, Jerk & Drag and Digital · 18 first-frame hits, phase, sliders and"
+                    + " transparent edges");
+    }
+
+    static void dragDirections() {
+        GraphDocument.Node fx = new GraphDocument().add(GraphDocument.Type.TOP_IMPACT, 0, 0);
+        fx.setValue(0, CutStyle.DRAG.ordinal());
+        fx.setValue(1, 1);
+        fx.setValue(7, 3);
+        for (int w : new int[] {37, 61}) {
+            int h = 98 - w;
+            Bitmap matte = TimelineRenderer.blank(w, h);
+            matte.setPixel(w / 2, h / 2, 0xffff8855);
+            for (int angle = -180; angle < 180; angle += 5) {
+                fx.setValue(6, angle);
+                int[] data = TopRaster.pixels(run(fx, matte));
+                double rad = Math.toRadians(angle);
+                double dx = Math.cos(rad), dy = Math.sin(rad);
+                int count = 0;
+                for (int i = 0; i < data.length; i++) {
+                    if ((data[i] >>> 24) == 0) continue;
+                    int x = i % w - w / 2, y = i / w - h / 2;
+                    ok(
+                            x * dx + y * dy >= -.001 && Math.abs(x * dy - y * dx) <= 1.01,
+                            "drag angle " + angle);
+                    ok((data[i] & 0xffffff) == 0xff8855, "color leak " + angle);
+                    count++;
+                }
+                ok(count > 9, "short drag " + angle);
+            }
+        }
+        System.out.println(
+                "PASS Drag blur · 144 angles and aspect ratios, direction, alpha-weighted smear");
+    }
+
     public static void main(String[] args) throws Exception {
+        controls();
+        dragDirections();
         paste();
         combos();
         crop();

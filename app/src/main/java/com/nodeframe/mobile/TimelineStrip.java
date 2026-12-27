@@ -56,6 +56,7 @@ final class TimelineStrip extends View {
                                                 Math.min(60 * dp, zoom * s.getScaleFactor()));
                                 scroll = anchor * zoom - center;
                                 clampView();
+                                if(host.cut.active)host.cut.deck.rhythm.invalidate();
                                 invalidate();
                                 return true;
                             }
@@ -427,7 +428,12 @@ final class TimelineStrip extends View {
             if (xx < gutter - 60 * dp || xx > getWidth()) continue;
             int color = m.optInt("color");
             p.setColor(color);
-            cv.drawCircle(xx, ruler - 4 * dp, m.optBoolean("beat") ? 2.6f * dp : 4 * dp, p);
+            if(host.cut.active && m.optBoolean("beat")){
+                p.setColor(m.optBoolean("cutTap") ? TimelineUI.ORANGE : color);
+                cv.save();cv.rotate(45,xx,ruler-5*dp);
+                cv.drawRoundRect(xx-3.1f*dp,ruler-8.1f*dp,xx+3.1f*dp,ruler-1.9f*dp,dp,dp,p);
+                cv.restore();
+            }else cv.drawCircle(xx, ruler - 4 * dp, m.optBoolean("beat") ? 2.6f * dp : 4 * dp, p);
             p.setColor((color & 0xffffff) | 0x66000000);
             cv.drawLine(xx, ruler, xx, getHeight(), p);
             if (!m.optBoolean("beat"))
@@ -647,6 +653,14 @@ final class TimelineStrip extends View {
                     host.seek(Math.min(end(hit) - 1, at(px)));
                     host.select(hit);
                     if(effect!=null)host.cut.panels.fx.edit(effect);
+                    else if(host.cut.active&&track(hit)<0&&!host.cut.deck.moving) {
+                        if(host.cut.deck.index==2 && host.sidebar.getVisibility()!=View.VISIBLE){
+                            JSONObject beat=CutBeats.nearest(host.project,hit,host.frame,(int)(8*dp/zoom));
+                            if(beat!=null)host.seek(beat.optInt("at"));
+                            else host.cut.tap(this,host.frame);
+                        }else if(host.cut.deck.index!=0 || !host.cut.deck.keepClip)
+                            host.cut.deck.openMusic(hit);
+                    }
                 } else {
                     host.deselect();
                     if (px > gutter) host.seek(at(px));

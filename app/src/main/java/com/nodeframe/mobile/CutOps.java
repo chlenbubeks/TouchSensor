@@ -79,6 +79,17 @@ final class CutOps {
 
     static int[] points(
             Timeline t, JSONObject c, Targets targets, int stride, int gap, boolean split) {
+        return points(t, c, targets, stride, gap, split, null);
+    }
+
+    static int[] points(
+            Timeline t,
+            JSONObject c,
+            Targets targets,
+            int stride,
+            int gap,
+            boolean split,
+            JSONObject music) {
         int begin = start(c), finish = end(c);
         TreeSet<Integer> set = new TreeSet<>();
         if (targets == Targets.GRID) {
@@ -94,7 +105,12 @@ final class CutOps {
         } else {
             for (int i = 0; i < t.markers.length(); i++) {
                 JSONObject m = t.markers.optJSONObject(i);
-                if (targets == Targets.BEATS && !m.optBoolean("beat")) continue;
+                if (targets == Targets.BEATS) {
+                    if (!m.optBoolean("beat")) continue;
+                    if (music != null
+                            && !m.optString("source").isEmpty()
+                            && !CutBeats.matches(m, music)) continue;
+                }
                 int at = m.optInt("at", -1);
                 if (at >= begin && at < finish) set.add(at);
                 if (set.size() > 16384) throw tooMany();
@@ -163,25 +179,11 @@ final class CutOps {
 
     /** Manual taps coexist with detected beats. Tapping the same frame never adds duplicates. */
     static boolean tap(Timeline t, int frame) {
-        if (frame < 0 || frame >= t.duration()) return false;
-        for (int i = 0; i < t.markers.length(); i++) {
-            JSONObject m = t.markers.optJSONObject(i);
-            if (m.optBoolean("beat") && m.optInt("at") == frame) return false;
-        }
-        t.markers.put(
-                obj("at", frame, "name", "Tap", "color", 0xffffa76b, "beat", true, "cutTap", true));
-        return true;
+        return CutBeats.tap(t, null, frame);
     }
 
     static int clearTaps(Timeline t) {
-        int removed = 0;
-        for (int i = t.markers.length() - 1; i >= 0; i--) {
-            if (t.markers.optJSONObject(i).optBoolean("cutTap")) {
-                t.markers.remove(i);
-                removed++;
-            }
-        }
-        return removed;
+        return CutBeats.clear(t, null, true, false);
     }
 
     private static List<JSONObject> tail(Timeline t, JSONObject c, int delta) {

@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 
 /** Supplies exact indexed frames for local MP4/MOV clips on the export worker. */
@@ -34,6 +36,36 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
     private final Map<String, Reader> readers = new LinkedHashMap<>(4, .75f, true);
     private final Set<String> inPicture = new HashSet<>();
     private final Set<String> fallback = new HashSet<>();
+    private ExecutorService decoder;
+    private boolean stopped;
+    private boolean streaming;
+
+    /** Timeline owns the reader map. The IO worker only sees the reader it has borrowed. */
+    void streaming(boolean enabled) {
+        streaming = enabled;
+    }
+
+    boolean streaming() {
+        return streaming;
+    }
+
+    void ahead(String source, long nextMs, int width, int height, boolean cover) {
+        if (!streaming || stopped || Build.VERSION.SDK_INT < 28 || cancelled.getAsBoolean()) return;
+        Reader reader = readers.get(source);
+        if (reader == null) return;
+        int edge =
+                cover
+                        ? DecodeSize.cover(
+                                reader.orientedWidth, reader.orientedHeight, width, height, false)
+                        : Math.max(width, height);
+        // Limit extra allocations on low-RAM devices, including extreme cover crops.
+        long bytes = (long) edge * edge * 4;
+        if (bytes > Runtime.getRuntime().maxMemory() / 9 || bytes > (48L << 20)) return;
+        if (decoder == null)
+            decoder =
+                    Executors.newSingleThreadExecutor(r -> new Thread(r, "TouchSensor-next-frame"));
+        reader.ahead(decoder, nextMs * 1000L, edge, cancelled);
+    }
 
     IndexedExportVideo(Context context, BooleanSupplier cancelled) {
         this.context = context;
@@ -41,15 +73,18 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
     }
 
     /** One call per output picture, shared by all local clip clocks and overlapping shots. */
-    void beginPicture() { inPicture.clear(); }
+    void beginPicture() {
+        inPicture.clear();
+    }
 
-    @Override public Bitmap frame(String source, long timeMs, int width, int height) {
+    @Override
+    public Bitmap frame(String source, long timeMs, int width, int height) {
         return frame(source, timeMs, width, height, false);
     }
 
     Bitmap frame(String source, long timeMs, int width, int height, boolean cover) {
         if (cancelled.getAsBoolean()) throw new CancellationException();
-        if (Build.VERSION.SDK_INT < 28 || fallback.contains(source)) return null;
+        if (stopped || Build.VERSION.SDK_INT < 28 || fallback.contains(source)) return null;
         try {
             Reader reader = readers.get(source);
             if (reader == null) {
@@ -57,7 +92,10 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                     // A new shot can evict a past one. Never evict a reader needed for this blend.
                     String idle = null;
                     for (String key : readers.keySet()) {
-                        if (!inPicture.contains(key)) { idle = key; break; }
+                        if (!inPicture.contains(key)) {
+                            idle = key;
+                            break;
+                        }
                     }
                     if (idle == null) return null;
                     readers.remove(idle).close();
@@ -66,9 +104,16 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 readers.put(source, reader);
             }
             inPicture.add(source);
-            int edge = cover ? DecodeSize.cover(reader.orientedWidth, reader.orientedHeight, width, height, false)
-                    : Math.max(width, height);
-            return reader.frame(timeMs * 1_000L, edge);
+            int edge =
+                    cover
+                            ? DecodeSize.cover(
+                                    reader.orientedWidth,
+                                    reader.orientedHeight,
+                                    width,
+                                    height,
+                                    false)
+                            : Math.max(width, height);
+            return reader.take(timeMs * 1_000L, edge, streaming);
         } catch (IOException | RuntimeException unsupported) {
             Reader reader = readers.remove(source);
             if (reader != null) reader.close();
@@ -78,7 +123,10 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         }
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
+        stopped = true;
+        if (decoder != null) decoder.shutdownNow();
         for (Reader reader : readers.values()) reader.close();
         readers.clear();
         inPicture.clear();
@@ -88,11 +136,17 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
     String stats() {
         int scaled = 0;
         for (Reader reader : readers.values()) if (reader.maxForwardStep == 0) scaled++;
-        return " indexedSources=" + (readers.size() - scaled) + " scaledPtsSources=" + scaled
-                + " fallbackSources=" + fallback.size();
+        return " indexedSources="
+                + (readers.size() - scaled)
+                + " scaledPtsSources="
+                + scaled
+                + " fallbackSources="
+                + fallback.size();
     }
 
-    /** Chooses the same timestamp as Android's closest-frame seek, including its forward tie break. */
+    /**
+     * Chooses the same timestamp as Android's closest-frame seek, including its forward tie break.
+     */
     static int closestIndex(long[] timestamps, long timeUs) {
         int index = Arrays.binarySearch(timestamps, timeUs);
         if (index >= 0) return index;
@@ -121,17 +175,86 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         private int lastIndex = -1;
         private int lastEdge = -1;
         private Bitmap lastFrame;
+        private boolean closed;
+        private volatile boolean pending;
+        private int previous = -1, direction, windowStart;
+        private Bitmap[] window;
+        private volatile long ticket;
+        private int sequentialLimit = 1;
+        private int returnedIndex = -1, returnedEdge;
+        private Bitmap delivered;
+
+        void ahead(ExecutorService pool, long timeUs, int edge, BooleanSupplier cancelled) {
+            int index = closestIndex(timestamps, timeUs);
+            if (pending || returnedIndex == index && returnedEdge == edge) return;
+            pending = true;
+            long expected = ticket;
+            pool.execute(
+                    () -> {
+                        synchronized (this) {
+                            try {
+                                if (!closed && ticket == expected && !cancelled.getAsBoolean())
+                                    frame(timeUs, edge);
+                            } catch (IOException | RuntimeException | OutOfMemoryError optional) {
+                                resetWindow(); // Only a demand read can switch to a different
+                                               // decoder.
+                            } finally {
+                                pending = false;
+                            }
+                        }
+                    });
+        }
+
+        Bitmap take(long timeUs, int edge, boolean sequential) throws IOException {
+            int index = closestIndex(timestamps, timeUs);
+            if (index == returnedIndex
+                    && edge == returnedEdge
+                    && delivered != null
+                    && !delivered.isRecycled()) return delivered;
+            delivered = null;
+            synchronized (this) {
+                ticket++;
+                if (closed) throw new IOException("Reader released");
+                if (sequential && maxForwardStep > 1) {
+                    long frameBytes = 4L * orientedWidth * orientedHeight;
+                    sequentialLimit =
+                            (int)
+                                    Math.max(
+                                            1,
+                                            Math.min(
+                                                    6,
+                                                    Math.min(
+                                                                    24L << 20,
+                                                                    Runtime.getRuntime().maxMemory()
+                                                                            / 12)
+                                                            / frameBytes));
+                } else sequentialLimit = 1;
+                Bitmap result = frame(timeUs, edge);
+                returnedIndex = index;
+                returnedEdge = edge;
+                return delivered = result;
+            }
+        }
+
+        private void resetWindow() {
+            if (window != null) for (Bitmap b : window) if (b != null) b.recycle();
+            window = null;
+        }
 
         Reader(Context context, Uri uri, BooleanSupplier cancelled) throws IOException {
             try {
                 metadata.setDataSource(context, uri);
-                String mime = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE);
+                String mime =
+                        metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE);
                 int count = readInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT);
                 int width = readInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
                 int height = readInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
                 int rotation = readInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
                 if ((!"video/mp4".equals(mime) && !"video/quicktime".equals(mime))
-                        || count < 2 || count > MAX_FRAMES || width <= 0 || height <= 0
+                        || count < 2
+                        || count > MAX_FRAMES
+                        || width <= 0
+                        || height <= 0
                         || (long) width * height > MAX_SOURCE_PIXELS) {
                     throw new IOException("Indexed frame access unavailable");
                 }
@@ -148,7 +271,10 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
 
         Bitmap frame(long timeUs, int edge) throws IOException {
             int target = closestIndex(timestamps, timeUs);
-            if (lastIndex == target && lastEdge == edge) return lastFrame;
+            if (lastIndex == target
+                    && lastEdge == edge
+                    && lastFrame != null
+                    && !lastFrame.isRecycled()) return lastFrame;
             lastFrame = null;
             Bitmap picture = null;
             if (maxForwardStep > 0) {
@@ -157,13 +283,19 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
                     // This decoder cannot deliver full-size indexed frames. Keep the
                     // validated PTS table so upsampling still reuses identical frames.
+                    resetWindow();
                     maxForwardStep = 0;
                 }
             }
             if (picture == null) {
-                picture = metadata.getScaledFrameAtTime(timestamps[target],
-                        MediaMetadataRetriever.OPTION_CLOSEST, edge, edge);
-                if (picture == null) throw new IOException("Could not decode the selected timestamp");
+                picture =
+                        metadata.getScaledFrameAtTime(
+                                timestamps[target],
+                                MediaMetadataRetriever.OPTION_CLOSEST,
+                                edge,
+                                edge);
+                if (picture == null)
+                    throw new IOException("Could not decode the selected timestamp");
             }
             lastIndex = target;
             lastEdge = edge;
@@ -172,12 +304,37 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         }
 
         private Bitmap indexedFrame(int target, int edge) throws IOException {
-            int start = decoded >= 0 && target > decoded && target - decoded <= maxForwardStep
-                    ? decoded + 1 : target;
-            List<Bitmap> batch = metadata.getFramesAtIndex(start, target - start + 1);
-            Bitmap selected = batch.size() == target - start + 1 ? batch.get(batch.size() - 1) : null;
-            for (Bitmap frame : batch) {
-                if (frame != null && frame != selected) frame.recycle();
+            int step = previous < 0 ? 0 : target - previous;
+            previous = target;
+            int count = Math.abs(step) == 1 && step == direction ? sequentialLimit : 1;
+            direction = step;
+            Bitmap selected = null;
+            if (window != null && target >= windowStart && target < windowStart + window.length) {
+                selected = window[target - windowStart];
+                window[target - windowStart] = null;
+            }
+            if (selected == null) {
+                resetWindow();
+                int start =
+                        decoded >= 0 && target > decoded && target - decoded <= maxForwardStep
+                                ? decoded + 1
+                                : target;
+                int finish = target;
+                if (count > 1 && step < 0) start = Math.max(0, target - count + 1);
+                if (count > 1 && step > 0)
+                    finish = Math.min(timestamps.length - 1, target + count - 1);
+                List<Bitmap> batch = metadata.getFramesAtIndex(start, finish - start + 1);
+                decoded = finish;
+                if (batch.size() == finish - start + 1) {
+                    window = batch.toArray(new Bitmap[0]);
+                    windowStart = start;
+                    selected = window[target - start];
+                    window[target - start] = null;
+                    for (int i = 0; i < target - start && step >= 0; i++) {
+                        if (window[i] != null) window[i].recycle();
+                        window[i] = null;
+                    }
+                } else for (Bitmap b : batch) if (b != null) b.recycle();
             }
             if (selected == null) throw new IOException("Could not decode the indexed frame");
             if (selected.getWidth() != orientedWidth || selected.getHeight() != orientedHeight) {
@@ -188,14 +345,17 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             float scale = edge / (float) Math.max(orientedWidth, orientedHeight);
             Bitmap picture;
             try {
-                picture = Bitmap.createScaledBitmap(selected, Math.max(1, Math.round(orientedWidth * scale)),
-                        Math.max(1, Math.round(orientedHeight * scale)), true);
+                picture =
+                        Bitmap.createScaledBitmap(
+                                selected,
+                                Math.max(1, Math.round(orientedWidth * scale)),
+                                Math.max(1, Math.round(orientedHeight * scale)),
+                                true);
             } catch (RuntimeException | OutOfMemoryError error) {
                 selected.recycle();
                 throw error;
             }
             if (picture != selected) selected.recycle();
-            decoded = target;
             return picture;
         }
 
@@ -213,7 +373,9 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 long[] times = new long[count];
                 long deadline = SystemClock.elapsedRealtime() + INDEX_BUDGET_MS;
                 for (int i = 0; i < count; i++) {
-                    if ((i & 63) == 0 && (cancelled.getAsBoolean() || SystemClock.elapsedRealtime() >= deadline)) {
+                    if ((i & 63) == 0
+                            && (cancelled.getAsBoolean()
+                                    || SystemClock.elapsedRealtime() >= deadline)) {
                         throw new IOException("Video timestamp index exceeded its budget");
                     }
                     long timestamp = extractor.getSampleTime();
@@ -229,7 +391,8 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 Arrays.sort(times);
                 if (times[0] != 0) throw new IOException("Video uses a shifted timestamp origin");
                 for (int i = 1; i < times.length; i++) {
-                    if (times[i] == times[i - 1]) throw new IOException("Video repeats presentation timestamps");
+                    if (times[i] == times[i - 1])
+                        throw new IOException("Video repeats presentation timestamps");
                 }
                 return times;
             } finally {
@@ -250,9 +413,16 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             extractor.selectTrack(selected);
         }
 
-        @Override public void close() {
+        @Override
+        public synchronized void close() {
+            closed = true;
+            delivered = null;
+            resetWindow();
             lastFrame = null;
-            try { metadata.release(); } catch (Exception ignored) { }
+            try {
+                metadata.release();
+            } catch (Exception ignored) {
+            }
         }
     }
 }
