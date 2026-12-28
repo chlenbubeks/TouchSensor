@@ -87,6 +87,8 @@ import java.util.function.BiConsumer;
 
 public final class MainActivity extends Activity implements GraphEditor.Listener {
     private static final int PICK_MEDIA = 20;
+    private static final int EMPTY_VIDEO=50, EMPTY_PHOTO=51, EMPTY_SOUND=52;
+    private volatile int mediaReview;
     private static final int CREATE_EXPORT = 21;
     private static final int CAMERA_REQUEST = 22;
     private static final int MICROPHONE_REQUEST = 23;
@@ -124,7 +126,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
     private Dialog preparingMp4;
     private boolean choosingFolder;
-    private static final String LIGHT = "light_theme";
+    static final String LIGHT = "light_theme";
     private static final String GRID = "show_grid";
     private static final String SHOW_OUTPUT_ON_START = "show_output_on_start";
     private static final int MENU = 0;
@@ -225,6 +227,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private String microphoneNodeId;
     private final String[] inspectorIds = new String[2];
     private final ScrollView[] inspectors = new ScrollView[2];
+    private final LinearLayout[] inspectorFrames = new LinearLayout[2];
     private final KeyframeGraph[] curvePreviews = new KeyframeGraph[2];
     private final StepPads[] stepPads = new StepPads[2];
     private KeyframeSheet keyframeSheet;
@@ -391,7 +394,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (showThumbnails) editor.setPreviewProvider(nodePreviews);
 
         outputPanel = column();
-        outputPanel.setPadding(dp(10), dp(10), dp(10), dp(4));
+        outputPanel.setPadding(dp(7), dp(7), dp(7), dp(2));
         outputPanel.setElevation(dp(4));
         outputPanel.setClipToOutline(true);
         outputPanel.setClickable(true);
@@ -479,8 +482,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         outputPanel.addView(outputResize, new LinearLayout.LayoutParams(dp(44), dp(30)));
         FrameLayout.LayoutParams panelSize = new FrameLayout.LayoutParams(dp(250), dp(180),
                 Gravity.TOP | Gravity.RIGHT);
-        panelSize.topMargin = dp(61);
-        panelSize.rightMargin = dp(12);
+        panelSize.topMargin = dp(55);
+        panelSize.rightMargin = dp(8);
         workspace.addView(outputPanel, panelSize);
         workspace.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
@@ -521,10 +524,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         historyBar.setPadding(dp(2), dp(2), dp(2), dp(2));
         undoButton = iconButton(StudioIcon.Kind.UNDO, tr("Undo", "Отменить действие (Undo)"), () -> restoreHistory(false));
         redoButton = iconButton(StudioIcon.Kind.REDO, tr("Redo", "Повторить действие (Redo)"), () -> restoreHistory(true));
-        historyBar.addView(undoButton, new LinearLayout.LayoutParams(dp(45), dp(41)));
-        historyBar.addView(redoButton, new LinearLayout.LayoutParams(dp(45), dp(41)));
+        historyBar.addView(undoButton, new LinearLayout.LayoutParams(dp(43), dp(39)));
+        historyBar.addView(redoButton, new LinearLayout.LayoutParams(dp(43), dp(39)));
         FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.LEFT);
-        size.setMargins(dp(12), 0, 0, dp(12));
+        size.setMargins(dp(8), 0, 0, dp(8));
         workspace.addView(historyBar, size);
         updateHistoryButtons();
     }
@@ -547,7 +550,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private FrameLayout.LayoutParams bottomCenterArea() {
         FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        area.setMargins(dp(115), 0, dp(65), dp(12));
+        area.setMargins(dp(104), 0, dp(57), dp(8));
         return area;
     }
 
@@ -568,8 +571,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         button.setFocusable(true);
         button.setOnClickListener(view -> action.run());
         button.setElevation(dp(3));
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(45), dp(45), gravity);
-        params.setMargins(dp(12), dp(12), dp(12), dp(12));
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(43), dp(43), gravity);
+        params.setMargins(dp(8), dp(8), dp(8), dp(8));
         workspace.addView(button, params);
         return button;
     }
@@ -608,7 +611,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             timelinePlay.setBackground(ripple(accentColor(), 0, 12));
             updateTransportIcon(preview.isTimelinePlaying());
             timelineSeek.setProgressTintList(ColorStateList.valueOf(accentColor()));
-            timelineSeek.setThumbTintList(ColorStateList.valueOf(accentColor()));
+            StudioSurfaces.scrub(timelineSeek,accentColor(),borderColor(),palette().surface());
             timelineSeek.setProgressBackgroundTintList(ColorStateList.valueOf(borderColor()));
         }
         if (home != null) renderHome();
@@ -770,6 +773,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(menu, format, 3, -2);
         menuItem(menu, StudioIcon.Kind.HOME, tr("Home", "Стартовое меню"), this::showHome);
         menuItem(menu, StudioIcon.Kind.SLIDERS, tr("Project settings", "Настройки проекта"), this::showProjectSettings);
+        menuItem(menu,StudioIcon.Kind.IMPORT,tr("Template media","Медиа шаблона"),()->findUnavailableProjectMedia(true));
         menuItem(menu,StudioIcon.Kind.FOLDER,ArchiveTransfer.title(),()->{
             flushLiveChanges();packProject(openProjectId,projectStore.current().name,false);
         });
@@ -799,6 +803,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         closePopup();
         closeInspector(0);
         closeInspector(1);
+        mediaReview++;
         if (home == null) {
             preview.setTimelinePlaying(false);
             preview.setActive(false);
@@ -824,42 +829,42 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         home.removeAllViews();
         home.setBackgroundColor(palette().background());
         LinearLayout content = column();
-        content.setPadding(dp(20), dp(12), dp(20), dp(12));
+        int width = Math.round(getResources().getConfiguration().screenWidthDp / uiScale);
+        int safe = workspace.getWidth() - workspace.getPaddingLeft() - workspace.getPaddingRight();
+        if (safe > 0) width = Math.min(width, Math.round(100f * safe / dp(100)));
+        float font = Math.max(1f, getResources().getConfiguration().fontScale);
+        int space = (int) (width / font);
+        content.setPadding(dp(width > 780 ? 18 : 10), dp(6), dp(width > 780 ? 18 : 10), 0);
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label("TouchSensor", 23, true);
-        title.setCompoundDrawablePadding(dp(10));
-        title.setCompoundDrawablesRelative(new StudioIcon(StudioIcon.Kind.BRAND, accentColor(), dp(32)),
-                null, null, null);
+        boolean stacked = space < 468;
+        TextView title = label(stacked || space >= 625 ? "TouchSensor" : "", 19, true);
+        title.setCompoundDrawablePadding(dp(7));
+        title.setCompoundDrawablesRelative(new StudioIcon(StudioIcon.Kind.BRAND, accentColor(), dp(27)),null,null,null);
+        title.setContentDescription("TouchSensor");
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView editorButton = button(tr("Open editor", "В редактор"), false, false, this::enterEditor);
-        leading(editorButton, StudioIcon.Kind.PLAY, accentColor());
-        editorButton.setMinHeight(homeTouchSize());
-        header.addView(editorButton, new LinearLayout.LayoutParams(-2, -2));
-        addRow(content, header, 0, -2);
-
-        Configuration configuration = getResources().getConfiguration();
-        boolean sideNavigation = configuration.screenWidthDp >= 560 * uiScale
-                && configuration.screenHeightDp >= 235 * uiScale;
-        LinearLayout pane = column();
-        LinearLayout navigation = homeNavigation(sideNavigation);
-        LinearLayout.LayoutParams bodyPlacement = new LinearLayout.LayoutParams(-1, 0, 1);
-        bodyPlacement.topMargin = dp(12);
-        if (sideNavigation) {
-            LinearLayout body = row();
-            body.addView(navigation, new LinearLayout.LayoutParams(dp(150), -2));
-            LinearLayout.LayoutParams panePlacement = new LinearLayout.LayoutParams(0, -1, 1);
-            panePlacement.setMarginStart(dp(14));
-            body.addView(pane, panePlacement);
-            content.addView(body, bodyPlacement);
-        } else {
-            addRow(content, navigation, 8, -2);
-            content.addView(pane, bodyPlacement);
+        header.addView(title,new LinearLayout.LayoutParams(stacked?0:-2,dp(42),stacked?1:0));
+        LinearLayout navigation = homeNavigation(space);
+        if(!stacked){
+            LinearLayout.LayoutParams nav = new LinearLayout.LayoutParams(0,-2,1);
+            nav.setMargins(dp(10),0,dp(10),0);
+            header.addView(navigation,nav);
         }
+        String resume = tr("Open editor", "В редактор");
+        if(space >= 740 || stacked){
+            TextView editorButton = button(resume, false, false, this::enterEditor);
+            leading(editorButton, StudioIcon.Kind.PLAY, accentColor());
+            header.addView(editorButton,-2,dp(40));
+        }else header.addView(iconButton(StudioIcon.Kind.PLAY,resume,this::enterEditor),dp(41),dp(40));
+        addRow(content, header, 0, -2);
+        if(stacked)addRow(content,navigation,3,-2);
+        LinearLayout pane = column();
+        LinearLayout.LayoutParams bodyPlacement = new LinearLayout.LayoutParams(-1, 0, 1);
+        bodyPlacement.topMargin = dp(6);
+        content.addView(pane,bodyPlacement);
 
         homeExportBadge = button("", false, false, this::openExportProgress);
         homeExportBadge.setVisibility(View.GONE);
@@ -869,84 +874,145 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
         LinearLayout page = column();
-        page.setPadding(0, dp(4), 0, dp(10));
+        page.setPadding(0, 0, 0, dp(12));
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
         pane.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         if (homeTab == 0) fillHomeProjects(page);
         else if (homeTab == 1) fillHomePlugins(page);
-        else {
-            addHomeEntry(page, StudioIcon.Kind.SETTINGS, tr("App settings", "Настройки приложения"),
+        else if (homeTab == 3) {
+            ProjectShelf examples = new ProjectShelf(this,false,true);
+            addRow(page, examples, 0, -2);
+            fillExamples(examples);
+        } else {
+            ProjectShelf options = new ProjectShelf(this,false,false);
+            addRow(page, options, 0, -2);
+            addHomeEntry(options, StudioIcon.Kind.SETTINGS, tr("App settings", "Настройки приложения"),
                     tr("Language, scale, animations and grid", "Язык, масштаб, анимации и сетка"),
                     false, this::showPreferences, null, null);
-            addHomeEntry(page, StudioIcon.Kind.SPARK, tr("Rendering engine", "Движок рендера"),
+            addHomeEntry(options, StudioIcon.Kind.SPARK, tr("Rendering engine", "Движок рендера"),
                     tr("Vulkan, video decoder and frame cache", "Vulkan, декодер видео и кэш кадров"),
                     false, this::showEngineSettings, null, null);
-            addFolderSetting(page);
-            addHomeEntry(page, StudioIcon.Kind.FOLDER, tr("Archive storage", "Медиа из архивов"),
+            addFolderSetting(options);
+            addHomeEntry(options, StudioIcon.Kind.FOLDER, tr("Archive storage", "Медиа из архивов"),
                     tr("Review local copies and free unused space", "Проверить локальные копии и освободить место"),
                     false, () -> archiveStorage(null), null, null);
-            addHomeEntry(page, StudioIcon.Kind.PREVIEW, tr("Preview", "Предпросмотр"),
+            addHomeEntry(options, StudioIcon.Kind.PREVIEW, tr("Preview", "Предпросмотр"),
                     tr("Output and node card rendering", "Настройки вывода и карточек нод"),
                     false, this::showPreviewSettings, null, null);
-            addHomeEntry(page, StudioIcon.Kind.THEME, light ? tr("Use dark theme", "Включить тёмную тему")
+            addHomeEntry(options, StudioIcon.Kind.THEME, light ? tr("Use dark theme", "Включить тёмную тему")
                             : tr("Use light theme", "Включить светлую тему"), null,
                     false, () -> setLight(!light), null, null);
-            addHomeEntry(page, StudioIcon.Kind.BRAND, tr("Credits", "Об авторах"),
+            addHomeEntry(options, StudioIcon.Kind.BRAND, tr("Credits", "Об авторах"),
                     "TouchSensor " + getString(R.string.build_version), false, this::showCredits, null, null);
         }
         home.addView(content, new FrameLayout.LayoutParams(-1, -1));
         reveal(pane, 0, 12);
     }
 
-    private LinearLayout homeNavigation(boolean vertical) {
-        LinearLayout navigation = vertical ? column() : row();
-        navigation.setBackground(shape(palette().surface(), borderColor(), 19));
-        StudioIcon.Kind[] icons = {StudioIcon.Kind.PROJECTS, StudioIcon.Kind.PLUGINS, StudioIcon.Kind.SETTINGS};
-        navigation.setPadding(dp(4), dp(4), dp(4), dp(4));
-        String[] titles = {tr("Projects", "Проекты"), tr("Plugins", "Плагины"), tr("Settings", "Настройки")};
-        for (int index = 0; index < titles.length; index++) {
-            int tab = index;
-            boolean selected = tab == homeTab;
-            TextView control = button(titles[index], selected, false, () -> {
+    private LinearLayout homeNavigation(int available) {
+        LinearLayout rail = row();
+        rail.setGravity(Gravity.CENTER);
+        rail.setBackground(shape(palette().surface(),0,13));
+        rail.setPadding(dp(3),dp(3),dp(3),dp(3));
+        StudioIcon.Kind[] icons = {StudioIcon.Kind.PROJECTS, StudioIcon.Kind.GRID,
+                StudioIcon.Kind.PLUGINS, StudioIcon.Kind.SETTINGS};
+        String[] titles = {tr("Projects","Проекты"), tr("Examples","Примеры"),
+                tr("Plugins","Плагины"),tr("Settings","Настройки")};
+        int[] ids={0,3,1,2};
+        for(int i=0;i<ids.length;i++){
+            int tab=ids[i];
+            boolean selected=tab==homeTab;
+            Runnable select=()->{
                 if (homeTab == tab) return;
-                homeTab = tab;
+                if(getCurrentFocus()!=null)hideKeyboard(getCurrentFocus());
+                homeTab=tab;
                 renderHome();
-            });
-            control.setSelected(selected);
-            control.setBackground(ripple(selected ? palette().primaryContainer() : Color.TRANSPARENT, 0, 14));
-            control.setTextColor(selected ? palette().onPrimaryContainer() : textColor());
-            control.setPadding(dp(10), dp(6), dp(10), dp(6));
-            control.setMinHeight(homeTouchSize());
-            if (vertical) {
-                leading(control, icons[index], selected ? accentColor() : mutedColor());
-                control.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                addRow(navigation, control, index == 0 ? 0 : 3, -2);
-            } else {
-                addWeighted(navigation, control, -2, index == 0 ? 0 : 3);
+            };
+            if(available<338) {
+                ImageButton b=iconButton(icons[i],titles[i],select);
+                b.setSelected(selected);
+                b.setImageTintList(ColorStateList.valueOf(selected?accentColor():mutedColor()));
+                b.setBackground(ripple(selected?palette().primaryContainer():0,0,10));
+                addWeighted(rail,b,dp(39),0);
+                continue;
             }
+            TextView tabButton=button(titles[i],false,false,select);
+            tabButton.setSingleLine();
+            tabButton.setEllipsize(TextUtils.TruncateAt.END);
+            tabButton.setTextSize((available<540?12:13)*uiScale);
+            tabButton.setSelected(selected);
+            tabButton.setBackground(ripple(selected?palette().primaryContainer():0,0,10));
+            tabButton.setTextColor(selected?palette().onPrimaryContainer():mutedColor());
+            tabButton.setPadding(dp(3),0,dp(3),0);
+            if(available>=806)leading(tabButton,icons[i],selected?accentColor():mutedColor());
+            addWeighted(rail,tabButton,dp(38),0);
         }
-        return navigation;
+        return rail;
     }
 
-    private void fillHomeProjects(LinearLayout content) {
+    private void createAction(LinearLayout actions, boolean film, Runnable run){
+        String name=film?"Timeline":"Nodes";
+        TextView b=button(name,false,false,run);
+        int ink=film?TouchSensorTheme.family(GraphDocument.Category.TOP,light):accentColor();
+        b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        b.setTextSize(14*uiScale);
+        b.setTextColor(ink);
+        b.setSingleLine();
+        b.setPadding(dp(11),0,dp(3),0);
+        leading(b, StudioIcon.Kind.PLUS,ink);
+        b.setContentDescription(tr("Create ","Создать ")+name);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(palette().ripple()),
+                new StudioSurfaces.Blueprint(film,light,dp(12)),shape(Color.WHITE,0,12)));
+        addWeighted(actions,b,dp(48),film?6:0);
+    }
+
+    private void projectFiles() {
+        dismissSettings();
+        LinearLayout sheet = dialogContent(tr("Open project","Открыть проект"));
+        addHomeEntry(sheet, StudioIcon.Kind.IMPORT,tr("Project file","Файл проекта"),"JSON",false,()->{
+            dismissSettings();openDocument(IMPORT_PROJECT, "application/json", false);
+        },null,null);
+        addHomeEntry(sheet, StudioIcon.Kind.FOLDER,tr("Project archive","Архив проекта"),
+                tr("ZIP · media, LUTs and plug-ins","ZIP · медиа, LUT и плагины"),false,()->{
+            dismissSettings();ArchiveTransfer.open(this);
+        },null,null);
+        settingsDialog=showDialog(sheet);
+    }
+
+    private void fillHomeProjects(LinearLayout page) {
         LinearLayout actions = row();
-        addHomeAction(actions, StudioIcon.Kind.NEW, "Nodes", true, this::showCreateProject);
-        addHomeAction(actions, StudioIcon.Kind.MONTAGE, "Timeline", true, () ->
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        createAction(actions,false,this::showCreateProject);
+        createAction(actions,true,() ->
                 showProjectForm("Timeline", ProjectSettings.DEFAULT, true, true, (name, settings) -> {
                     String title = name.trim().isEmpty() ? "Timeline " + (new TimelineStore(this).projects().size()+1) : name.trim();
                     newTimeline(new Timeline(title, settings.width, settings.height, settings.frameRate));
                 }));
-        addHomeAction(actions, StudioIcon.Kind.IMPORT, tr("Open project JSON", "Открыть проект JSON"), false,
-                () -> openDocument(IMPORT_PROJECT, "application/json", false));
-        addRow(content, actions, 0, -2);
-        addHomeEntry(content,StudioIcon.Kind.EXPORT,tr("Paused exports","Прерванные экспорты"),
-                tr("Resume a saved MP4 or format queue","Продолжить MP4 или очередь форматов"),false,()->deliveryPanel().history(),null,null);
-        addHomeEntry(content,StudioIcon.Kind.FOLDER,tr("Open project archive","Открыть архив проекта"),
-                tr("ZIP · project, media, LUTs and plug-ins","ZIP · проект, медиа, LUT и плагины"),false,()->ArchiveTransfer.open(this),null,null);
-        addHomeEntry(content, StudioIcon.Kind.MONTAGE, tr("New montage", "Новый монтаж"),
-                tr("Pick up to 6 videos or photos · 30 FPS", "Выбери до 6 видео или фото · 30 FPS"),
-                false, this::pickMontage, null, null);
-        addRow(content, sectionHeading(tr("Projects", "Проекты")), 16, -2);
+        boolean stack=getResources().getConfiguration().screenWidthDp<430*uiScale;
+        addRow(page,actions,0,-2);
+        if(stack){actions=row();addRow(page,actions,5,-2);}
+        StudioIcon.Kind[] glyphs={StudioIcon.Kind.IMPORT,StudioIcon.Kind.MONTAGE,StudioIcon.Kind.EXPORT};
+        String[] names={tr("Open","Открыть"),tr("Montage","Монтаж"),tr("Exports","Экспорты")};
+        String[] help={tr("Open JSON or ZIP","Открыть JSON или ZIP"),tr("New montage","Новый монтаж"),
+                tr("Paused exports","Прерванные экспорты")};
+        Runnable[] run={this::projectFiles,this::pickMontage,()->deliveryPanel().history()};
+        boolean labels=stack || getResources().getConfiguration().screenWidthDp>=708*uiScale;
+        for(int i=0;i<names.length;i++){
+            View v;
+            if(labels){
+                TextView action=button(names[i],false,false,run[i]);
+                action.setTextSize(12*uiScale);
+                action.setPadding(dp(4),0,dp(4),0);
+                if(!stack)leading(action,glyphs[i],mutedColor());
+                v=action;
+            }else v=iconButton(glyphs[i],help[i],run[i]);
+            StudioSurfaces.describe(v,help[i]);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(stack?0:dp(labels?108:45),dp(stack?39:48),stack?1:0);
+            lp.leftMargin=stack&&i==0?0:dp(6);
+            actions.addView(v,lp);
+        }
+        ProjectShelf content=new ProjectShelf(this,true,true);
+        addRow(page,content,3,-2);
         for (TimelineStore.Entry item : new TimelineStore(this).projects()) {
             addHomeEntry(content, StudioIcon.Kind.MONTAGE, item.name(),
                     "Timeline · " + item.fps() + " FPS · " + item.frames() + tr(" frames", " кадр."),
@@ -958,13 +1024,18 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             boolean active = project.id.equals(current);
             ProjectSettings settings = project.settings;
             String format = settings.width + " × " + settings.height + " · " + settings.frameRate + " FPS";
-            String detail = active ? tr("Current project · ", "Текущий проект · ") + format : format;
+            String detail = "Nodes · " + format;
             addHomeEntry(content, StudioIcon.Kind.PROJECTS, project.name, detail, active, () -> {
                         if (projectStore.select(project.id)) enterEditor();
                     }, tr("Project actions · ", "Действия проекта · ") + project.name,
                     () -> showProjectActions(project));
         }
-        addRow(content, sectionHeading(tr("Examples", "Примеры")), 16, -2);
+    }
+
+    private void fillExamples(LinearLayout content) {
+        addHomeEntry(content, StudioIcon.Kind.MONTAGE, "Match Cut · Timeline",
+                tr("Template · 3 shots and an audio track","Шаблон · 3 плана и звуковая дорожка"),
+                false, ()->openMotionExample("match-cut"),null,null);
         addHomeEntry(content, StudioIcon.Kind.PULSE, "Pulse Cut · Cut Edit",
                 tr("6 shots · tap the drum track · Jugg & Drag", "6 клипов · разметка ударов · Jugg и Drag"),
                 false, () -> openPortableExample("pulse-cut"), null, null);
@@ -1014,18 +1085,14 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeEntry(content, StudioIcon.Kind.MONTAGE, "Prism Cut",
                 tr("Edit an animated sequence with transitions", "Монтаж анимации с переходами"),
                 false, () -> openMotionExample("prism-cut"), null, null);
-        LinearLayout motion = row();
-        addHomeAction(motion, StudioIcon.Kind.KEY, tr("Orbit · keyframes", "Orbit · ключевые кадры"), false,
-                () -> openMotionExample("keyframe-orbit"));
-        addHomeAction(motion, StudioIcon.Kind.SPARK, tr("Pulse Garden · particles", "Pulse Garden · частицы"), false,
-                () -> openMotionExample("pulse-garden"));
-        addRow(content, motion, 8, -2);
-        LinearLayout examples = row();
-        addHomeAction(examples, StudioIcon.Kind.EXPORT, tr("Save sample JSON", "Сохранить пример JSON"), false,
-                () -> saveProjectExample("gradient-composite"));
-        addHomeAction(examples, StudioIcon.Kind.EXPORT, tr("Save 3D sample JSON", "Сохранить 3D-пример JSON"), false,
-                () -> saveProjectExample("geometry-scene"));
-        addRow(content, examples, 6, -2);
+        addHomeEntry(content, StudioIcon.Kind.KEY,"Orbit",tr("Keyframes","Ключевые кадры"),false,
+                () -> openMotionExample("keyframe-orbit"), null,null);
+        addHomeEntry(content, StudioIcon.Kind.SPARK,"Pulse Garden",tr("Particles","Частицы"),false,
+                () -> openMotionExample("pulse-garden"),null,null);
+        addHomeEntry(content, StudioIcon.Kind.EXPORT,tr("Save sample JSON","Сохранить пример JSON"),"Gradient composite",false,
+                () -> saveProjectExample("gradient-composite"),null,null);
+        addHomeEntry(content, StudioIcon.Kind.EXPORT,tr("Save 3D sample JSON","Сохранить 3D-пример JSON"),"3D scene",false,
+                () -> saveProjectExample("geometry-scene"),null,null);
     }
 
     private void archiveStorage(String removeId) {
@@ -1098,12 +1165,6 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         return android.text.format.Formatter.formatShortFileSize(this, n);
     }
 
-    private TextView sectionHeading(String title) {
-        TextView heading = label(title, 15, true);
-        if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        return heading;
-    }
-
     private void addHomeAction(LinearLayout actions, StudioIcon.Kind icon, String title, boolean primary, Runnable action) {
         TextView control = button(title, primary, false, action);
         if (getResources().getConfiguration().screenWidthDp > 610 * uiScale) {
@@ -1119,36 +1180,45 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                               String moreDescription, Runnable more) {
         LinearLayout item = row();
         item.setGravity(Gravity.CENTER_VERTICAL);
-        int color = selected ? palette().onPrimaryContainer() : accentColor();
-        item.setBackground(shape(selected ? palette().primaryContainer() : palette().surface(),
-                selected ? accentColor() : borderColor(), 16));
+        int color = switch (icon) {
+            case MONTAGE, CLIP, PHONE, PREVIEW -> TouchSensorTheme.family(GraphDocument.Category.TOP,light);
+            case PLUGINS, KEY, SPARK, MAGIC -> TouchSensorTheme.family(GraphDocument.Category.AUDIO,light);
+            case FOLDER, THEME, MOTION -> TouchSensorTheme.family(GraphDocument.Category.GEO,light);
+            default -> accentColor();
+        };
+        item.setBackground(shape(palette().surface(), selected ? accentColor() : 0, 12));
+        item.setSelected(selected);
         LinearLayout entry = row();
         entry.setGravity(Gravity.CENTER_VERTICAL);
-        entry.setPadding(dp(12), dp(10), dp(8), dp(10));
+        entry.setPadding(dp(9), dp(7), dp(5), dp(7));
         entry.setMinimumHeight(homeTouchSize());
         entry.setBackground(ripple(Color.TRANSPARENT, 0, 16));
         entry.setFocusable(true);
         entry.setSelected(selected);
-        entry.setOnClickListener(view -> open.run());
+        entry.setOnClickListener(view -> {
+            if(getCurrentFocus() instanceof EditText) hideKeyboard(getCurrentFocus());
+            open.run();
+        });
+        if(more!=null)entry.setOnLongClickListener(v->{more.run();return true;});
         entry.setContentDescription(detail == null ? title : title + ". " + detail);
         android.widget.ImageView tile = new android.widget.ImageView(this);
         tile.setImageDrawable(new StudioIcon(icon, color, dp(21)));
-        tile.setBackground(shape(selected ? palette().surface() : palette().surfaceContainer(), 0, 12));
+        tile.setBackground(shape((color&0xffffff)|0x1b000000, 0, 10));
         tile.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        entry.addView(tile, new LinearLayout.LayoutParams(dp(37), dp(37)));
+        entry.addView(tile, new LinearLayout.LayoutParams(dp(34), dp(34)));
         LinearLayout primary = column();
-        primary.setPadding(dp(12), 0, dp(5), 0);
-        TextView name = label(title, 15, true);
+        primary.setPadding(dp(9), 0, dp(4), 0);
+        TextView name = label(title, 14, true);
         if (selected) name.setTextColor(palette().onPrimaryContainer());
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addRow(primary, name, 0, -2);
         if (detail != null) {
-            TextView subtitle = label(detail, 12, false);
-            subtitle.setTextColor(selected ? palette().onPrimaryContainer() : mutedColor());
+            TextView subtitle = label(detail, 11, false);
+            subtitle.setTextColor(mutedColor());
             subtitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addRow(primary, subtitle, 4, -2);
+            addRow(primary, subtitle, 2, -2);
         }
         entry.addView(primary, new LinearLayout.LayoutParams(0, -2, 1));
         if (more == null) {
@@ -1164,7 +1234,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             size.setMarginEnd(dp(4));
             item.addView(extra, size);
         }
-        addRow(page, item, page.getChildCount() == 0 ? 0 : 8, -2);
+        if (page instanceof ProjectShelf library) {
+            int type = icon == StudioIcon.Kind.MONTAGE ? ProjectShelf.FILM : ProjectShelf.NODE;
+            library.addItem(item, type, title + " " + (detail == null ? "" : detail), entry::performClick);
+        } else addRow(page, item, page.getChildCount() == 0 ? 0 : 5, -2);
     }
 
     private int homeTouchSize() {
@@ -1185,6 +1258,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             dismissSettings();
             renderHome();
         }), 6, dp(42));
+        addRow(content,button(tr("Use as template","Использовать как шаблон"),false,false,()->{
+            try{
+                GraphDocument graph=project.document();
+                ProjectMedia.clear(graph);
+                projectStore.importProject(TextProject.write(project.name+tr(" · Template"," · Шаблон"),
+                        project.selectedNodeId,graph,project.settings));
+                enterEditor();
+            }catch(RuntimeException e){toast(tr("Cannot create template","Не удалось создать шаблон"));}
+        }),5,dp(42));
         addRow(content,button(ArchiveTransfer.title(),false,false,()->packProject(project.id,project.name,false)),6,dp(42));
         addRow(content, button(tr("Save .touchsensor.json…", "Сохранить .touchsensor.json…"), false, false, () ->
                 chooseJsonDestination(SHARE_PROJECT, project.name, projectStore.exportProject(project.id))), 6, dp(42));
@@ -1224,6 +1306,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 Timeline.put(value.data, "name", item.name() + tr(" copy", " копия"));
                 newTimeline(value);
             }), 6, dp(42));
+            addRow(content,button(tr("Use as template","Использовать как шаблон"),false,false,()->{
+                Timeline copy=ProjectMedia.template(value);
+                newTimeline(copy);
+            }),5,dp(42));
             addRow(content,button(ArchiveTransfer.title(),false,false,()->packProject(item.id(),item.name(),true)),6,dp(42));
             addRow(content, button(tr("Save JSON", "Сохранить JSON"), false, false, () -> {
                 try { chooseJsonDestination(SHARE_PROJECT, item.name(), value.data.toString(2)); }
@@ -1342,6 +1428,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void enterEditor() {
         dismissSettings();
         if (home != null) {
+            if(getCurrentFocus() instanceof EditText) hideKeyboard(getCurrentFocus());
             dismissSurface(home, 0, -8);
             home = null;
             homeExportBadge = null;
@@ -1349,6 +1436,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             editorAccessibility.clear();
         }
         openCurrentProject();
+        findUnavailableProjectMedia();
         syncGyro();
         reveal(editor, 0, 10);
         reveal(timeline, 0, 16);
@@ -1361,7 +1449,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void buildTimeline() {
         timeline = row();
         timeline.setGravity(Gravity.CENTER_VERTICAL);
-        timeline.setPadding(dp(5), dp(5), dp(5), dp(5));
+        timeline.setPadding(dp(4), dp(4), dp(4), dp(4));
         timeline.setElevation(dp(3));
         timelinePlay = iconButton(StudioIcon.Kind.PLAY, tr("Play timeline", "Запустить таймлайн"), () -> {
             preview.setTimelinePlaying(!preview.isTimelinePlaying());
@@ -1486,11 +1574,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addHomeAction(actions, StudioIcon.Kind.FOLDER, tr("Import folder", "Импорт папки"), false,
                 () -> openDocument(IMPORT_PLUGIN_TREE, null, true));
         addRow(content, actions, 0, -2);
+        ProjectShelf plugins=new ProjectShelf(this,false,false);
+        addRow(content,plugins,6,-2);
         for (NodePlugin plugin : pluginStore.plugins()) {
             String detail = String.format(AppLanguage.locale(),
                     tr("Inputs %1$d · Parameters %2$d", "Входы %1$d · Параметры %2$d"),
                     plugin.inputCount(), plugin.parameters().size());
-            addHomeEntry(content, StudioIcon.Kind.PLUGINS, plugin.displayName(), detail, false, () -> showPluginForm(plugin), null, null);
+            addHomeEntry(plugins, StudioIcon.Kind.PLUGINS, plugin.displayName(), detail, false, () -> showPluginForm(plugin), null, null);
         }
     }
 
@@ -1865,7 +1955,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void addCredit(LinearLayout parent, String role, String name, StudioIcon.Kind icon) {
         LinearLayout entry = column();
-        entry.setBackground(shape(palette().surfaceContainer(), 0, 14));
+        entry.setBackground(shape(palette().surfaceContainer(), 0, 10));
         entry.setPadding(dp(14), dp(10), dp(14), dp(11));
         TextView subtitle = label(role, 12, false);
         subtitle.setTextColor(mutedColor());
@@ -1991,7 +2081,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         leading(option, icon, accentColor());
         option.setBackground(ripple(icon == StudioIcon.Kind.EXPORT ? palette().primaryContainer()
                 : Color.TRANSPARENT, 0, 12));
-        option.setMinHeight(dp(44));
+        option.setMinHeight(dp(40));
         option.setPadding(dp(11), dp(6), dp(11), dp(6));
         addRow(parent, option, 1, -2);
     }
@@ -2041,6 +2131,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         GraphDocument.Category[] categories = GraphDocument.Category.values();
         List<GraphDocument.Type> allTypes = Arrays.asList(GraphDocument.Type.values());
         int[] selection = {0};
+        Set<String> favorites=new HashSet<>(preferences.getStringSet("node_favorites",Collections.emptySet()));
         LinearLayout tabs = row();
         TextView[] categoryButtons = new TextView[categories.length];
         addRow(content, tabs, 5, dp(38));
@@ -2078,15 +2169,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             list.removeAllViews();
             String normalized = nodeSearchKey(query).replace("blocktrack", "blobtrack");
             boolean searching = !normalized.isEmpty();
-            GraphDocument.Category selected = categories[selection[0]];
+            boolean pinned=selection[0]<0;
+            GraphDocument.Category selected = categories[Math.max(0,selection[0])];
             List<GraphDocument.Type> types = !searching && selected == GraphDocument.Category.GEO
                     ? GEO_MENU_ORDER : allTypes;
             for (GraphDocument.Type type : types) {
                 if (type == GraphDocument.Type.PLUGIN) continue;
-                if (!searching && type.category() != selected) continue;
+                if(pinned&&!favorites.contains(type.name()))continue;
+                if (!searching && !pinned && type.category() != selected) continue;
                 if (!matchesNodeSearch(normalized, type.searchNames())) continue;
                 String name = searching ? type.displayName() + " · " + type.category().name() : type.displayName();
-                addNodeMenuRow(list, type.category(), name, NodeHelp.description(type), search, () -> {
+                addNodeMenuRow(list, type.category(), name, NodeHelp.description(type), search, type.name(),favorites,pinned, () -> {
                     hideKeyboard(search);
                     dismissSettings();
                     addNode(type);
@@ -2094,8 +2187,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
             if (searching || selected == GraphDocument.Category.TOP) {
                 for (NodePlugin plugin : pluginStore.plugins()) {
+                    if(pinned&&!favorites.contains("plugin/"+plugin.name()))continue;
                     if (!matchesNodeSearch(normalized, plugin.name(), plugin.displayName(), "plugin", "плагин")) continue;
-                    addNodeMenuRow(list, GraphDocument.Category.TOP, plugin.displayName(), pluginHelp(plugin), search, () -> {
+                    addNodeMenuRow(list, GraphDocument.Category.TOP, plugin.displayName(), pluginHelp(plugin), search, "plugin/"+plugin.name(),favorites,pinned, () -> {
                         hideKeyboard(search);
                         dismissSettings();
                         addNode(GraphDocument.Type.PLUGIN, plugin);
@@ -2103,16 +2197,30 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 }
             }
             if (list.getChildCount() == 0) {
-                addRow(list, label(tr("No results", "Ничего не найдено"), 14, false), 12, -2);
+                emptyNodes(list,pinned&&!searching);
             }
             results.scrollTo(0, 0);
         };
+        ImageButton stars=iconButton(StudioIcon.Kind.STAR,tr("Favorites","Избранное"),()->{});
+        stars.setImageTintList(ColorStateList.valueOf(mutedColor()));
+        stars.setOnClickListener(v->{
+            selection[0]=-1;
+            for(int i=0;i<categories.length;i++)styleCategory(categoryButtons[i],categories[i],false);
+            stars.setSelected(true);
+            stars.setImageTintList(ColorStateList.valueOf(accentColor()));
+            stars.setBackground(ripple(palette().primaryContainer(),0,10));
+            if(search.length()==0)filter.accept("");else search.setText("");
+            reveal(results,0,5);
+        });
         for (int index = 0; index < categories.length; index++) {
             int tab = index;
             GraphDocument.Category category = categories[index];
             TextView choice = button(category.name(), index == 0, false, () -> {
                 int direction = Integer.compare(tab, selection[0]);
                 selection[0] = tab;
+                stars.setSelected(false);
+                stars.setBackground(ripple(palette().surfaceContainer(),0,10));
+                stars.setImageTintList(ColorStateList.valueOf(mutedColor()));
                 for (int i = 0; i < categoryButtons.length; i++) {
                     styleCategory(categoryButtons[i], categories[i], i == tab);
                 }
@@ -2130,6 +2238,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             categoryButtons[index] = choice;
             addWeighted(tabs, choice, -1, index == 0 ? 0 : 5);
         }
+        LinearLayout.LayoutParams starSize=new LinearLayout.LayoutParams(dp(40),-1);
+        starSize.leftMargin=dp(4);
+        tabs.addView(stars,starSize);
         watchText(search, filter);
         search.setOnEditorActionListener((field, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
@@ -2151,14 +2262,23 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         tab.setTextColor(selected ? (light ? Color.WHITE : palette().background()) : mutedColor());
     }
 
+    private void emptyNodes(LinearLayout list,boolean favorites) {
+        TextView note=label(favorites?tr("Tap a star beside a node to keep it here.",
+                "Нажми звезду рядом с нодой, чтобы добавить её сюда."):tr("No results","Ничего не найдено"),13,false);
+        note.setTextColor(mutedColor());
+        note.setGravity(Gravity.CENTER);
+        addRow(list,note,14,-2);
+    }
+
     private void addNodeMenuRow(LinearLayout list, GraphDocument.Category category, String title,
-                                String description, EditText search, Runnable add) {
+                                String description, EditText search, String id,Set<String> favorites,
+                                boolean pinned, Runnable add) {
         int tint = TouchSensorTheme.family(category, light);
         LinearLayout entry = column();
         entry.setBackground(shape(palette().surfaceContainer(), 0, 14));
         LinearLayout item = row();
         item.setGravity(Gravity.CENTER_VERTICAL);
-        int size = Math.max(dp(44), dp(48 / uiScale));
+        int size = Math.max(dp(40), dp(42 / uiScale));
         TextView choice = button(title, false, false, add);
         leading(choice, StudioIcon.Kind.valueOf(category.name()), tint);
         choice.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -2201,9 +2321,30 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 }
             });
         });
+        ImageButton star=iconButton(StudioIcon.Kind.STAR,title,()->{});
+        Runnable update=()->{
+            boolean on=favorites.contains(id);
+            star.setSelected(on);
+            star.setImageTintList(ColorStateList.valueOf(on?accentColor():mutedColor()));
+            star.setAlpha(on?1:.72f);
+            star.setBackground(ripple(on?palette().primaryContainer():0,0,10));
+            StudioSurfaces.describe(star,(on?tr("Unpin ","Убрать из избранного · "):
+                    tr("Favorite ","В избранное · "))+title);
+        };
+        update.run();
+        star.setOnClickListener(v->{
+            if(!favorites.add(id))favorites.remove(id);
+            preferences.edit().putStringSet("node_favorites",new HashSet<>(favorites)).apply();
+            update.run();
+            if(pinned&&!favorites.contains(id)){
+                list.removeView(entry);
+                if(list.getChildCount()==0)emptyNodes(list,true);
+            }
+        });
+        item.addView(star,new LinearLayout.LayoutParams(size,-1));
         item.addView(help, new LinearLayout.LayoutParams(size, -1));
         addRow(entry, item, 0, size);
-        addRow(list, entry, 5, -2);
+        addRow(list, entry, 3, -2);
     }
 
     private void showNodeHelp(String title, String description, View search) {
@@ -2253,6 +2394,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void addNode(GraphDocument.Type type, NodePlugin plugin) {
+        GraphDocument.Node node=insertNode(type,plugin);
+        if (type.isMediaFile()) pickMedia(node);
+    }
+
+    private GraphDocument.Node insertNode(GraphDocument.Type type, NodePlugin plugin) {
         flushLiveChanges();
         GraphDocument.Node anchor = type.isEffect() ? document.find(editor.getSelectedNodeId()) : null;
         float x = editor.centerWorldX() - GraphEditor.NODE_WIDTH / 2f;
@@ -2280,9 +2426,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         if (type == GraphDocument.Type.DEVICE_IN || type == GraphDocument.Type.AUDIO_IN) startLiveDevice(node);
         revealNewNode(node);
         if (type == GraphDocument.Type.TOP_MONTAGE) editNode(node);
-        if (type.isMediaFile()) {
-            pickMedia(node);
-        }
+        return node;
     }
 
     private float freeNodeY(float x, float y) {
@@ -2303,8 +2447,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void revealNewNode(GraphDocument.Node node) {
         int end = editor.getRight();
-        int left = inspectors[0] == null ? 0 : Math.max(0, inspectors[0].getRight() - editor.getLeft());
-        int rightInspector = inspectors[1] == null ? 0 : Math.max(0, end - inspectors[1].getLeft());
+        int left = inspectors[0] == null ? 0 : Math.max(0, inspectorFrames[0].getRight() - editor.getLeft());
+        int rightInspector = inspectors[1] == null ? 0 : Math.max(0, end - inspectorFrames[1].getLeft());
         int outputWidth = outputVisible ? ((FrameLayout.LayoutParams) outputPanel.getLayoutParams()).width + dp(12) : 0;
         int right = Math.max(rightInspector, outputWidth);
         int minimum = Math.min(dp(128), editor.getWidth() / 3);
@@ -2510,7 +2654,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void closeInspector(int slot) {
         flushLiveChanges();
-        if (inspectors[slot] != null) dismissSurface(inspectors[slot], slot == 0 ? -20 : 20, 0);
+        if (inspectorFrames[slot] != null) dismissSurface(inspectorFrames[slot], slot == 0 ? -20 : 20, 0);
+        inspectorFrames[slot]=null;
         inspectors[slot] = null;
         curvePreviews[slot] = null;
         stepPads[slot] = null;
@@ -2541,16 +2686,34 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String title = node.plugin() == null ? node.type.displayName() : node.plugin().displayName();
         boolean geometry = node.type.category() == GraphDocument.Category.GEO;
         LinearLayout content = dialogContent(title, () -> closeInspector(panel), node.type.category());
-        TextView remove = button(tr("Delete", "Удалить"), false, true, () -> {
+        Runnable deleteNode = () -> {
             if (isNetworkNode(node.type)) stopNetworkNode(node.id);
             if (node.type == GraphDocument.Type.TOP_SCREEN_GRAB) ScreenSessionService.cancelFrameGrab(this, node.id);
             closeInspector(panel);
             document.remove(node.id);
             editor.selectNode(null);
             onGraphChanged();
-        });
-        leading(remove, StudioIcon.Kind.TRASH, palette().onErrorContainer());
-        addRow(content, remove, 6, dp(43));
+        };
+        LinearLayout chrome=column();
+        LinearLayout header=(LinearLayout)content.getChildAt(0);
+        content.removeView(header);
+        header.setPadding(dp(6),dp(3),dp(5),dp(3));
+        TextView nodeHeading=(TextView)header.getChildAt(0);
+        nodeHeading.setTextSize(14*uiScale);
+        nodeHeading.setPadding(dp(7),0,dp(2),0);
+        nodeHeading.setMaxLines(1);
+        nodeHeading.setTextColor(TouchSensorTheme.family(node.type.category(),light));
+        nodeHeading.setCompoundDrawablesRelative(null,null,null,null);
+        ImageButton trash=iconButton(StudioIcon.Kind.TRASH,tr("Delete","Удалить"),deleteNode);
+        trash.setImageTintList(ColorStateList.valueOf(palette().onErrorContainer()));
+        trash.setBackground(ripple(palette().errorContainer(),0,10));
+        header.addView(trash,0,new LinearLayout.LayoutParams(dp(39),dp(38)));
+        header.setBackgroundColor(palette().surface());
+        chrome.addView(header,-1,-2);
+        View rule=new View(this);
+        rule.setBackgroundColor(borderColor());
+        chrome.addView(rule,-1,Math.max(1,dp(.65f)));
+        content.setPadding(dp(10),0,dp(10),dp(10));
 
         if(node.type==GraphDocument.Type.MATH_TABLE||node.type==GraphDocument.Type.TOP_TABLE){
             GraphDocument.Node input=document.find(node.inputId);
@@ -2652,7 +2815,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
 
         EditText name = input(tr("Node name", "Имя ноды"), node.name(), false);
-        addField(content, tr("Name", "Имя"), name);
+        name.setHint(tr("Node name","Имя ноды"));
+        addRow(content,name,6,dp(38));
         watchText(name, value -> {
             if (value.trim().isEmpty()) {
                 name.setError(null);
@@ -2872,18 +3036,17 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             onGraphChanged();
             showInspector(node, panel);
         }), 7, dp(42));
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(card());
-        scroll.setClipToOutline(true);
-        scroll.setElevation(dp(5));
-        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
-        int height = getResources().getConfiguration().screenHeightDp;
-        int panelHeight = Math.max(dp(93), Math.round(getResources().getDisplayMetrics().density * height) - dp(120));
-        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(inspectorPanelWidth(), panelHeight,
+        ScrollView scroll=dialogScroll(content);
+        chrome.setBackground(card());
+        chrome.setElevation(dp(5));
+        chrome.setClipToOutline(true);
+        chrome.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(inspectorPanelWidth(), -1,
                 Gravity.TOP | (panel == 0 ? Gravity.LEFT : Gravity.RIGHT));
-        area.setMargins(dp(12), dp(61), dp(12), 0);
-        workspace.addView(scroll, area);
-        reveal(scroll, panel == 0 ? -24 : 24, 0);
+        area.setMargins(dp(8),dp(55),dp(8),dp(55));
+        workspace.addView(chrome,area);
+        reveal(chrome,panel == 0 ? -15 : 15,0);
+        inspectorFrames[panel]=chrome;
         inspectors[panel] = scroll;
         inspectorIds[panel] = node.id;
         inspectorInputs[panel] = inputs;
@@ -2894,8 +3057,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private int inspectorPanelWidth() {
-        int width = getResources().getConfiguration().screenWidthDp;
-        return Math.round(getResources().getDisplayMetrics().density * Math.min(335, Math.max(180, width * .43f)));
+        float d=getResources().getDisplayMetrics().density;
+        int px=workspace.getWidth()-workspace.getPaddingLeft()-workspace.getPaddingRight();
+        int width=px>0?Math.round(px/d):getResources().getConfiguration().screenWidthDp;
+        return Math.round(d*StudioLayout.inspector(width,uiScale));
     }
 
     private void refreshInspectorInputs(int panel) {
@@ -3036,7 +3201,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                                     float step, Consumer<Float> update, GraphDocument.Node node, int index) {
         TextView caption = label(title, 12, false);
         caption.setTextColor(mutedColor());
-        addRow(content, caption, 9, -2);
+        addRow(content, caption, 6, -2);
         LinearLayout controls = row();
         controls.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         boolean separateSlider = inspectorPanelWidth() < dp(229);
@@ -3045,13 +3210,16 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         int steps = Math.max(1, Math.min(2000, Math.round((max - min) / step)));
         slider.setMax(steps);
         slider.setProgress(Math.max(0, Math.min(steps, Math.round((value - min) / (max - min) * steps))));
-        slider.setProgressTintList(ColorStateList.valueOf(accentColor()));
-        slider.setThumbTintList(ColorStateList.valueOf(accentColor()));
+        StudioSurfaces.scrub(slider,accentColor(),borderColor(),palette().surface());
+        slider.setPadding(dp(7),0,dp(12),0);
         EditText field = input(title, number(value), true);
+        field.setGravity(Gravity.CENTER);
+        field.setTypeface(Typeface.MONOSPACE);
+        field.setPadding(dp(4),0,dp(4),0);
         if (separateSlider) addRow(content, slider, 2, dp(42));
-        else controls.addView(slider, new LinearLayout.LayoutParams(0, dp(42), 1));
+        else controls.addView(slider, new LinearLayout.LayoutParams(0, dp(38), 1));
         LinearLayout.LayoutParams fieldSize = separateSlider ? new LinearLayout.LayoutParams(0, dp(38), 1)
-                : new LinearLayout.LayoutParams(dp(88), dp(38));
+                : new LinearLayout.LayoutParams(dp(74), dp(38));
         controls.addView(field, fieldSize);
         LinearLayout expanded = column();
         expanded.setVisibility(View.GONE);
@@ -3104,7 +3272,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 // An incomplete number leaves the last rendered value in place.
             }
         });
-        addRow(content, controls, 2, -2);
+        addRow(content, controls, 0, -2);
         addRow(content, expanded, 4, -2);
         if (node != null && ((node.type == GraphDocument.Type.MATH_BEAT && index == 0)
                 || (node.type == GraphDocument.Type.MATH_SEQUENCER && index == 2))) {
@@ -4485,7 +4653,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openMotionExample(String file) {
         try (InputStream input = getAssets().open(file + ".touchsensor.json")) {
-            if ("signal-relay".equals(file) || "tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file) || "kinetic".equals(file) || "motion-lab".equals(file)) {
+            if ("match-cut".equals(file) || "signal-relay".equals(file) || "tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file) || "kinetic".equals(file) || "motion-lab".equals(file)) {
                 newTimeline(new Timeline(readProjectText(input)));
                 return;
             }
@@ -4515,47 +4683,45 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
-    private void findUnavailableProjectMedia() {
-        String project = openProjectId;
-        Map<String, String> sources = new java.util.LinkedHashMap<>();
-        for (GraphDocument.Node node : document.nodes()) {
-            if (node.type.isMediaFile() || node.type == GraphDocument.Type.GEO_GLB) sources.put(node.id, node.uri);
+    private void findUnavailableProjectMedia(){findUnavailableProjectMedia(false);}
+    private void findUnavailableProjectMedia(boolean manual) {
+        int request=++mediaReview;
+        GraphDocument graph=document;
+        List<ProjectMedia.Slot> slots=ProjectMedia.slots(graph);
+        if(slots.isEmpty()){
+            editor.post(()->{
+                if(request!=mediaReview||document!=graph||home!=null||isFinishing()||isDestroyed()
+                        ||!ProjectMedia.slots(graph).isEmpty())return;
+                showImmersive(prompt().setTitle(tr("Add media","Добавить медиа"))
+                        .setItems(new String[]{tr("Video","Видео"),tr("Photo","Фото"),tr("Audio","Звук")},
+                                (d,i)->openGallery(EMPTY_VIDEO+i,i==0?GraphDocument.Type.VIDEO:
+                                        i==1?GraphDocument.Type.IMAGE:GraphDocument.Type.AUDIO_FILE,true,null))
+                        .setNegativeButton(tr("Skip","Пропустить"),null).create());
+            });
+            return;
         }
-        if (sources.isEmpty()) return;
-        new Thread(() -> {
-            java.util.ArrayList<String> missing = new java.util.ArrayList<>();
-            for (Map.Entry<String, String> source : sources.entrySet()) {
-                if (!canReadProjectMedia(source.getValue())) missing.add(source.getKey());
+        new Thread(()->{
+            List<ProjectMedia.Slot> missing=ProjectMedia.missing(slots,path->ProjectMedia.readable(this,path));
+            if(missing.isEmpty()){
+                if(manual)handler.post(()->{if(!isDestroyed()&&graph==document)toast(tr("All media available","Все файлы на месте"));});
+                return;
             }
-            if (!missing.isEmpty()) handler.post(() -> showUnavailableProjectMedia(project, missing));
-        }, "touchsensor-project-media").start();
-    }
-
-    private boolean canReadProjectMedia(String source) {
-        if (source == null || source.isEmpty()) return false;
-        try (android.content.res.AssetFileDescriptor opened =
-                     getContentResolver().openAssetFileDescriptor(Uri.parse(source), "r")) {
-            return opened != null;
-        } catch (IOException | RuntimeException inaccessible) {
-            return false;
-        }
-    }
-
-    private void showUnavailableProjectMedia(String project, List<String> missing) {
-        if (isFinishing() || isDestroyed() || home != null || !project.equals(openProjectId)) return;
-        List<GraphDocument.Node> nodes = new java.util.ArrayList<>();
-        List<String> names = new java.util.ArrayList<>();
-        for (String id : missing) {
-            GraphDocument.Node node = document.find(id);
-            if (node != null && (node.type.isMediaFile() || node.type == GraphDocument.Type.GEO_GLB)) {
-                nodes.add(node);
-                names.add(node.name() + (node.label == null ? "" : " · " + node.label));
-            }
-        }
-        if (names.isEmpty()) return;
-        showImmersive(prompt().setTitle(tr("Relink media files", "Выбрать медиафайлы заново"))
-                .setItems(names.toArray(new String[0]), (dialog, index) -> pickMedia(nodes.get(index)))
-                .setNegativeButton(tr("Later", "Позже"), null).create());
+            handler.post(()->{
+                if(request!=mediaReview||document!=graph||home!=null||isDestroyed()||isFinishing())return;
+                List<String> names=new java.util.ArrayList<>();
+                List<GraphDocument.Node> nodes=new java.util.ArrayList<>();
+                for(ProjectMedia.Slot slot:missing){
+                    GraphDocument.Node n=graph.find(slot.id());
+                    if(n!=null&&Objects.equals(n.uri,slot.uri())){
+                        names.add(slot.label());nodes.add(n);
+                    }
+                }
+                if(nodes.isEmpty())return;
+                showImmersive(prompt().setTitle(tr("Template media","Медиа шаблона")+" · "+nodes.size())
+                        .setItems(names.toArray(new String[0]),(d,i)->pickMedia(nodes.get(i),true))
+                        .setNegativeButton(tr("Later","Позже"),null).create());
+            });
+        },"TouchSensor-media-review").start();
     }
 
     private void chooseJsonDestination(int request, String name, String json) {
@@ -4631,7 +4797,6 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 }
                 projectStore.importProject(raw);
                 enterEditor();
-                findUnavailableProjectMedia();
             } else if (uri != null) {
                 String message;
                 if (code == IMPORT_PLUGIN) {
@@ -4655,18 +4820,31 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void pickMedia(GraphDocument.Node node) {
+        pickMedia(node,false);
+    }
+
+    private void pickMedia(GraphDocument.Node node,boolean template) {
         flushLiveChanges();
-        pendingMediaId = node.id;
-        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        picker.addCategory(Intent.CATEGORY_OPENABLE);
-        picker.setType(node.type == GraphDocument.Type.IMAGE ? "image/*" : "*/*");
-        picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
-        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try {
-            startActivityForResult(picker, node.type == GraphDocument.Type.GEO_GLB ? PICK_GLB : PICK_MEDIA);
-        } catch (android.content.ActivityNotFoundException ex) {
-            pendingMediaId = null;
-            toast(tr("No system file picker is available", "Системное приложение выбора файлов недоступно"));
+        pendingMediaId=node.id;
+        openGallery(PICK_MEDIA,node.type,template,node.name());
+    }
+
+    private void openGallery(int code, GraphDocument.Type type, boolean template,String label){
+        ++mediaReview;
+        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(type==GraphDocument.Type.IMAGE?"image/*":"*/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try{
+            if(type==GraphDocument.Type.GEO_GLB)startActivityForResult(picker,PICK_GLB);
+            else{
+                int mask=type==GraphDocument.Type.IMAGE?GalleryIndex.PHOTO:
+                        type==GraphDocument.Type.AUDIO_FILE?GalleryIndex.SOUND:GalleryIndex.VIDEO;
+                DeviceGallery.launch(this,code,mask,1,label==null?type.displayName():label,
+                        picker,template,projectSettings.frameRate,0);
+            }
+        }catch(android.content.ActivityNotFoundException ex){
+            pendingMediaId=null;
+            toast(tr("No file picker available","Не удалось открыть выбор файлов"));
         }
     }
 
@@ -4713,11 +4891,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                     }catch(Exception e){handler.post(()->{if(!isDestroyed())toast(DataTable.bad().getMessage());});}
                 },"TouchSensor-table").start();
             }
-        } else if (code == PICK_MEDIA) {
-            GraphDocument.Node target = document.find(pendingMediaId);
+        } else if (code == PICK_MEDIA || code>=EMPTY_VIDEO && code<=EMPTY_SOUND) {
+            GraphDocument.Node target = code==PICK_MEDIA ? document.find(pendingMediaId) : null;
             pendingMediaId = null;
-            if (target != null && target.type.isMediaFile() && uri != null) {
-                importMedia(target, uri);
+            if(uri!=null && (code!=PICK_MEDIA || target!=null&&target.type.isMediaFile())){
+                GraphDocument.Type kind=target!=null?target.type:code==EMPTY_VIDEO?GraphDocument.Type.VIDEO:
+                        code==EMPTY_PHOTO?GraphDocument.Type.IMAGE:GraphDocument.Type.AUDIO_FILE;
+                importMedia(target,kind,uri,data);
             }
         } else if (code == CREATE_EXPORT) {
             String id = pendingExportId;
@@ -4741,7 +4921,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "application/mxf", "application/octet-stream", "image/jpeg", "image/png"})
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(picker, PICK_MONTAGE); }
+        try { DeviceGallery.launch(this,PICK_MONTAGE,GalleryIndex.VISUAL,Montage.PORTS,
+                tr("New montage","Новый монтаж"),picker,false,30,0); }
         catch (android.content.ActivityNotFoundException error) {
             toast(tr("Android file picker is unavailable", "Системное окно выбора файлов недоступно"));
         }
@@ -4778,6 +4959,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                         projectStore.importProject(text);
                         boolean temporary = false;
                         for (Uri file : files) {
+                            if(DeviceGallery.storeUri(file))continue;
                             try { getContentResolver().takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
                             catch (RuntimeException error) { temporary = true; }
                         }
@@ -4833,19 +5015,53 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }catch(Exception e){handler.post(()->{if(!isDestroyed())toast(e.getMessage()==null?tr("Cannot open GLB","Не удалось открыть GLB"):e.getMessage());});}
         },"TouchSensor-GLB").start();
     }
-    private void importMedia(GraphDocument.Node node, Uri uri) {
-        String file = displayName(uri);
-        if (!isSupportedMedia(node.type, uri, file)) {
-            toast(node.type == GraphDocument.Type.VIDEO
-                    ? tr("Choose MP4, MOV, MKV, AVI, MXF or WebM", "Выбери MP4, MOV, MKV, AVI, MXF или WebM") : node.type == GraphDocument.Type.IMAGE
-                    ? tr("Choose a PNG or JPG image", "Выберите изображение PNG или JPG") : tr("No readable audio track was found in this file", "В файле нет доступной звуковой дорожки"));
-            return;
-        }
-        try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    private void importMedia(GraphDocument.Node target,GraphDocument.Type kind,Uri source, Intent result) {
+        GraphDocument graph=document;
+        boolean template=result.getBooleanExtra(TemplateTrim.TEMPLATE,false);
+        TemplateRange range=TemplateTrim.selection(result);
+        if (!DeviceGallery.storeUri(source)) try {
+            getContentResolver().takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (SecurityException ex) {
-            toast(tr("The file picker granted temporary access to this file", "Системный проводник дал временный доступ к файлу"));
+            toast(tr("Temporary access to this file","Файл доступен только на время сеанса"));
         }
+        int review=++mediaReview;
+        Dialog busy=null;
+        if(kind==GraphDocument.Type.AUDIO_FILE&&range!=null){
+            busy=prompt().setTitle(tr("Preparing audio","Подготовка звука"))
+                .setNegativeButton(tr("Cancel","Отмена"),(d,i)->mediaReview++)
+                .setOnCancelListener(d->mediaReview++).create();
+            showImmersive(busy);
+        }
+        Dialog status=busy;
+        new Thread(()->{
+            try{
+                String file=displayName(source);
+                if(!isSupportedMedia(kind,source,file))throw new IOException(kind==GraphDocument.Type.AUDIO_FILE?
+                        tr("No readable audio track","Нет доступной аудиодорожки"):kind==GraphDocument.Type.IMAGE?
+                        tr("Choose a supported photo","Выбери поддерживаемое фото"):tr("Choose a supported video","Выбери поддерживаемое видео"));
+                Uri uri=kind==GraphDocument.Type.AUDIO_FILE&&range!=null?
+                        ProjectMedia.audioCut(this,source,range,file,()->isDestroyed()||mediaReview!=review):source;
+                handler.post(()->{
+                    if(status!=null&&status.isShowing())status.dismiss();
+                    if(isDestroyed()||isFinishing()||review!=mediaReview||graph!=document||home!=null
+                            ||target!=null&&document.find(target.id)!=target)return;
+                    GraphDocument.Node node=target==null?insertNode(kind,null):target;
+                    ProjectMedia.videoRange(node,range);
+                    applyMedia(node,uri,file);
+                    if(template)findUnavailableProjectMedia();
+                });
+            }catch(Exception e){
+                handler.post(()->{
+                    if(status!=null&&status.isShowing())status.dismiss();
+                    if(!isDestroyed()&&review==mediaReview){
+                        toast(e.getMessage()==null?tr("Could not read media","Не удалось прочитать файл"):e.getMessage());
+                        if(template&&graph==document&&home==null)findUnavailableProjectMedia();
+                    }
+                });
+            }
+        },"TouchSensor-import-media").start();
+    }
+    private void applyMedia(GraphDocument.Node node,Uri uri,String file) {
         node.uri = uri.toString();
         node.label = file;
         for (int panel = 0; panel < inspectors.length; panel++) {
@@ -4872,7 +5088,10 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             mime = null;
         }
         if (type == GraphDocument.Type.IMAGE) {
-            return lowercase.endsWith(".png") || lowercase.endsWith(".jpg") || lowercase.endsWith(".jpeg")
+            return lowercase.endsWith(".webp") || "image/webp".equals(mime)
+                    || Build.VERSION.SDK_INT>=28&&("image/heic".equals(mime)||"image/heif".equals(mime))
+                    || Build.VERSION.SDK_INT>=31&&"image/avif".equals(mime)
+                    || lowercase.endsWith(".png") || lowercase.endsWith(".jpg") || lowercase.endsWith(".jpeg")
                     || "image/png".equals(mime) || "image/jpeg".equals(mime);
         }
         if (type == GraphDocument.Type.AUDIO_FILE) {
@@ -5583,13 +5802,20 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private Dialog showDialog(LinearLayout content, View footer) {
-        ScrollView body = dialogScroll(content);
-        if (footer == null) return showPanelDialog(body, false);
         LinearLayout panel = column();
+        if(content.getChildCount()>0 && content.getChildAt(0) instanceof LinearLayout header){
+            content.removeView(header);
+            header.setPadding(dp(12),dp(5),dp(6),dp(4));
+            panel.addView(header,-1,-2);
+            content.setPadding(dp(12),0,dp(12),dp(10));
+        }
+        ScrollView body = dialogScroll(content);
         panel.addView(body, new LinearLayout.LayoutParams(-1, -2, 1f));
-        LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-1, dp(44));
-        action.setMargins(dp(15), dp(2), dp(15), dp(13));
-        panel.addView(footer, action);
+        if(footer!=null){
+            LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(-1, dp(42));
+            action.setMargins(dp(12), dp(3), dp(12), dp(10));
+            panel.addView(footer, action);
+        }
         return showPanelDialog(panel, false);
     }
 
@@ -5632,7 +5858,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         panel.setElevation(dp(8));
         int displayWidth = workspace.getWidth() > 0 ? workspace.getWidth()
                 : getResources().getDisplayMetrics().widthPixels;
-        int edge = wide || centered ? dp(10) : Math.min(dp(50), displayWidth / 10);
+        int edge = dp(9);
         int safeWidth = displayWidth - workspace.getPaddingLeft() - workspace.getPaddingRight();
         int panelWidth = Math.max(1, Math.min(dp(wide ? 940 : centered ? 414 : 376), safeWidth - edge - dp(10)));
         FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(panelWidth, fillHeight ? -1 : -2,
@@ -5721,11 +5947,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private LinearLayout dialogContent(String title, Runnable onClose, GraphDocument.Category group) {
         LinearLayout content = column();
-        content.setPadding(dp(15), dp(12), dp(15), dp(13));
+        content.setPadding(dp(12), dp(6), dp(12), dp(9));
         content.setFocusableInTouchMode(true);
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading = label(title, 19, true);
+        TextView heading = label(title, 17, true);
         if (group != null) leading(heading, StudioIcon.Kind.valueOf(group.name()), TouchSensorTheme.family(group, light));
         heading.setMaxLines(2);
         heading.setEllipsize(TextUtils.TruncateAt.END);
@@ -5774,7 +6000,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         view.setAlpha(animate ? .08f : 1f);
         view.setTranslationX(animate ? dp(fromX) : 0);
         view.setTranslationY(animate ? dp(fromY) : 0);
-        if (animate) view.animate().alpha(1f).translationX(0).translationY(0).setDuration(215)
+        if (animate) view.animate().alpha(1f).translationX(0).translationY(0).setDuration(172)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
 
@@ -5785,7 +6011,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             android.view.animation.AnimationSet exit = new android.view.animation.AnimationSet(true);
             exit.addAnimation(new android.view.animation.AlphaAnimation(1f, 0f));
             exit.addAnimation(new android.view.animation.TranslateAnimation(0, dp(toX), 0, dp(toY)));
-            exit.setDuration(130);
+            exit.setDuration(112);
             exit.setInterpolator(new android.view.animation.AccelerateInterpolator());
             surface.startAnimation(exit);
         }
@@ -5803,7 +6029,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         control.setContentDescription(description);
         control.setPadding(0, 0, 0, 0);
         control.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        control.setBackground(ripple(palette().surfaceContainer(), 0, 14));
+        control.setBackground(ripple(palette().surfaceContainer(), 0, 10));
+        StudioSurfaces.describe(control,description);
         control.setOnClickListener(view -> action.run());
         return control;
     }
@@ -5813,15 +6040,15 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         field.setHintTextColor(mutedColor());
         field.setPadding(dp(11), 0, dp(11), 0);
         StateListDrawable background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, shape(inputColor(), accentColor(), 13));
-        background.addState(new int[0], shape(inputColor(), borderColor(), 13));
+        background.addState(new int[]{android.R.attr.state_focused}, shape(inputColor(), accentColor(), 10));
+        background.addState(new int[0], shape(inputColor(), borderColor(), 10));
         field.setBackground(background);
     }
 
     TextView button(String title, boolean primary, boolean destructive, Runnable action) {
         TextView button = label(title, 13, true);
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(11), 0, dp(11), 0);
+        button.setPadding(dp(9), 0, dp(9), 0);
         button.setFocusable(true);
         button.setOnClickListener(view -> action.run());
         styleButton(button, primary, destructive);
@@ -5832,7 +6059,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         TouchSensorTheme.Palette colors = palette();
         view.setTextColor(primary ? colors.onPrimary() : destructive ? colors.onErrorContainer() : textColor());
         int fill = primary ? colors.primary() : destructive ? colors.errorContainer() : colors.surfaceContainer();
-        view.setBackground(ripple(fill, 0, 13));
+        view.setBackground(ripple(fill, 0, 10));
     }
 
     TextView label(String value, int size, boolean medium) {
@@ -5868,11 +6095,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private GradientDrawable card() {
-        return shape(palette().surface(), borderColor(), 22);
+        return shape(palette().surface(), borderColor(), 16);
     }
 
     private GradientDrawable controlSurface() {
-        return shape(palette().surface(), borderColor(), 17);
+        return shape(palette().surface(), borderColor(), 13);
     }
 
     TouchSensorTheme.Palette palette() {
@@ -5884,7 +6111,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         shape.setCornerRadius(dp(radius));
         shape.setColor(fill);
         if (border != 0) {
-            shape.setStroke(dp(1), border);
+            shape.setStroke(Math.max(1,dp(.68f)), border);
         }
         return shape;
     }
@@ -6074,7 +6301,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             TouchSensorTheme.Palette colors = palette();
             int fill = kind == ADD ? colors.primary()
                     : kind == OUTPUT && outputVisible ? colors.primaryContainer() : colors.surface();
-            setBackground(ripple(fill, fill == colors.surface() ? colors.outline() : 0, 15));
+            setBackground(ripple(fill, fill == colors.surface() ? colors.outline() : 0, 12));
             invalidate();
         }
 

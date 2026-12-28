@@ -1,4 +1,4 @@
-# TouchSensor 1.64
+# TouchSensor 1.65
 
 [Русский](README.md) · **English**
 
@@ -13,6 +13,16 @@ In the **+** menu, tap **?** next to a node to see what it does. Tap its name to
 Open **Settings → Credits** to see who made TouchSensor.
 
 Home, the Nodes editor, and its tool panels share light and dark themes. Node labels use distinct colors for TOP, MATH, AUDIO, and GEO.
+
+## Templates and gallery in 1.65
+
+Open **Examples → Match Cut**. Pick a shot, then choose a file from Recent or a folder. For video and audio, set **In** and **Out**, for example `01:04` and `01:08`. Drag either end or the entire interval, or enter seconds directly. Preview with ▶ and tap **Use range**. A still goes straight into its slot. If Android cannot preview a format, try using the whole file.
+
+- In **Projects**, choose **⋯ → Use as template** to make a copy with empty media slots. The original stays intact. The editor offers to add media to a blank project and to replace missing files on load. Skip or return later via **Template media** in Nodes or **Check template media** in Timeline settings.
+- Timeline preserves the duration of a slot. If the selected span differs, the editor shows the fitted rate, from 0.05× to 16×. Four seconds of source fit a two-second slot at 2×. Changing the source span replaces a speed curve with a fixed rate. Normal imports through **+** skip the range step.
+- Nodes uses Movie File In trim parameters. A trimmed Audio File In creates a local stereo WAV in archive storage. Manage copies under Settings.
+- The gallery requests access when selecting media. Android 14 and later support limited photo and video access. **Files** opens the system picker. Keep access to the originals for later previews and exports. Pack the project with its media for another device.
+- Search project names and card metadata. Star frequently used nodes. Use the magnifier in the Timeline dock to search tools. Tap the active Cut Edit tab again to fold or unfold its shelf.
 
 ## Preview and export in 1.64
 

@@ -48,18 +48,18 @@ public final class GraphEditor extends View {
     private static final float PORT_Y = 51.5f;
     private static final float MAX_INPUT_SPACING = 32f;
     private static final float INPUT_SPAN = 76f;
-    private static final float PREVIEW_INSET = 5f;
-    private static final float LABEL_HEIGHT = 18f;
-    private static final float CORNER = 12f;
-    private static final float PREVIEW_CORNER = 8f;
+    private static final float PREVIEW_INSET = 3f;
+    private static final float LABEL_HEIGHT = 16f;
+    private static final float CORNER = 10f;
+    private static final float PREVIEW_CORNER = 7f;
     private static final float MIN_ZOOM = .36f;
     private static final float MAX_ZOOM = 2f;
     private static final Palette DARK = new Palette(
-            0xFF0E1115, 0xFF2B333C, 0xFF43515E, 0xFF53606E, 0xFF101519,
-            0xFFEFF4F7, 0xFFADB9C5, 0xFF8DE5C4,
-            0xFF202E41, 0xFF1C3732, 0xFF312943, 0xFF3B2E22, 0xFFFFA7AC);
+            0xFF0B0E14, 0xFF252F3B, 0xFF3C4B5D, 0xFF43536B, 0xFF080B10,
+            0xFFF4F6FB, 0xFFAAB7CC, 0xFF7CEAC5,
+            0xFF1C293E, 0xFF14332F, 0xFF2B243F, 0xFF39291E, 0xFFFFA7AC);
     private static final Palette LIGHT = new Palette(
-            0xFFEFF3F4, 0xFFC6D2D5, 0xFFA6B8BF, 0xFF82949C, 0xFFF9FCFC,
+            0xFFF0F3F8, 0xFFC6D2D5, 0xFFA6B8BF, 0xFF82949C, 0xFFF9FCFC,
             0xFF161F24, 0xFF506169, 0xFF006951,
             0xFFE0EDFC, 0xFFDCF3EC, 0xFFF0E9FF, 0xFFFAE8CD, 0xFF9E2927);
 
@@ -438,7 +438,7 @@ public final class GraphEditor extends View {
         rect.set(x, y, right, bottom);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(outlineWidth(selected ? 2f : inspected ? 1.55f : .85f));
-        paint.setColor(selected || inspected ? palette.accent : palette.frame);
+        paint.setColor(selected ? palette.accent : inspected ? palette.wireColor(category,true) : palette.frame);
         canvas.drawRoundRect(rect, CORNER, CORNER, paint);
         paint.setStyle(Paint.Style.FILL);
 
@@ -447,9 +447,11 @@ public final class GraphEditor extends View {
         textPaint.setColor(palette.wireColor(category, true));
         textPaint.setTextSize(8f);
         float categoryStart = right - 10f - textPaint.measureText(categoryLabel);
+        paint.setColor(withAlpha(palette.wireColor(category,true),34));
+        canvas.drawRoundRect(categoryStart-4f,labelCenter-5.7f,right-6f,labelCenter+5.7f,3.8f,3.8f,paint);
         drawCenteredText(canvas, categoryLabel, categoryStart, labelCenter);
         textPaint.setColor(palette.text);
-        textPaint.setTextSize(11f);
+        textPaint.setTextSize(10.8f);
         CharSequence name = TextUtils.ellipsize(node.name(), textPaint, categoryStart - x - 18f,
                 TextUtils.TruncateAt.END);
         drawCenteredText(canvas, name, x + 9f, labelCenter);

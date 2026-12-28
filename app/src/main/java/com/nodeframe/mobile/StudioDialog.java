@@ -103,8 +103,8 @@ final class StudioDialog extends Dialog {
                     boolean checked = i == selected;
                     TextView option = ui.button(options[i], false, false, () -> pick(dialog, index));
                     option.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                    option.setPadding(ui.dp(14), ui.dp(9), ui.dp(12), ui.dp(9));
-                    option.setMinHeight(ui.dp(45));
+                    option.setPadding(ui.dp(14), ui.dp(7), ui.dp(10), ui.dp(7));
+                    option.setMinHeight(ui.dp(41));
                     option.setSelected(checked);
                     if (checked) {
                         option.setTextColor(ui.palette().onPrimaryContainer());
@@ -112,7 +112,7 @@ final class StudioDialog extends Dialog {
                         option.setCompoundDrawablesRelative(null, null, new StudioIcon(StudioIcon.Kind.CHECK,
                                 ui.palette().onPrimaryContainer(), ui.dp(19)), null);
                     }
-                    ui.addRow(items, option, i == 0 ? 0 : 4, -2);
+                    ui.addRow(items, option, i == 0 ? 0 : 3, -2);
                 }
             }
             var scroll = ui.dialogScroll(items);
@@ -127,23 +127,23 @@ final class StudioDialog extends Dialog {
             StudioDialog dialog = new StudioDialog(ui);
             if (cancel != null) dialog.setOnCancelListener(cancel);
             LinearLayout sheet = ui.column();
-            int pad = ui.dp(15);
-            sheet.setPadding(pad, ui.dp(12), pad, pad);
+            int pad = ui.dp(12);
+            sheet.setPadding(pad, ui.dp(6), pad, pad);
             LinearLayout top = ui.row();
             top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView heading = ui.label(title, 18, true);
+            TextView heading = ui.label(title, 16, true);
             heading.setMaxLines(2);
             heading.setEllipsize(TextUtils.TruncateAt.END);
             heading.setCompoundDrawablePadding(ui.dp(10));
             heading.setCompoundDrawablesRelative(new StudioIcon(icon, destructive ?
-                    ui.palette().onErrorContainer() : ui.palette().primary(), ui.dp(23)), null, null, null);
+                    ui.palette().onErrorContainer() : ui.palette().primary(), ui.dp(19)), null, null, null);
             if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
             top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
             top.addView(ui.iconButton(StudioIcon.Kind.CLOSE, tr("Close", "Закрыть"), dialog::cancel),
                     new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
             ui.addRow(sheet, top, 0, -2);
             LinearLayout.LayoutParams body = new LinearLayout.LayoutParams(-1, -2, 1);
-            body.topMargin = ui.dp(7);
+            body.topMargin = ui.dp(3);
             sheet.addView(content(dialog), body);
             LinearLayout footer = ui.row();
             footer.setGravity(Gravity.CENTER_VERTICAL);

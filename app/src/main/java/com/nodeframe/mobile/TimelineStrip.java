@@ -234,18 +234,25 @@ final class TimelineStrip extends View {
         boolean audio = track(c) < 0, adjust = "adjust".equals(c.optString("kind"));
         int tint =
                 audio
-                        ? 0xff184138
-                        : adjust ? 0xff453761 : MotionClip.graphic(c) ? 0xff51314a : 0xff35476d;
+                        ? 0xff10473d
+                        : adjust ? 0xff443464 : MotionClip.graphic(c) ? 0xff532e50 : 0xff294873;
         float l = Math.max(-80 * dp, left),
                 r = Math.min(getWidth() + 80 * dp, Math.max(left + dp, right));
-        float radius = dp * 6;
+        float radius = dp * 5;
         cell.set(l, py, r - 1, bottom);
         path.rewind();
         path.addRoundRect(cell, radius, radius, Path.Direction.CW);
         cv.save();
         cv.clipPath(path);
         cv.drawColor(c.optString("kind").equals("solid") ? c.optInt("color", tint) : tint);
-        if (audio) waveform(cv, c, left, right, py, bottom);
+        boolean vacant=ProjectMedia.vacant(c);
+        if(vacant){
+            cv.drawColor(0xff1a2e36);
+            p.setColor(0x4467c0c5);p.setStrokeWidth(dp);
+            float step=10*dp;
+            for(float q=l-row;q<r;q+=step)cv.drawLine(q,bottom,q+row,py,p);
+            if(r-l>52*dp)text(cv,tr("+ Fill","+ Вставить"),Math.max(l,gutter)+9*dp,bottom-5*dp,TimelineUI.TEAL,10);
+        } else if (audio) waveform(cv, c, left, right, py, bottom);
         else {
             filmstrip(cv, c, left, right, py, bottom);
             p.setColor(selected ? 0x204c82ec : 0x180c1424);
@@ -303,7 +310,7 @@ final class TimelineStrip extends View {
         }
         if (!host.project.enabled(track(c))) cv.drawColor(0xa411141d);
         cv.restore();
-        p.setColor(selected ? (host.cut.active ? TimelineUI.TEAL : 0xfff7faff) : 0x447b92b4);
+        p.setColor(selected ? (TimelineUI.TEAL) : 0x447b92b4);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth((selected ? 1.7f : .7f) * dp);
         cv.drawRoundRect(l + dp, py + dp, r - dp, bottom - dp, radius, radius, p);
@@ -312,7 +319,7 @@ final class TimelineStrip extends View {
             float cy = (py + bottom) * .5f;
             for (int i = 0; i < 2; i++) {
                 float x = (i == 0 ? l + 4 * dp : r - 4 * dp);
-                p.setColor(host.cut.active ? TimelineUI.TEAL : 0xfff7faff);
+                p.setColor(TimelineUI.TEAL);
                 cv.drawRoundRect(
                         x - 3.5f * dp,
                         py + 2 * dp,
@@ -330,16 +337,20 @@ final class TimelineStrip extends View {
     @Override
     protected void onDraw(Canvas cv) {
         Timeline t = host.project;
-        cv.drawColor(0xff0e1016);
+        cv.drawColor(0xff090c12);
         clampView();
         int first = lane(ruler + 1), last = lane(getHeight());
         for (int i = first; i >= last; i--) {
             float py = y(i);
-            p.setColor(i == host.lane ? 0xff1c2130 : 0xff161922);
+            p.setColor(i == host.lane ? 0xff1b2532 : 0xff121720);
             cv.drawRect(0, py, getWidth(), py + row - 1 * dp, p);
             boolean enabled = t.enabled(i);
-            p.setColor(0xff1c1f29);
+            p.setColor(0xff181f2b);
             cv.drawRect(0, py, gutter - dp, py + row - dp, p);
+            if (i==host.lane) {
+                p.setColor(TimelineUI.TEAL);
+                cv.drawRoundRect(0,py+4*dp,2*dp,py+row-4*dp,dp,dp,p);
+            }
             text(
                     cv,
                     i < 0 ? "A" + (-i) : "V" + (i + 1),
@@ -399,7 +410,7 @@ final class TimelineStrip extends View {
             drawIcon(cv, joinIcon, x, mid, 15, 255);
         }
         cv.restore();
-        p.setColor(0xff181b23);
+        p.setColor(0xff151a23);
         cv.drawRect(0, 0, getWidth(), ruler, p);
         drawIcon(cv, fitIcon, gutter / 2, ruler / 2, 15, 220);
         cv.save();
@@ -455,7 +466,7 @@ final class TimelineStrip extends View {
         p.setColor(0x77000000);
         p.setStrokeWidth(dp * 3);
         cv.drawLine(line, 0, line, getHeight(), p);
-        p.setColor(host.cut.active ? 0xffa4ffe5 : 0xffff9873);
+        p.setColor(0xffa1ffdc);
         p.setStrokeWidth(dp * 1.4f);
         cv.drawLine(line, 0, line, getHeight(), p);
         path.rewind();
@@ -641,6 +652,10 @@ final class TimelineStrip extends View {
                     }
                     host.seek(at(px));
                 } else if (hit != null) {
+                    if(ProjectMedia.vacant(hit)){
+                        host.fillSlot(hit);
+                        return true;
+                    }
                     JSONObject joint = null;
                     if (track(hit) >= 0 && Math.abs(py - y(track(hit)) - row / 2) < 13 * dp) {
                         for (int k = 0; k < host.project.clips.length(); k++) {

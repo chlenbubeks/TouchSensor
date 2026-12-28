@@ -21,12 +21,12 @@ import java.util.function.*;
 final class TimelineUI {
     private TimelineUI() {}
 
-    static final int LINE = 0xff2b2d36,
-            SURFACE = 0xff20222b,
-            TINT = 0xff273650,
-            LILAC = 0xffcab9ff,
-            TEAL = 0xff73e2c8,
-            ORANGE = 0xffffb684;
+    static final int LINE = 0xff303948,
+            SURFACE = 0xff1d2330,
+            TINT = 0xff143b35,
+            LILAC = 0xffcdb3ff,
+            TEAL = 0xff7ceac5,
+            ORANGE = 0xffffb681;
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     static boolean motion(Context c) {
@@ -45,14 +45,14 @@ final class TimelineUI {
                 .alpha(1)
                 .translationX(0)
                 .translationY(0)
-                .setDuration(192)
+                .setDuration(155)
                 .setInterpolator(new android.view.animation.PathInterpolator(.22f, .82f, .2f, 1))
                 .start();
     }
 
     static Drawable ripple(TimelineActivity a, int base, int radius) {
         return new RippleDrawable(
-                ColorStateList.valueOf(0x42a7c1ff),
+                ColorStateList.valueOf(0x2d98e5d7),
                 a.rounded(base, radius),
                 a.rounded(Color.WHITE, radius));
     }
@@ -84,7 +84,7 @@ final class TimelineUI {
             TimelineActivity a, TextView widget, StudioIcon.Kind k, int color, int base, int size) {
         LayerDrawable d =
                 new LayerDrawable(
-                        new Drawable[] {ripple(a, base, 14), new StudioIcon(k, color, a.dp(size))});
+                        new Drawable[] {ripple(a, base, 11), new StudioIcon(k, color, a.dp(size))});
         d.setLayerSize(1, a.dp(size), a.dp(size));
         d.setLayerGravity(1, Gravity.CENTER);
         widget.setBackground(d);
@@ -102,13 +102,15 @@ final class TimelineUI {
         t.setIncludeFontPadding(false);
         t.setGravity(Gravity.CENTER);
         t.setTypeface(MEDIUM);
-        t.setPadding(a.dp(7), 0, a.dp(7), 0);
+        t.setPadding(a.dp(6), 0, a.dp(6), 0);
         t.setCompoundDrawables(null, new StudioIcon(icon, color, a.dp(18)), null, null);
         t.setCompoundDrawablePadding(a.dp(2));
-        t.setMinWidth(a.dp(51));
+        t.setMinWidth(a.dp(47));
+        t.setTag(icon);
+        StudioSurfaces.describe(t,name);
         t.setBackground(ripple(a, 0, 10));
         t.setOnClickListener(v -> r.run());
-        line.addView(t, -2, a.dp(43));
+        line.addView(t, -2, a.dp(41));
         return t;
     }
 
@@ -116,7 +118,7 @@ final class TimelineUI {
             TimelineActivity a, StudioIcon.Kind icon, String name, int color, Runnable r) {
         LinearLayout l = a.layout(false);
         l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setBackground(ripple(a, SOFT, 14));
+        l.setBackground(ripple(a, SURFACE, 11));
         l.setPadding(a.dp(11), a.dp(6), a.dp(8), a.dp(5));
         TextView pic = a.text("", 12, color);
         glyph(pic, icon, color, 21);
@@ -150,8 +152,8 @@ final class TimelineUI {
         TextView v = a.text(s, 13, selected ? MINT : WHITE);
         v.setTypeface(MEDIUM);
         v.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        v.setPadding(a.dp(12), a.dp(8), a.dp(10), a.dp(8));
-        v.setMinHeight(a.dp(41));
+        v.setPadding(a.dp(10), a.dp(6), a.dp(8), a.dp(6));
+        v.setMinHeight(a.dp(40));
         v.setMaxLines(2);
         v.setEllipsize(TextUtils.TruncateAt.END);
         v.setBackground(ripple(a, selected ? TINT : SURFACE, 11));
@@ -193,14 +195,14 @@ final class TimelineUI {
             center = compact;
             bottom = a.cut.active && a.column.getWidth() < a.column.getHeight();
             root = a.layout(false);
-            root.setPadding(a.dp(13), a.dp(8), a.dp(13), a.dp(13));
-            GradientDrawable d = a.rounded(PANEL, 22);
-            d.setStroke(Math.max(1, a.dp(.8f)), 0xff373b48);
+            root.setPadding(a.dp(10), a.dp(4), a.dp(10), a.dp(10));
+            GradientDrawable d = a.rounded(PANEL, 17);
+            d.setStroke(Math.max(1, a.dp(.8f)), LINE);
             root.setBackground(d);
             root.setClipToOutline(true);
             heading = a.layout(true);
             heading.setPadding(a.dp(6), 0, 0, 0);
-            caption = a.text(title, 17, WHITE);
+            caption = a.text(title, 16, WHITE);
             caption.setTypeface(MEDIUM);
             caption.setMaxLines(2);
             caption.setEllipsize(TextUtils.TruncateAt.END);
@@ -209,7 +211,7 @@ final class TimelineUI {
                     icon(a, CLOSE, tr("Close", "Закрыть"), MUTED, SOFT, 17, this::dismiss),
                     a.dp(36),
                     a.dp(36));
-            root.addView(heading, -1, a.dp(50));
+            root.addView(heading, -1, a.dp(44));
             list = a.layout(false);
             body = new ScrollView(a);
             body.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -262,7 +264,7 @@ final class TimelineUI {
                     }
                     list.measure(
                             View.MeasureSpec.makeMeasureSpec(
-                                    Math.max(1, width - a.dp(26)), View.MeasureSpec.EXACTLY),
+                                    Math.max(1, width - a.dp(20)), View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
                     int cap = Math.max(a.dp(162), Math.round(height * .81f));
                     wanted +=
@@ -294,7 +296,7 @@ final class TimelineUI {
         void add(View child, int height) {
             LinearLayout.LayoutParams p =
                     new LinearLayout.LayoutParams(-1, height < 0 ? -2 : a.dp(height));
-            p.topMargin = a.dp(5);
+            p.topMargin = a.dp(4);
             list.addView(child, p);
         }
 
@@ -320,7 +322,7 @@ final class TimelineUI {
                 if (icons != null) {
                     if (i % 2 == 0) {
                         row = a.layout(true);
-                        add(row, 76);
+                        add(row, 68);
                     }
                     int shade =
                             switch (i) {
@@ -329,7 +331,7 @@ final class TimelineUI {
                                 case 3 -> ORANGE;
                                 default -> MINT;
                             };
-                    cell(a, row, tile(a, icons[i], name, shade, click), 76, 7);
+                    cell(a, row, tile(a, icons[i], name, shade, click), 68, 5);
                 } else {
                     boolean active = name.endsWith("✓");
                     TextView v = action(a, name, active, click);
@@ -339,7 +341,7 @@ final class TimelineUI {
                     add(v, -1);
                 }
             }
-            if (icons != null && items.length % 2 != 0) cell(a, row, new Space(a), 76, 7);
+            if (icons != null && items.length % 2 != 0) cell(a, row, new Space(a), 68, 5);
             if (items.length == 0) add(a.text(tr("Nothing here yet", "Пока пусто"), 13, MUTED), 42);
             if (icons == null && items.length >= 10) {
                 EditText query = new EditText(a);

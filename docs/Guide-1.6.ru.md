@@ -1,4 +1,4 @@
-# TouchSensor 1.64 · Как попробовать обновление
+# TouchSensor 1.65 · Как попробовать обновление
 
 [English](Guide-1.6.en.md) · [Справочник нод и JSON](../SKILL.ru.md) · [Проверки на телефоне](../tools/export-check/PHONE-CHECKS.md)
 

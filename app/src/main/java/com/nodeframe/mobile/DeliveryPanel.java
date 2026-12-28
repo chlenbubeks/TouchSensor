@@ -68,12 +68,13 @@ final class DeliveryPanel {
         this.a = a;
         this.light = light;
         this.started = started;
-        surface = light ? 0xfff1f5fd : 0xff101419;
-        card = light ? 0xffe3eaf4 : 0xff20262f;
-        accent = light ? 0xff315b93 : a instanceof TimelineActivity ? 0xff98f4d8 : 0xffaccbff;
-        ink = light ? 0xff141e2d : 0xffeff3fa;
-        muted = light ? 0xff47586c : 0xffacb6c6;
-        selected = light ? 0xffc6dcff : a instanceof TimelineActivity ? 0xff174439 : 0xff213a59;
+        TouchSensorTheme.Palette palette=TouchSensorTheme.palette(light);
+        surface=palette.surface();
+        card=palette.surfaceContainer();
+        accent=palette.primary();
+        ink=palette.onSurface();
+        muted=palette.onSurfaceVariant();
+        selected=palette.primaryContainer();
         prefs = a.getSharedPreferences("delivery-16", Context.MODE_PRIVATE);
         folder = new ExportFolder(a);
     }
@@ -108,7 +109,7 @@ final class DeliveryPanel {
 
     private void line(LinearLayout parent, View v, int height) {
         LinearLayout.LayoutParams s = size(-1, height, 0);
-        if (parent.getChildCount() > 0) s.topMargin = dp(5);
+        if (parent.getChildCount() > 0) s.topMargin = dp(4);
         parent.addView(v, s);
     }
 
@@ -144,7 +145,7 @@ final class DeliveryPanel {
         t.setBackground(
                 new RippleDrawable(
                         ColorStateList.valueOf(light ? 0x202d5c9f : 0x24ffffff),
-                        bg(on ? selected : card, 14),
+                        bg(on ? selected : card, 10),
                         null));
     }
 
@@ -296,8 +297,10 @@ final class DeliveryPanel {
         dialog = new Dialog(a);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout root = layout(false);
-        root.setPadding(dp(14), dp(8), dp(14), dp(12));
-        root.setBackground(bg(surface, 24));
+        boolean portrait=a.getResources().getConfiguration().screenWidthDp<530
+                &&a.getResources().getConfiguration().screenHeightDp>430;
+        root.setPadding(dp(9), dp(6), dp(9), dp(9));
+        root.setBackground(bg(surface, 17));
         LinearLayout top = layout(true);
         if (!history) {
             String[] headers = {tr("Resume", "Частями"), tr("Formats", "Форматы"), "PNG", "HDR"};
@@ -314,7 +317,11 @@ final class DeliveryPanel {
                                                     [k];
                                     refresh();
                                 });
-                cell(top, modes[i], i < 2 ? 1.15f : .85f, dp(39));
+                if (portrait) {
+                    modes[i].setTextSize(11);
+                    modes[i].setPadding(0,0,0,0);
+                }
+                cell(top, modes[i], i < 2 ? 1.22f : .78f, dp(39));
             }
         } else cell(top, text(tr("Paused exports", "Прерванные экспорты"), ink, 18, true), 1, -2);
         TextView close = button("×", this::close);
@@ -324,14 +331,15 @@ final class DeliveryPanel {
         cross.leftMargin = dp(8);
         top.addView(close, cross);
         root.addView(top, -1, -2);
-        LinearLayout body = layout(true);
+        LinearLayout body = layout(!portrait);
         LinearLayout.LayoutParams bs = size(-1, 0, 1);
-        bs.topMargin = bs.bottomMargin = dp(8);
+        bs.topMargin = bs.bottomMargin = dp(6);
         root.addView(body, bs);
         if (!history) {
             LinearLayout left = layout(false);
-            left.setPadding(0, 0, dp(6), 0);
-            cell(body, left, .97f, -1);
+            left.setPadding(0, 0, dp(portrait?0:6), 0);
+            if(portrait)body.addView(left,size(-1,0,1.12f));
+            else cell(body, left, .97f, -1);
             view = new SplitView();
             view.setBackground(bg(0xff06090d, 14));
             view.setClipToOutline(true);
@@ -359,7 +367,8 @@ final class DeliveryPanel {
         content = layout(false);
         content.setPadding(dp(4), dp(3), dp(4), dp(6));
         scroll.addView(content, -1, -2);
-        cell(body, scroll, 1, -1);
+        if(portrait)body.addView(scroll,size(-1,0,1));
+        else cell(body, scroll, 1, -1);
         LinearLayout foot = layout(true);
         destination = button("", this::pick);
         destination.setTextSize(12);
@@ -367,16 +376,16 @@ final class DeliveryPanel {
         destination.setEllipsize(android.text.TextUtils.TruncateAt.END);
         cell(foot, destination, 1, dp(44));
         go = button("", this::begin);
-        go.setTextColor(light ? Color.WHITE : 0xff0a172a);
+        go.setTextColor(TouchSensorTheme.palette(light).onPrimary());
         go.setBackground(
-                new RippleDrawable(ColorStateList.valueOf(0x33ffffff), bg(accent, 16), null));
+                new RippleDrawable(ColorStateList.valueOf(0x33ffffff), bg(accent, 11), null));
         if (history) go.setVisibility(View.GONE);
         cell(foot, go, 1, dp(44));
         root.addView(foot, -1, -2);
         dialog.setContentView(root);
         Window w = dialog.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        w.setDimAmount(.58f);
+        w.setDimAmount(.44f);
         dialog.setOnDismissListener(
                 d -> {
                     detached = true;
@@ -391,7 +400,7 @@ final class DeliveryPanel {
         }
         w.setLayout(
                 Math.min(dp(history ? 610 : 840), Math.round(width * .94f)),
-                Math.min(dp(480), Math.round(height * .94f)));
+                Math.min(dp(portrait?790:480), Math.round(height * .94f)));
         w.getDecorView().setSystemUiVisibility(decor.getSystemUiVisibility());
         if (a.getSharedPreferences("projects", Context.MODE_PRIVATE).getBoolean("motion", true)) {
             root.setAlpha(0);

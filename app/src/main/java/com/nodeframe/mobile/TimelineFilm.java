@@ -38,6 +38,8 @@ final class TimelineFilm {
         int frame = "video".equals(kind) ? source(c, at) : 0;
         int interval = Math.max(1, fps / 3);
         frame -= frame % interval;
+        if(c.optBoolean("templateTrim") && "video".equals(kind))
+            frame=Math.max(frame,Math.min(source(c,start(c)),source(c,end(c)-1)));
         String key =
                 generated ? c.optString("id") + "#" + host.revision : uri + "#" + frame + "@" + fps;
         Bitmap cached = frames.get(key);

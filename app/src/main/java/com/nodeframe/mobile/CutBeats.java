@@ -117,6 +117,20 @@ final class CutBeats {
         }
     }
 
+    static void relink(Timeline t, JSONObject c) {
+        for(int i=0;i<t.markers.length();i++){
+            JSONObject m=t.markers.optJSONObject(i);
+            if(!matches(m,c))continue;
+            int at=m.optInt("at");
+            if(isMusic(c)&&active(c,at))place(m,c,at,anchor(c,at));
+            else{
+                m.remove("samplePoint");
+                m.remove("sampleFrame");
+                m.remove("source");
+            }
+        }
+    }
+
     static boolean tap(Timeline t, JSONObject c, int frame) {
         if (c != null && (!isMusic(c) || t.index(c) < 0 || !active(c, frame))) return false;
         if (frame < 0 || frame >= t.duration() || nearest(t, c, frame, 0) != null) return false;

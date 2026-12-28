@@ -27,14 +27,14 @@ import java.util.concurrent.*;
 import java.util.function.*;
 
 public final class TimelineActivity extends Activity {
-    static final int BG = 0xff11131a,
-            PANEL = 0xff181b23,
-            SOFT = 0xff292d39,
-            WHITE = 0xfff2f4fa,
-            MINT = 0xffaccaff,
-            MUTED = 0xffacb4c7,
-            INK = 0xff0b1b39,
-            RED = 0xffff989b;
+    static final int BG = 0xff0b0e14,
+            PANEL = 0xff151a23,
+            SOFT = 0xff222a38,
+            WHITE = 0xfff4f6fb,
+            MINT = 0xff7ceac5,
+            MUTED = 0xffaab7cc,
+            INK = 0xff082c25,
+            RED = 0xffffa1ae;
     LinearLayout dock, sidebar, panelHead;
     View filters;
     TimelineGallery gallery;
@@ -64,7 +64,9 @@ public final class TimelineActivity extends Activity {
 
     String panelTitle;
     ProgressBar meter;
-    TextView meta, snapButton;
+    TextView meta, snapButton,rotationLabel,historyKey,exportKey,finder;
+    
+    private int barSize=-1;
     static final int MEDIA = 104, AUDIO = 105, LUT = 106, MP4 = 107, REPLACE = 108;
     Timeline project;
     TimelineStore store;
@@ -79,7 +81,8 @@ public final class TimelineActivity extends Activity {
     CutRotation rotation;
     private final PreviewPace pace = new PreviewPace();
     private boolean adaptive = true, parallel = true;
-    static final int LAYER_MEDIA=118;
+    static final int LAYER_MEDIA=118, FILL_SLOT=119;
+    private int mediaReview;
     void rotateWorkspace(){
         rotation.manual();
         boolean resume=playing;
@@ -151,6 +154,7 @@ public final class TimelineActivity extends Activity {
             cut.set(true);
         }
         immersive();
+        if(saved==null)reviewSources(false);
         loadAudio();
     }
 
@@ -306,6 +310,7 @@ public final class TimelineActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextColor(color);
+        t.setIncludeFontPadding(false);
         t.setTextSize(size);
         t.setGravity(Gravity.CENTER_VERTICAL);
         return t;
@@ -317,10 +322,10 @@ public final class TimelineActivity extends Activity {
         v.setSingleLine(true);
         v.setEllipsize(TextUtils.TruncateAt.END);
         v.setTypeface(MEDIUM);
-        v.setPadding(dp(11), 0, dp(11), 0);
+        v.setPadding(dp(9), 0, dp(9), 0);
         v.setMinWidth(dp(36));
         v.setMinHeight(dp(36));
-        v.setBackground(ripple(this, active ? MINT : SOFT, 12));
+        v.setBackground(ripple(this, active ? MINT : SOFT, 10));
         v.setOnClickListener(q -> r.run());
         return v;
     }
@@ -354,7 +359,7 @@ public final class TimelineActivity extends Activity {
         if (play == null) return;
         cut.transportState();
         play.setContentDescription(playing ? tr("Pause", "Пауза") : tr("Play", "Пуск"));
-        drawIcon(this, play, playing ? PAUSE : PLAY, WHITE, SOFT, 16);
+        drawIcon(this, play, playing ? PAUSE : PLAY, MINT, TINT, 17);
     }
 
     void step(int delta) {
@@ -390,7 +395,8 @@ public final class TimelineActivity extends Activity {
         column = layout(false);
         column.setBackgroundColor(BG);
         topbar = layout(true);
-        topbar.setPadding(dp(4), 0, dp(9), 0);
+        topbar.setPadding(dp(3), 0, dp(7), 0);
+        topbar.setBackgroundColor(PANEL);
         control(
                 topbar,
                 BACK,
@@ -436,19 +442,22 @@ public final class TimelineActivity extends Activity {
         portrait.setContentDescription(tr("Rotate","Поворот"));
         portrait.setOnLongClickListener(v->{settings();return true;});
         glyph(portrait, ROTATE, TEAL, 17);
-        topbar.addView(portrait, -2, dp(36));
+        topbar.addView(portrait, -2, dp(35));
+        rotationLabel=portrait;
         undo = control(topbar, UNDO, tr("Undo", "Отменить"), 37, WHITE, 0, () -> undo(false));
         redo = control(topbar, REDO, tr("Redo", "Повторить"), 37, WHITE, 0, () -> undo(true));
         rule(this, topbar);
-        control(topbar, HISTORY, tr("History", "История"), 38, WHITE, 0, this::history);
+        historyKey=control(topbar, HISTORY, tr("History", "История"), 38, WHITE, 0, this::history);
+        undo.setOnLongClickListener(v->{history();return true;});
         control(topbar, SETTINGS, tr("Settings", "Настройки"), 38, WHITE, 0, this::settings);
         topbar.addView(new Space(this), dp(6), 1);
         TextView export = button(tr("Export", "Экспорт"), true, this::exportMenu);
         glyph(export, EXPORT, INK, 16);
         export.setMinHeight(0);
         export.setTextSize(12);
-        topbar.addView(export, -2, dp(33));
-        column.addView(topbar, -1, dp(45));
+        exportKey=export;
+        topbar.addView(export, -2, dp(35));
+        column.addView(topbar, -1, dp(42));
         meter = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         meter.setMax(100);
         meter.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
@@ -465,7 +474,7 @@ public final class TimelineActivity extends Activity {
         stack.addView(divider, -1, dp(10));
         dock = layout(true);
         dock.setPadding(dp(6), 0, dp(3), 0);
-        dock.setBackgroundColor(BG);
+        dock.setBackgroundColor(PANEL);
         control(dock, PLUS, tr("Add", "Добавить"), 38, INK, MINT, this::addMedia);
         dock.addView(new Space(this), dp(5), 1);
         play = control(dock, PLAY, tr("Play", "Пуск"), 36, WHITE, SOFT, this::toggle);
@@ -501,6 +510,7 @@ public final class TimelineActivity extends Activity {
         toolbar.setFadingEdgeLength(dp(10));
         toolbar.setHorizontalFadingEdgeEnabled(true);
         LinearLayout buttons = layout(true);
+
         toolbar.addView(buttons);
         tool(this, buttons, SPLIT, tr("Split", "Разрез"), WHITE, this::split);
         tool(this, buttons, VELOCITY, tr("Speed", "Скорость"), TEAL, clipSpeed::show);
@@ -551,6 +561,8 @@ public final class TimelineActivity extends Activity {
         tool(this, buttons, ADVANCE, tr("Next 1", "+1 кадр"), MUTED, () -> step(1));
         tool(this, buttons, HISTORY, tr("Markers", "Метки"), MUTED, this::markers);
         weight(dock, toolbar);
+        finder=control(dock,SEARCH,tr("Find a tool","Найти инструмент"),38,MUTED,0,
+                ()->ToolFinder.open(this,buttons));
         snapButton =
                 control(
                         dock,
@@ -568,7 +580,7 @@ public final class TimelineActivity extends Activity {
                         });
         snapState();
         control(dock, FIT, tr("Full screen", "На весь экран"), 35, MUTED, 0, this::fullscreen);
-        stack.addView(dock, -1, dp(46));
+        stack.addView(dock, -1, dp(43));
         strip = new TimelineStrip(this);
         stack.addView(strip, -1, dp(117));
         vertical = grip(true);
@@ -654,7 +666,7 @@ public final class TimelineActivity extends Activity {
         FrameLayout f = new FrameLayout(this);
         f.setBackground(ripple(this, side ? PANEL : BG, 4));
         View thumb = new View(this);
-        thumb.setBackground(rounded(0xff4d5364, 3));
+        thumb.setBackground(rounded(0xff65748c, 3));
         f.addView(
                 thumb,
                 new FrameLayout.LayoutParams(dp(side ? 3 : 38), dp(side ? 38 : 3), Gravity.CENTER));
@@ -668,19 +680,20 @@ public final class TimelineActivity extends Activity {
             cut.resize(width,height);
             return;
         }
-        // Protect the monitor even after dragging the divider or changing the available height.
-        int h =
-                Math.max(
-                        dp(47),
-                        Math.min(
-                                Math.round(height * stripRatio),
-                                height - dp(56) - Math.max(dp(84), Math.round(height * .37f))));
-        int w =
-                Math.max(
-                        dp(199),
-                        Math.min(
-                                width - dp(290),
-                                Math.max(dp(246), Math.round(width * panelRatio))));
+        float density=getResources().getDisplayMetrics().density;
+        int h=dp(StudioLayout.timelineTracks(Math.round(height/density),stripRatio,43));
+        int w=dp(StudioLayout.panelWidth(Math.round(width/density),panelRatio));
+        int modeKey=width<dp(410)?0:width<dp(565)?1:2;
+        if(barSize!=modeKey){
+            barSize=modeKey;
+            boolean text=modeKey==2;
+            rotationLabel.setText(text?tr("Rotate","Поворот"):"");
+            rotationLabel.setCompoundDrawablePadding(text?dp(6):0);
+            historyKey.setVisibility(modeKey==0?View.GONE:View.VISIBLE);
+            exportKey.setText(modeKey==0?"":tr("Export","Экспорт"));
+            exportKey.setCompoundDrawablePadding(modeKey==0?0:dp(6));
+            StudioSurfaces.describe(exportKey,tr("Export","Экспорт"));
+        }
         if (strip.getLayoutParams().height != h) {
             strip.getLayoutParams().height = h;
             strip.requestLayout();
@@ -690,7 +703,11 @@ public final class TimelineActivity extends Activity {
             sidebar.requestLayout();
         }
         int space = width - (sidebar.getVisibility() == View.VISIBLE ? w + dp(11) : 0);
-        int mode = space < dp(354) ? View.GONE : View.VISIBLE;
+        int mode = space < dp(396) ? View.GONE : View.VISIBLE;
+        boolean narrow=space<dp(260);
+        snapButton.setVisibility(narrow?View.GONE:View.VISIBLE);
+        toolbar.setVisibility(narrow?View.GONE:View.VISIBLE);
+        finder.setVisibility(View.VISIBLE);
         if (clock.getVisibility() != mode) clock.setVisibility(mode);
     }
 
@@ -719,7 +736,7 @@ public final class TimelineActivity extends Activity {
         sidebar.setVisibility(View.VISIBLE);
         resize();
         inspector = layout(false);
-        inspector.setPadding(dp(6), 0, dp(11), dp(17));
+        inspector.setPadding(dp(7), 0, dp(8), dp(12));
         properties.removeAllViews();
         properties.addView(inspector);
         properties.scrollTo(0, 0);
@@ -759,7 +776,7 @@ public final class TimelineActivity extends Activity {
 
     void section(String name) {
         TextView v = text(name.toUpperCase(AppLanguage.locale()), 10, MUTED);
-        v.setLetterSpacing(.095f);
+        v.setLetterSpacing(.075f);
         v.setTypeface(MEDIUM);
         v.setPadding(dp(7), dp(7), 0, 0);
         row(v, 25);
@@ -768,7 +785,7 @@ public final class TimelineActivity extends Activity {
     void row(View v, int height) {
         LinearLayout.LayoutParams p =
                 new LinearLayout.LayoutParams(-1, height < 0 ? -2 : dp(height));
-        p.setMargins(0, dp(5), 0, 0);
+        p.setMargins(0, dp(3), 0, 0);
         inspector.addView(v, p);
     }
 
@@ -825,7 +842,7 @@ public final class TimelineActivity extends Activity {
             String name, float lo, float hi, float initial, Consumer<Float> change,
             Runnable keys, boolean keyed, Runnable audio, boolean bound, boolean scrub, boolean integer) {
         LinearLayout box = layout(false);
-        box.setBackground(rounded(SURFACE, 13));
+        box.setBackground(rounded(SURFACE, 10));
         box.setPadding(dp(9), dp(2), dp(5), dp(1));
         LinearLayout header = layout(true);
         TextView label = text(name, 12, WHITE);
@@ -861,7 +878,7 @@ public final class TimelineActivity extends Activity {
                     bound ? 0xff16403e : 0,
                     audio);
         }
-        box.addView(header, -1, dp(36));
+        box.addView(header, -1, dp(keys==null&&audio==null?31:35));
         SeekBar b = new SeekBar(this);
         if (scrub && hi == 0) b.setEnabled(false);
         b.setContentDescription(name);
@@ -870,11 +887,11 @@ public final class TimelineActivity extends Activity {
         b.setSplitTrack(false);
         GradientDrawable thumb = rounded(MINT, 10);
         thumb.setSize(dp(13), dp(13));
-        thumb.setStroke(dp(2), 0xffdce8ff);
+        thumb.setStroke(dp(2), 0xffd9fff3);
         b.setThumb(thumb);
         b.setThumbOffset(dp(6));
         b.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
-        b.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff485065));
+        b.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff465265));
         float span = hi == lo ? 1 : hi - lo;
         b.setProgress(Math.round((initial - lo) * 1000 / span));
         b.setOnSeekBarChangeListener(
@@ -919,7 +936,7 @@ public final class TimelineActivity extends Activity {
                                 });
         label.setOnClickListener(edit);
         value.setOnClickListener(edit);
-        box.addView(b, -1, dp(28));
+        box.addView(b, -1, dp(26));
         row(box, -1);
         return n -> {
             if (b.isPressed() || n.equals(value.getTag())) return;
@@ -1415,9 +1432,50 @@ public final class TimelineActivity extends Activity {
         graphTable=receive;
         pick(GRAPH_TABLE);
     }
-    void pick(int code) {
+    void reviewSources(boolean manual){
+        Timeline origin=project;
+        int ticket=++mediaReview;
+        List<ProjectMedia.Slot> sources=ProjectMedia.slots(origin);
+        if(sources.isEmpty()){
+            column.post(()->{
+                if(destroyed||isFinishing()||origin!=project||ticket!=mediaReview||!ProjectMedia.slots(project).isEmpty())return;
+                tiles(tr("Add media","Добавить медиа"),
+                        new StudioIcon.Kind[]{CLIP, MUSIC, CLOSE},
+                        new String[]{tr("Video or photo","Видео или фото"),tr("Audio","Звук"),tr("Skip","Пропустить")},
+                        i->{if(i<2) pick(i==0?MEDIA:AUDIO,true,null);});
+            });
+            return;
+        }
+        io.execute(()->{
+            List<ProjectMedia.Slot> missing=ProjectMedia.missing(sources,path->ProjectMedia.readable(this,path));
+            main.post(()->{
+                if(destroyed||isFinishing()||origin!=project||ticket!=mediaReview)return;
+                List<String> names=new ArrayList<>();
+                List<JSONObject> targets=new ArrayList<>();
+                for(ProjectMedia.Slot item:missing){
+                    JSONObject c=project.byId(item.id());
+                    if(c!=null&&c.optString("uri","").equals(item.uri())){
+                        names.add(item.label());targets.add(c);
+                    }
+                }
+                if(names.isEmpty()){
+                    if(manual)message(tr("All media available","Все файлы на месте"));
+                    return;
+                }
+                pause();
+                names.add(tr("Later","Позже"));
+                choices(tr("Template media","Медиа шаблона")+" · "+targets.size(),names.toArray(new String[0]),
+                        i->{if(i<targets.size())pick(FILL_SLOT,true,targets.get(i));});
+            });
+        });
+    }
+
+    void fillSlot(JSONObject clip){pick(FILL_SLOT,true,clip);}
+    void pick(int code) { pick(code,false,null); }
+    private void pick(int code,boolean template,JSONObject slot) {
         pause();
-        pendingClip = selected;
+        ++mediaReview;
+        pendingClip = slot==null?selected:slot.optString("id");
         Intent i =
                 new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
@@ -1426,16 +1484,23 @@ public final class TimelineActivity extends Activity {
                                         | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                         .setType("*/*");
         if (code != LUT&&code!=TABLE&&code!=GRAPH_TABLE) {
-            boolean a = code == AUDIO || code == REPLACE && clip() != null && track(clip()) < 0;
+            boolean a = code == AUDIO || code == REPLACE && clip() != null && track(clip()) < 0
+                    || slot!=null&&track(slot)<0;
             i.putExtra(
                     Intent.EXTRA_MIME_TYPES, new String[] {a ? "audio/*" : "image/*", "video/*", "application/mxf", "application/octet-stream"});
-            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, code != REPLACE);
+            boolean single=template||code==REPLACE;
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,!single);
+            int kind=a?GalleryIndex.SOUND:GalleryIndex.VISUAL;
+            String title=slot==null?(a?tr("Audio","Звук"):tr("Video or photo","Видео или фото"))
+                    :slot.optString("name",tr("Template media","Медиа шаблона"));
+            DeviceGallery.launch(this,code,kind,single?1:0,title,i,template,project.fps,slot==null?0:len(slot));
+            return;
         }
         startActivityForResult(i, code);
     }
 
     void loadAudio() {
-        for (JSONObject c : project.ordered()) if (track(c) < 0 && sound.get(c) == null) decode(c);
+        for (JSONObject c : project.ordered()) if (track(c) < 0 && !c.optString("uri").isEmpty() && sound.get(c) == null) decode(c);
     }
 
     void decode(JSONObject c) {
@@ -1510,25 +1575,45 @@ public final class TimelineActivity extends Activity {
             for (int i = 0; i < data.getClipData().getItemCount(); i++)
                 items.add(data.getClipData().getItemAt(i).getUri());
         else if (uri != null) items.add(uri);
-        JSONObject replace = code == REPLACE ? project.byId(pendingClip) : null;
-        if (code == REPLACE && replace == null) return;
-        boolean a = code == AUDIO || replace != null && track(replace) < 0;
-        boolean stack=code==LAYER_MEDIA;
-        JSONObject stacked=null;
-        int target = a ? Math.min(lane, -1) : Math.max(lane, 0), pos = frame;
-        for (Uri u : items)
-            try {
-                if (u == null || !"content".equals(u.getScheme())) continue;
-                try {
-                    getContentResolver()
-                            .takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (SecurityException e) {
-                    message(
-                            tr(
-                                    "Temporary file access only",
-                                    "Файл доступен только на время сеанса"));
-                }
-                String name = tr("Clip", "Клип");
+        if(code!=FILL_SLOT&&code!=REPLACE&&code!=MEDIA&&code!=AUDIO&&code!=LAYER_MEDIA)return;
+        boolean filling=code==FILL_SLOT;
+        JSONObject replace = code==REPLACE||filling ? project.byId(pendingClip):null;
+        if((code==REPLACE||filling)&&replace==null)return;
+        boolean audio=code==AUDIO||replace!=null&&track(replace)<0;
+        TemplateRange range=TemplateTrim.selection(data);
+        Timeline owner=project;
+        int at=frame,channel=lane;
+        for(Uri u:items)if(u!=null&&!DeviceGallery.storeUri(u)){
+            try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+            catch(SecurityException e){message(tr("Temporary file access only","Временный доступ к файлу"));}
+        }
+        if(items.size()>1)message(tr("Reading media · ","Импорт · ")+items.size());
+        io.execute(()->{
+            List<Incoming> batch=new ArrayList<>();
+            int failed=0;
+            Exception last=null;
+            for(Uri u:items){
+                if(destroyed)return;
+                try{
+                    if(u==null||!"content".equals(u.getScheme()))throw invalid();
+                    batch.add(inspectMedia(u,audio,owner.fps));
+                    if(replace!=null)break;
+                }catch(Exception e){last=e;failed++;}
+            }
+            Exception problem=last;
+            int count=failed;
+            main.post(()->{
+                if(destroyed||isFinishing()||project!=owner||replace!=null&&project.index(replace)<0)return;
+                if(count>0)fail(problem);
+                if(batch.isEmpty()){if(filling)reviewSources(false);return;}
+                placeMedia(batch,replace,filling,range,audio,code==LAYER_MEDIA,at,channel);
+            });
+        });
+    }
+
+    private record Incoming(Uri uri,String name,int frames,boolean photo,boolean sound){}
+    private Incoming inspectMedia(Uri u,boolean a,int fps)throws Exception{
+        String name = tr("Clip", "Клип");
                 try (Cursor cur =
                         getContentResolver()
                                 .query(
@@ -1539,9 +1624,10 @@ public final class TimelineActivity extends Activity {
                                         null)) {
                     if (cur != null && cur.moveToFirst()) name = cur.getString(0);
                 }
+                if(name==null)name=tr("Clip","Клип");
                 String mime = getContentResolver().getType(u);
                 boolean photo = !a && mime != null && mime.startsWith("image/");
-                int frames = project.fps * 5;
+                int frames = fps * 5;
                 boolean hasAudio = false;
                 if (!photo) {
                     MediaMetadataRetriever m = new MediaMetadataRetriever();
@@ -1553,57 +1639,80 @@ public final class TimelineActivity extends Activity {
                                                 m.extractMetadata(
                                                         MediaMetadataRetriever
                                                                 .METADATA_KEY_HAS_AUDIO));
+                        if(!a&&!"yes".equalsIgnoreCase(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)))
+                            throw new IllegalArgumentException(tr("Select video or photo","Выбери видео или фото"));
                         if (a && !hasAudio)
                             throw new IllegalArgumentException(tr("No audio track", "В файле нет звука"));
                         long ms =
                                 Long.parseLong(
                                         m.extractMetadata(
                                                 MediaMetadataRetriever.METADATA_KEY_DURATION));
-                        frames = (int) Math.min(MAX, Math.max(1, (ms * project.fps + 999) / 1000));
+                        frames = (int) Math.min(MAX, Math.max(1, (ms * fps + 999) / 1000));
                     } catch (RuntimeException error) {
                         if (EngineOptions.current.decoder == EngineOptions.SYSTEM) throw error;
                         long audioMs = SoftwareAudio.duration(this, u);
                         hasAudio = audioMs >= 0;
                         if (a) {
                             if (audioMs <= 0) throw error;
-                            frames = (int)Math.min(MAX, Math.max(1, Math.ceil(audioMs * (double)project.fps / 1000)));
+                            frames = (int)Math.min(MAX, Math.max(1, Math.ceil(audioMs * (double)fps / 1000)));
                         } else try (SoftwareVideo v = SoftwareVideo.open(this, u)) {
                             if (v == null || v.duration <= 0) throw error;
-                            frames = (int)Math.min(MAX, Math.max(1, (v.duration * (long)project.fps + 999) / 1000));
+                            frames = (int)Math.min(MAX, Math.max(1, (v.duration * (long)fps + 999) / 1000));
                         }
                     } finally {
                         m.release();
                     }
                 }
-                String kind = photo ? "image" : a ? "audio" : "video";
+
+        return new Incoming(u,name,frames,photo,hasAudio);
+    }
+
+    private void placeMedia(List<Incoming> batch,JSONObject replace,boolean filling,TemplateRange range,
+            boolean audio,boolean stack,int at,int channel){
+        int target=audio?Math.min(channel,-1):Math.max(channel,0),pos=at;
+        JSONObject last=null;
+        pause();
+        for(Incoming media:batch){
+            try{
+                String kind=media.photo?"image":audio?"audio":"video";
+                int frames=media.frames;
+                String uri=media.uri.toString();
                 JSONObject c;
-                if (replace != null) {
-                    c = replace;
-                    if(!u.toString().equals(c.optString("uri"))) CutBeats.clear(project,c,true,true);
-                    put(c, "kind", kind);
-                    put(c, "name", name);
-                    put(c, "uri", u.toString());
-                    c.remove(Retime.FIELD);
-                    put(c, "in", 0);
-                    put(c, "sourceFrames", frames);
-                    c.remove("freeze");
-                    put(c, "frames", Math.min(len(c), frames));
-                } else {
-                    if(stack)target=TrackStack.above(project,frame,frames,false);
-                    else pos = project.free(null, target, pos, frames);
-                    c = project.add(kind, name, u.toString(), target, pos, frames);
-                    if(!stack)pos = end(c);
+                if(replace!=null){
+                    c=replace;
+                    if(filling&&range!=null&&!media.photo){
+                        range.apply(c,project.fps,frames);
+                    }else if(!filling||media.photo){
+                        c.remove(Retime.FIELD);c.remove("freeze");put(c,"in",0);
+                        put(c,"sourceFrames",media.photo?Math.max(frames,len(c)):frames);
+                        if(!filling)put(c,"frames",Math.min(len(c),frames));
+                    }else{
+                        put(c,"sourceFrames",frames);
+                    }
+                    if(!filling&&!uri.equals(c.optString("uri")))CutBeats.clear(project,c,true,true);
+                    put(c,"kind",kind);put(c,"name",media.name);put(c,"uri",uri);
+                }else{
+                    int from=range==null||media.photo?0:Math.min(frames-1,range.startFrame(project.fps));
+                    int length=range==null||media.photo?frames:Math.min(frames-from,range.frames(project.fps));
+                    if(stack)target=TrackStack.above(project,at,length,false);
+                    else pos=project.free(null,target,pos,length);
+                    c=project.add(kind,media.name,uri,target,pos,length);
+                    put(c,"sourceFrames",frames);put(c,"in",from);
+                    if(!stack)pos=end(c);
                 }
-                if (!a) put(c, "hasAudio", hasAudio);
-                if(stack){stacked=c;continue;}
-                if (a) decode(c);
-                changed();
-                select(c);
-                if(cut.active && a)cut.deck.openMusic(c);
-            } catch (Exception e) {
-                fail(e);
-            }
-        if(stacked!=null){changed();select(stacked);}
+                if(!audio)put(c,"hasAudio",!media.photo&&media.sound);
+                if(filling)CutBeats.relink(project,c);
+                if(range!=null&&!media.photo)put(c,"templateTrim",true);
+                else c.remove("templateTrim");
+                if(audio)decode(c);
+                last=c;
+            }catch(Exception e){fail(e);}
+        }
+        if(last!=null){
+            changed();select(last);
+            if(cut.active&&audio)cut.deck.openMusic(last);
+        }
+        if(filling)reviewSources(false);
     }
 
     void importLut(Uri uri, String id) {
@@ -1875,6 +1984,8 @@ public final class TimelineActivity extends Activity {
         }
         if (!c.optString("uri").isEmpty())
             action(tr("Replace file", "Заменить файл"), () -> pick(REPLACE));
+        else if(ProjectMedia.vacant(c))
+            action(tr("Fill template slot","Заполнить шаблон"),()->pick(FILL_SLOT,true,c));
         hint(
                 tr(
                         "Hold a clip for quick edits. Drag its edges to trim.",
@@ -2012,6 +2123,7 @@ public final class TimelineActivity extends Activity {
 
     void settings() {
         panel("Timeline");
+        action(tr("Check template media","Проверить медиа шаблона"),()->reviewSources(true));
         action(tr("Rotate","Поворот")+" · "+(cut.active?"Timeline":"Cut Edit"), true,this::rotateWorkspace);
         if(rotation.canDetectOrientation()){
             action((rotation.enabled()?"✓ ":"")+tr("Auto-rotate editor","Автоповорот редактора"),rotation.enabled(),()->{rotation.toggle();settings();});
@@ -2098,6 +2210,12 @@ public final class TimelineActivity extends Activity {
     }
 
     void exportMenu() {
+        for(JSONObject slot:project.ordered()){
+            if(ProjectMedia.vacant(slot)&&project.enabled(track(slot))){
+                reviewSources(true);
+                return;
+            }
+        }
         pause();
         if (ExportService.isRunning()) {
             showExport();

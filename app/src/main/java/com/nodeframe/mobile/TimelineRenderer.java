@@ -111,12 +111,13 @@ final class TimelineRenderer implements AutoCloseable {
             b.eraseColor(c.optInt("color", 0xff648de0));
             return b;
         }
+        if(path.isEmpty()&&!export)return blank(w,h);
         if (!"content".equals(Uri.parse(path).getScheme()))
             throw new IOException("Select media with the file picker");
         boolean image = kind.equals("image");
         // During a dissolve use real trim handles if available. Hold only at a physical media edge.
         int sample = image ? 0 : source(c, frame);
-        if (!image && c.optInt("freeze", -1) < 0 && !active(c, frame)) {
+        if (!image && !c.optBoolean("templateTrim") && c.optInt("freeze", -1) < 0 && !active(c, frame)) {
             int offset = frame - start(c);
             int raw = c.optInt("in") + (c.optBoolean("reverse") ? len(c) - 1 - offset : offset);
             sample = c.has(Retime.FIELD) ? (int)Retime.of(c).position(c,offset)

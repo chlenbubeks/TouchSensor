@@ -72,7 +72,7 @@ final class CutWorkspace {
 
     void build() {
         header = a.layout(true);
-        header.setBackgroundColor(BG);
+        header.setBackgroundColor(PANEL);
         header.setPadding(dp(3), 0, dp(8), 0);
         TextView rotate =
                 iconButton(
@@ -122,7 +122,7 @@ final class CutWorkspace {
 
         transport = a.layout(true);
         transport.setPadding(dp(5), dp(3), dp(5), dp(3));
-        transport.setBackgroundColor(BG);
+        transport.setBackgroundColor(PANEL);
         TextView add =
                 iconButton(
                         transport,
@@ -169,7 +169,7 @@ final class CutWorkspace {
                     panels.jump(-1, false);
                     return true;
                 });
-        play = iconButton(transport, PLAY, tr("Play", "Пуск"), WHITE, SOFT, 0, a::toggle);
+        play = iconButton(transport, PLAY, tr("Play", "Пуск"), MINT, TINT, 0, a::toggle);
         TextView next =
                 iconButton(
                         transport,
@@ -215,6 +215,7 @@ final class CutWorkspace {
         lastZoom = b.getFloat("cut_zoom", 0);
         landscapeZoom = b.getFloat("timeline_zoom", 0);
         deck.index = b.getInt("cut_tab", 0);
+        deck.folded=b.getBoolean("cut_folded");
         int start = b.getInt("cut_in", -1), end = b.getInt("cut_out", -1);
         if (start >= 0 && end > start && end <= a.project.duration())
             loop = new CutLoop(start, end);
@@ -226,6 +227,7 @@ final class CutWorkspace {
         flushTaps();
         b.putBoolean("cut_edit", true);
         b.putInt("cut_tab", deck.index);
+        b.putBoolean("cut_folded",deck.folded);
         b.putFloat("cut_ratio", ratio);
         b.putFloat("cut_zoom", a.strip.zoom);
         b.putFloat("timeline_zoom", landscapeZoom);
@@ -339,7 +341,7 @@ final class CutWorkspace {
                         Math.round(height / density),
                         ratio,
                         panel,
-                        deck.index);
+                        deck.index,deck.folded);
         deck.fitExtras(Math.round(height / density));
         arrange(plan.bottom(), dp(plan.inspector()));
         show(a.vertical, false);
@@ -359,7 +361,7 @@ final class CutWorkspace {
         if (!s.equals(play.getContentDescription())) {
             play.setContentDescription(s);
             if (android.os.Build.VERSION.SDK_INT >= 26) play.setTooltipText(s);
-            drawIcon(a, play, a.playing ? PAUSE : PLAY, WHITE, SOFT, 18);
+            drawIcon(a, play, a.playing ? PAUSE : PLAY, MINT, TINT, 18);
         }
         if (loopButton.isSelected() == (loop != null)) return;
         loopButton.setSelected(loop != null);

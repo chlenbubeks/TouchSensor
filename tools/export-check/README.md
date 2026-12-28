@@ -6,6 +6,10 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.65 coverage
+
+Studio165Check covers gallery filtering and ordering, layout calculations, missing-media snapshots, template copies, movie trim, time input, A/V sync at six rates, reverse timing, marker anchors, selected PCM samples, cancellation and the Match Cut sample. Platform permission dialogs, gallery providers and native playback require a phone. See PHONE-CHECKS.md.
+
 ## Version 1.64 coverage
 
 `FastPathCheck` exercises active-layer indexing, reverse and random access, static-run guards, real frame loader timestamps with a retrying consumer, replay invalidation, exact RGB interpolation, opaque composite modes and video format eligibility. `StreamCheck` runs the app's decoder loop with packet and GL doubles, including missing frames and release. `ExportCacheAudit` covers graph monitor caching and dynamic branches. The device checklist covers actual codec output and crop, color and thermal behavior.

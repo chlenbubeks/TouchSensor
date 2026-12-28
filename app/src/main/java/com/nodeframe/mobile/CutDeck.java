@@ -35,7 +35,7 @@ final class CutDeck {
     LinearLayout root, tabs, row;
     HorizontalScrollView viewport;
     TextView taps, move;
-    boolean moving, keepClip;
+    boolean moving, keepClip, folded;
     CutRhythm rhythm;
     private LinearLayout filters, groupRail;
     private HorizontalScrollView groups;
@@ -94,8 +94,8 @@ final class CutDeck {
         stars.addAll(prefs.getStringSet("starred", java.util.Collections.emptySet()));
         root = a.layout(false);
         root.setVisibility(View.GONE);
-        root.setBackgroundColor(0xff11141d);
-        root.setPadding(0, dp(3), 0, dp(2));
+        root.setBackgroundColor(BG);
+        root.setPadding(0, dp(2), 0, dp(2));
         rhythm = new CutRhythm(owner);
         rhythm.setVisibility(View.GONE);
         root.addView(rhythm, -1, dp(70));
@@ -119,7 +119,8 @@ final class CutDeck {
         viewport.addView(row, new android.view.ViewGroup.LayoutParams(-2, -1));
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         tabs = a.layout(true);
-        tabs.setPadding(dp(4), dp(6), dp(4), dp(1));
+        tabs.setPadding(dp(3), dp(3), dp(3), dp(1));
+        tabs.setBackgroundColor(PANEL);
         root.addView(tabs, -1, dp(CutLayout.TAB));
         a.stack.addView(root, -1, dp(136));
     }
@@ -142,7 +143,8 @@ final class CutDeck {
     }
 
     void fitExtras(int h) {
-        int extra = CutLayout.extra(index, h);
+        int extra = folded?0:CutLayout.extra(index, h);
+        viewport.setVisibility(folded?View.GONE:View.VISIBLE);
         for (View view : new View[] {filters, rhythm}) {
             boolean show = extra > 0 && (view == filters ? index == 1 : index == 2);
             view.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -170,6 +172,7 @@ final class CutDeck {
     }
 
     private void setTab(int next) {
+        if(tabs.getChildCount()>0)folded=false;
         if (tabs.getChildCount() > 0) scroll[index] = viewport.getScrollX();
         index = next;
         if (next != 1) timing = 0;
@@ -186,18 +189,25 @@ final class CutDeck {
         };
         for (int i = 0; i < icons.length; i++) {
             int pos = i;
-            int color = index == i ? TONES[i] : 0xff939aae;
+            int color = index == i ? TONES[i] : MUTED;
             TextView v = label(names[i], color);
             v.setContentDescription(i == 1 ? tr("Impact effects", "Эффекты Cut Edit") : names[i]);
             v.setCompoundDrawables(null, new StudioIcon(icons[i], color, dp(19)), null, null);
-            v.setCompoundDrawablePadding(dp(3));
+            v.setCompoundDrawablePadding(dp(2));
             v.setSelected(index == i);
             v.setFocusable(true);
-            v.setBackground(ripple(a, index == i ? (color & 0x00ffffff) | 0x21000000 : 0, 16));
+            v.setBackground(ripple(a, index == i && !folded ? (color & 0x00ffffff) | 0x21000000 : 0, 11));
+            if(Build.VERSION.SDK_INT>=26)v.setTooltipText(tr("Tap the active tab to collapse or expand","Повторное нажатие сворачивает и раскрывает инструменты"));
+            v.setOnLongClickListener(q->{if(pos==index&&!folded)viewport.smoothScrollTo(0,0);else setTab(pos);return true;});
             v.setOnClickListener(
                     clicked -> {
                         keepClip = pos == 0;
-                        if (index == pos) viewport.smoothScrollTo(0, 0);
+                        if (index == pos) {
+                            folded=!folded;
+                            v.setBackground(ripple(a,folded?0:(color&0xffffff)|0x21000000,11));
+                            a.resize();
+                            if(!folded)arrive(row,0,dp(5));
+                        }
                         else setTab(pos);
                     });
             a.weight(tabs, v);
@@ -238,7 +248,7 @@ final class CutDeck {
     }
 
     private void styleItem(LinearLayout card, String name, int width, int tone) {
-        card.setBackground(ripple(a, tone, 13));
+        card.setBackground(ripple(a, tone, 10));
         card.setClipToOutline(true);
         card.setPadding(dp(3), dp(3), dp(3), dp(2));
         card.setContentDescription(name);
@@ -250,8 +260,8 @@ final class CutDeck {
     }
 
     private TextView action(StudioIcon.Kind glyph, String title, int tone, Runnable run) {
-        int width = Math.max(71, Math.min(112, 20 + title.length() * 6));
-        LinearLayout card = item(title, width, tone == RED ? 0xff322028 : 0xff1c202c, run);
+        int width = Math.max(63, Math.min(112, 18 + title.length() * 6));
+        LinearLayout card = item(title, width, tone == RED ? 0xff322028 : 0xff1b222f, run);
         TextView v = label(title, WHITE);
         v.setCompoundDrawables(null, new StudioIcon(glyph, tone, dp(21)), null, null);
         v.setCompoundDrawablePadding(dp(5));
@@ -317,7 +327,7 @@ final class CutDeck {
         String id = (combo == null ? "style/" + style.name() : "combo/" + combo.name());
         boolean star = index == 1 && stars.contains(id);
         LinearLayout card =
-                item(name, combo == null ? 84 : 103, star ? 0xff423746 : 0xff202535, run);
+                item(name, combo == null ? 78 : 97, star ? 0xff423746 : 0xff202938, run);
         ImageView v = new ImageView(a);
         v.setScaleType(ImageView.ScaleType.CENTER_CROP);
         v.setBackground(a.rounded(0xff192a3d, 10));
@@ -335,7 +345,7 @@ final class CutDeck {
                         prefs.edit().putStringSet("starred", new HashSet<>(stars)).apply();
                         title.setText(add ? "★ " + name : name);
                         title.setTextColor(add ? ORANGE : WHITE);
-                        card.setBackground(ripple(a, add ? 0xff423746 : 0xff202535, 13));
+                        card.setBackground(ripple(a, add ? 0xff423746 : 0xff202938, 13));
                         a.message(
                                 add
                                         ? tr("Saved to favorites", "В избранном")

@@ -83,7 +83,9 @@ final class Timeline {
                 case "video":
                 case "image":
                 case "audio":
-                    if (!c.optString("uri").startsWith("content://")) throw invalid();
+                    if (c.isNull("uri")) put(c,"uri","");
+                    if (!(c.opt("uri") instanceof String) || !c.optString("uri").isEmpty()
+                            && !c.optString("uri").startsWith("content://")) throw invalid();
                     break;
                 case "graphic":
                     MotionClip.validate(c);

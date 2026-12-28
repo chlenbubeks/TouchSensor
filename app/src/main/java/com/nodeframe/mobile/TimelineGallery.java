@@ -307,13 +307,13 @@ final class TimelineGallery {
                     .contains(query.replace('ё', 'е'))) continue;
             if (count % columns == 0) {
                 line = a.layout(true);
-                grid.addView(line, -1, a.dp(124));
+                grid.addView(line, -1, a.dp(111));
             }
-            cell(a, line, new Card(item), 117, 7);
+            cell(a, line, new Card(item), 107, 5);
             count++;
         }
         while (count % columns != 0 && line.getChildCount() < columns)
-            cell(a, line, new Space(a), 117, 7);
+            cell(a, line, new Space(a), 107, 5);
         title.setText(
                 String.format(AppLanguage.locale(), "%s  ·  %d", tr("Effects", "Эффекты"), count));
         String tip =
@@ -332,7 +332,7 @@ final class TimelineGallery {
                                 "Нажми для применения. Удерживай для просмотра. Нагрузка"
                                         + " примерная.");
         TextView t = a.text(tip, 11, MUTED);
-        t.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(10));
+        t.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(7));
         grid.addView(t, -1, -2);
         int scroll = state.scroll;
         a.properties.post(
@@ -384,7 +384,7 @@ final class TimelineGallery {
             picture = new ImageView(a);
             picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
             picture.setBackgroundColor(TINT);
-            addView(picture, new FrameLayout.LayoutParams(-1, a.dp(63)));
+            addView(picture, new FrameLayout.LayoutParams(-1, a.dp(55)));
             TextView text = a.text(i.name, 12, WHITE);
             text.setTypeface(MEDIUM);
             text.setMaxLines(2);
@@ -393,7 +393,7 @@ final class TimelineGallery {
             text.setEllipsize(TextUtils.TruncateAt.END);
             text.setPadding(a.dp(7), 0, a.dp(5), 0);
             FrameLayout.LayoutParams label = new FrameLayout.LayoutParams(-1, a.dp(33));
-            label.topMargin = a.dp(64);
+            label.topMargin = a.dp(55);
             addView(text, label);
             cost = a.text("", 10, MUTED);
             cost.setPadding(a.dp(7), 0, 0, a.dp(3));
