@@ -1,0 +1,7 @@
+5f9aa3a1773fdb75888de2932a645ef1c7bce3837a9b40ccf0b598feaf98ee34  TouchSensor-1.64-Guide.html
+d15c3a628c91f50739d09b1a03c8b9730197cddacb1dbc6338a8a1110e3ee712  TouchSensor-1.64-Phone-checks.md
+fedae9413e6bf868fa3b2cc6be574b3f541fb91c26f69e8d9ffd1f9678ab6d75  TouchSensor-1.64-SKILL.md
+27a0c26c97d1d20555bf64f4dc6b2bfde031d4fee95f2861aa0ed10454c23ae7  TouchSensor-1.64-SKILL.ru.md
+9848ec8b31248ff1ed225dec705eb95718b0b7d87da1abd29484e979ff25d561  TouchSensor-1.64-Tests.md
+66e94373e565cd9d55b8f5e8682c32d6b4b7c87e9a2f490d9f80d24ab7e0f2fb  TouchSensor-1.64-source.zip
+4b20430e5f8b4442320a2a19d372e5bad3522294c79d18d13af36e9fd6b0f5c6  TouchSensor-1.64.apk
