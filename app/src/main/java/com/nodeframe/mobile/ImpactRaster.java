@@ -97,7 +97,7 @@ final class ImpactRaster {
         return (p & 0xff000000) | (x << 16) | (y << 8) | z;
     }
 
-    private static int opaqueMix(int a, int b, float t) {
+    static int opaqueMix(int a, int b, float t) {
         return 0xff000000
                 | (lerpByte(red(a), red(b), t) << 16)
                 | (lerpByte(green(a), green(b), t) << 8)
@@ -660,6 +660,8 @@ final class ImpactRaster {
         float frequency = 37 * detail / edge;
         float ripple = power * .041f * edge;
         float focal = .34f * power * (.5f + detail * .5f);
+        if (style == CutStyle.ZOOM && w >= 8 && h >= 8 && RadialSampler.opaque(src.pixels))
+            return new RadialSampler(src, cx, cy, focal).render();
         float slit = (.16f + .06f * phase) * edge / detail;
         return ImpactRows.render(
                 f,
@@ -857,6 +859,10 @@ final class ImpactRaster {
 
     private static float diff(int center, int left, int right) {
         int base = luma(center);
+        if (((left & right) >>> 24)==255) {
+            int a = luma(left)-base, b = luma(right)-base;
+            return Math.abs(a-b)+.44f*(Math.abs(a)+Math.abs(b));
+        }
         float a = (luma(left) - base) * (left >>> 24) / 255f;
         float b = (luma(right) - base) * (right >>> 24) / 255f;
         return Math.abs(a - b) + .44f * (Math.abs(a) + Math.abs(b));
@@ -924,7 +930,25 @@ final class ImpactRaster {
                 });
     }
 
+    private Bitmap exposure() {
+        int[] red = new int[256], green = new int[256], blue = new int[256];
+        for (int j = 0; j <= 255; j++) {
+            int v = style == CutStyle.LIGHT ? screen(j*0x10101,r,g,b,power)
+                    : ch(j+power*(255-2*j))*0x10101;
+            red[j]=v&0xff0000;
+            green[j]=v&0xff00;
+            blue[j]=v&255;
+        }
+        return ImpactRows.render(f,true,(pixels,off,y)-> {
+            for (int i=off;i<off+w;i++){
+                int p=pixels[i];
+                pixels[i]=(p&0xff000000)|red[(p>>>16)&255]|green[(p>>>8)&255]|blue[p&255];
+            }
+        });
+    }
+
     private Bitmap film() {
+        if(style==CutStyle.LIGHT||style==CutStyle.INVERSE) return exposure();
         Plane soft = style == CutStyle.HALO ? f.blur(.31f * detail) : null;
         float sweep = (.77f - 1.42f * phase);
         float height = .5f * (1 - .82f * power);
@@ -936,16 +960,7 @@ final class ImpactRaster {
                     for (int x = 0; x < w; x++) {
                         int p = pixels[off + x];
                         float rx = (x - cx) / edge;
-                        int a = red(p), mid = green(p), lo = blue(p);
                         switch (style) {
-                            case LIGHT -> pixels[off + x] = screen(p, r, g, b, power);
-                            case INVERSE ->
-                                    pixels[off + x] =
-                                            pack(
-                                                    p,
-                                                    a + power * (255 - 2 * a),
-                                                    mid + power * (255 - 2 * mid),
-                                                    lo + power * (255 - 2 * lo));
                             case NOIR -> {
                                 float tone = ramp((luma(p) - 38) / 199f);
                                 pixels[off + x] =

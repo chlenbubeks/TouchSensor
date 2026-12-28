@@ -76,6 +76,23 @@ public final class ExportCacheAudit {
         decoder.render(program, 26, 18, 66);
         Bitmap resized = (Bitmap) read.invoke(decoder, video.uri, 400L, 26, 18, true);
         check(resized.getWidth() == 26 && reads[0] == 3, "video source dimensions retained");
+        EngineOptions original=EngineOptions.current;
+        EngineOptions.current=new EngineOptions(EngineOptions.AUTO,EngineOptions.AUTO,2,false);
+        try (IndexedExportVideo index = new IndexedExportVideo(context,()->false);
+                TopProgram.Session monitor=TopProgram.Session.monitor(context,index);
+                TopProgram.Session cards=TopProgram.Session.monitor(context,null)){
+            for (TopProgram.Session player : new TopProgram.Session[]{monitor,cards}) {
+                Bitmap plate = player.render(program, 64, 48, 0);
+                check(plate == player.render(program,64,48,33),"unchanged monitor branch");
+                check(player.render(bound,64,48,0).getPixel(0,0)!=player.render(bound,64,48,250).getPixel(0,0),"live monitor binding");
+                player.render(mixed,64,48,0);
+                player.render(mixed,64,48,33);
+                Map<?,?> state=(Map<?,?>)field(player,"histories");
+                check(((List<?>)state.values().iterator().next()).size()==2,"monitor history advances");
+                check(player.render(program,96,48,66).getWidth()==96,"monitor size");
+            }
+        } finally {EngineOptions.current=original;}
+        System.out.println("PASS Nodes output and card previews retain static branches, update live bindings and advance history");
         System.out.println("PASS export cache boundaries, history, animated bindings, resolution, source key and preview isolation");
     }
 

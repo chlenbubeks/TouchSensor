@@ -76,6 +76,11 @@ final class AdvancedExport implements AutoCloseable {
             work -> new Thread(work, "touchsensor-export-frames"));
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Semaphore frameCapacity = new Semaphore(DEFAULT_IN_FLIGHT);
+    // One permit per uploaded bitmap, not per output timestamp. The GL callback and the
+    // renderer have different owners and the callback can fire before queueInputBitmap returns.
+    private final java.util.concurrent.ConcurrentLinkedQueue<Long> uploadEnds =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private long timelineUploads;
     private final Paint picturePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF outputBounds = new RectF();
 
@@ -178,6 +183,7 @@ final class AdvancedExport implements AutoCloseable {
                 boolean optimized = settings.useOptimizedProcessing();
                 if (cut == null && optimized && program.firstVideo != null) {
                     indexedVideo = new IndexedExportVideo(context, closed::get);
+                    indexedVideo.streaming(EngineOptions.effective().mode != EngineOptions.COMPATIBLE);
                 }
                 if (cut == null) session = new TopProgram.Session(context, true, indexedVideo, optimized);
                 prepareTimeline();
@@ -222,6 +228,7 @@ final class AdvancedExport implements AutoCloseable {
                     if (Timeline.track(c) < 0 && cut.enabled(Timeline.track(c))) sound.load(c, closed::get);
                 }
                 editorRenderer = new TimelineRenderer(context, sound, true, closed::get);
+                editorRenderer.prepare(cut);
                 if (!settings.turbo) editorRenderer.video.streaming(false);
                 if (settings.includeAudio) {
                     mixedAudio = sound.wave(cut, closed::get);
@@ -350,6 +357,16 @@ final class AdvancedExport implements AutoCloseable {
         };
     }
 
+    void timelineFrameConsumed(long count) {
+        exportProgress.rendering(count, totalFrames);
+        progress = (int) Math.min(99, count * 100d / totalFrames);
+        Long end = uploadEnds.peek();
+        if (end != null && count >= end) {
+            uploadEnds.poll();
+            frameCapacity.release();
+        }
+    }
+
     Composition composition() {
         GraphDocument.RenderPlan route = surface;
         MediaItem item = route != null ? MediaItem.fromUri(route.uri) : new MediaItem.Builder().setUri(FRAME_SOURCE)
@@ -370,6 +387,8 @@ final class AdvancedExport implements AutoCloseable {
                     lastTimestampUs = timestampUs;
                     if (route != null) {
                         onSurfaceFrame(Math.min(totalFrames, ++framesConsumed), timestampUs);
+                    } else if (cut != null) {
+                        timelineFrameConsumed(++framesConsumed);
                     } else if (animated) {
                         frameCapacity.release();
                     } else {
@@ -436,11 +455,16 @@ final class AdvancedExport implements AutoCloseable {
     }
 
     private static final class ProjectFrames implements TimestampIterator {
-        private final long count;
+        private final long first, count;
         private final int fps;
         private long index;
 
         ProjectFrames(long count, int fps) {
+            this(0, count, fps);
+        }
+
+        ProjectFrames(long first, long count, int fps) {
+            this.first = index = first;
             this.count = count;
             this.fps = fps;
         }
@@ -449,7 +473,7 @@ final class AdvancedExport implements AutoCloseable {
 
         @Override public long next() { return timestamp(index++); }
 
-        @Override public TimestampIterator copyOf() { return new ProjectFrames(count, fps); }
+        @Override public TimestampIterator copyOf() { return new ProjectFrames(first, count, fps); }
 
         @Override public long getLastTimestampUs() { return timestamp(count - 1); }
 
@@ -552,7 +576,19 @@ final class AdvancedExport implements AutoCloseable {
                     return;
                 }
                 long started = System.nanoTime();
-                if (animated) {
+                if (cut != null) {
+                    int count = Math.toIntExact(totalFrames);
+                    for (int first = 0; first < count && waitForFrameCapacity();) {
+                        int length = settings.useOptimizedProcessing()
+                                ? editorRenderer.runLength(cut, first, Math.min(count, first + cut.fps))
+                                : 1;
+                        long timestampUs = first * 1_000_000L / cut.fps;
+                        uploadEnds.add((long) first + length);
+                        if (!queueFrame(consumer, timestampUs, first + 1L, length)) return;
+                        timelineUploads++;
+                        first += length;
+                    }
+                } else if (animated) {
                     TimestampIterator times = timeline();
                     long frameIndex = 0;
                     while (times.hasNext() && waitForFrameCapacity()) {
@@ -560,17 +596,17 @@ final class AdvancedExport implements AutoCloseable {
                         if (timestampUs >= durationUs) {
                             break;
                         }
-                        if (!queueFrame(consumer, timestampUs, ++frameIndex, true)) return;
+                        if (!queueFrame(consumer, timestampUs, ++frameIndex, 1)) return;
                         progress = (int) Math.min(99, frameIndex * 100d / totalFrames);
                     }
                 } else {
-                    if (!queueFrame(consumer, 0, 1, false)) return;
+                    if (!queueFrame(consumer, 0, 1, 0)) return;
                 }
                 if (!closed.get()) {
                     if (animated) progress = 99;
                     long elapsed = System.nanoTime() - started;
                     // Report once per completed job. Do not retain source paths or per-frame events.
-                    renderStats = " renderMs=" + renderNs / 1_000_000 + (session == null ? " timeline" : session.exportStats())
+                    renderStats = " renderMs=" + renderNs / 1_000_000 + (session == null ? " timelineUploads=" + timelineUploads + editorRenderer.video.stats() : session.exportStats())
                             + " thumbnailMs=" + previewNs / 1_000_000
                             + " queueAndLoopMs=" + (elapsed - renderNs - previewNs) / 1_000_000
                             + " queueRetries=" + retries
@@ -598,15 +634,16 @@ final class AdvancedExport implements AutoCloseable {
             return false;
         }
 
-        private boolean queueFrame(SampleConsumer consumer, long timestampUs, long frameIndex, boolean individual)
+        private boolean queueFrame(SampleConsumer consumer, long timestampUs, long frameIndex, int length)
                 throws IOException, InterruptedException {
             if (closed.get()) return false;
             exportProgress.rendering(frameIndex, totalFrames);
             long before = System.nanoTime();
             Bitmap bitmap = frame(timestampUs, frameIndex - 1);
             renderNs += System.nanoTime() - before;
-            TimestampIterator times = individual
-                    ? new ConstantRateTimestampIterator(timestampUs, timestampUs + 1, 1f)
+            TimestampIterator times = length > 1
+                    ? new ProjectFrames(frameIndex - 1, frameIndex - 1 + length, cut.fps)
+                    : length == 1 ? new ConstantRateTimestampIterator(timestampUs, timestampUs + 1, 1f)
                     : timeline();
             boolean handedOff = false;
             try {

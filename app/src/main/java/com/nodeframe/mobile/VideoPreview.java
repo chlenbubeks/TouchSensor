@@ -121,6 +121,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     private long effectFramePosition;
     private FrameReader frameReader;
     private TopProgram.Session programSession;
+    private IndexedExportVideo programMovies;
     private boolean frameFallback;
     private long fallbackClock;
     private boolean hostStarted;
@@ -1012,6 +1013,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 ? IMAGE_OUTPUT_WIDTH : quality == 2 ? 720 : 480;
         int[] output = renderSize(chosenWidth == 0 ? automaticWidth : chosenWidth);
         long startedNs = SystemClock.elapsedRealtimeNanos();
+        boolean streaming = playRequested && EngineOptions.current.mode != EngineOptions.COMPATIBLE;
         imageTask = imageWorker.submit(() -> {
             Bitmap frame = null;
             int total = 0;
@@ -1020,8 +1022,13 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             try {
                 if (program != null) {
                     if (programSession == null) {
-                        programSession = new TopProgram.Session(app);
+                        if (EngineOptions.effective().mode!=EngineOptions.COMPATIBLE
+                                && EngineOptions.effective().decoder!=EngineOptions.SOFTWARE) {
+                            programMovies = new IndexedExportVideo(app,()->Thread.currentThread().isInterrupted());
+                        }
+                        programSession = TopProgram.Session.monitor(app,programMovies);
                     }
+                    if (programMovies!=null) programMovies.streaming(streaming);
                     total = programSession.duration(program);
                     long time = !projectTimed && total > 0 ? requested % total : requested;
                     frame = programSession.render(program, output[0], output[1], time, projectFrame, projectRate);
@@ -1030,11 +1037,11 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                         frameReader = new FrameReader(app, target);
                     }
                     total = frameReader.duration;
-                    Bitmap raw = frameReader.read(requested, Math.max(output[0], output[1]));
+                    Bitmap raw = frameReader.read(requested, Math.max(output[0], output[1]), streaming);
                     if (raw != null) {
                         frame = TopEffects.renderVideoFrame(raw, plan, output[0], output[1], frameReader.blobTrackers,
                                 requested * 1_000L);
-                        if (frame != raw) {
+                        if (frame != raw && frameReader.index == null) {
                             raw.recycle();
                         }
                     }
@@ -1143,6 +1150,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
 
     private void releaseFrameReader() {
         imageWorker.execute(() -> {
+            if (programMovies != null) programMovies.streaming(false);
             if (frameReader != null) {
                 frameReader.close();
                 frameReader = null;
@@ -1152,6 +1160,10 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
 
     private void releaseProgramSession() {
         imageWorker.execute(() -> {
+            if (programMovies != null) {
+                programMovies.close();
+                programMovies = null;
+            }
             if (programSession != null) {
                 TopProgram.Session previous = programSession;
                 programSession = null;
@@ -1164,13 +1176,30 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         private final Map<Integer, TopEffects.BlobTracker> blobTrackers = new HashMap<>();
         private final MovieSource reader;
         private final int duration;
+        private final IndexedExportVideo index;
+        private final String source;
 
         FrameReader(Context context, Uri uri) {
             reader = new MovieSource(context, uri, EngineOptions.current.decoder);
             duration = reader.duration;
+            source = uri.toString();
+            index = EngineOptions.current.mode != EngineOptions.COMPATIBLE && EngineOptions.current.decoder != EngineOptions.SOFTWARE
+                    ? new IndexedExportVideo(context, () -> Thread.currentThread().isInterrupted()) : null;
         }
-        Bitmap read(long millis, int edge) { return reader.read(millis, edge, edge); }
-        void close() { reader.close(); }
+        Bitmap read(long millis, int edge, boolean streaming) {
+            if (index!=null) {
+                index.streaming(streaming);
+                index.beginPicture();
+                long ms = duration > 0 ? Math.floorMod(millis, (long)duration) : Math.max(0,millis);
+                Bitmap frame = index.frame(source,ms,edge,edge);
+                if (frame!=null) return frame;
+            }
+            return reader.read(millis,edge,edge);
+        }
+        void close() {
+            if (index!=null) index.close();
+            reader.close();
+        }
     }
 
     private void openVideo() {
@@ -1312,6 +1341,14 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             }
             effectsPlayer.setPlayWhenReady(playRequested);
         } else if (rasterPlayback()) {
+            if (!playRequested) {
+                imageWorker.execute(() -> {
+                    if (programMovies != null) programMovies.streaming(false);
+                    if (frameReader != null && frameReader.index != null) {
+                        frameReader.index.streaming(false);
+                    }
+                });
+            }
             if (hasTimeline()) {
                 cancelImageLoad();
                 requestVideoFrame();

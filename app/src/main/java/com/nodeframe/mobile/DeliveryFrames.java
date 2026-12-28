@@ -33,6 +33,7 @@ final class DeliveryFrames implements AutoCloseable {
         crop = plan.outputs.get(output);
         if (plan.cut != null) {
             renderer = new TimelineRenderer(app, sound, true, stop);
+            renderer.prepare(plan.cut);
             if (!plan.options.turbo) renderer.video.streaming(false);
             media = null;
             session = null;
@@ -43,8 +44,14 @@ final class DeliveryFrames implements AutoCloseable {
                     optimized && plan.program.firstVideo != null
                             ? new IndexedExportVideo(app, stop)
                             : null;
+            if (media != null) media.streaming(EngineOptions.effective().mode != EngineOptions.COMPATIBLE);
             session = new TopProgram.Session(app, true, media, optimized, versions);
         }
+    }
+
+    int runLength(int at, int end) {
+        if (renderer == null || !plan.options.useOptimizedProcessing()) return 1;
+        return renderer.runLength(plan.cut, at, Math.min(end, at + plan.cut.fps));
     }
 
     private Bitmap render(int at, boolean alpha) throws IOException {

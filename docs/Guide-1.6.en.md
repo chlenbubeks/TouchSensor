@@ -1,4 +1,4 @@
-# TouchSensor 1.63 · Hands-on guide
+# TouchSensor 1.64 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 

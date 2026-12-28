@@ -138,7 +138,6 @@ final class CutRhythm extends View {
         label(cv, c == null ? "+♪" : "A" + (-track(c)), 15 * d, h / 2 + 3 * d, 12, LILAC, 32 * d);
         cv.save();
         cv.clipRect(g, 2 * d, w - 8 * d, h - 2 * d);
-        int fps = a.project.fps;
         float zoom = a.strip.zoom;
         int center = a.frame;
         float axis = g + (w - g) * .5f;
@@ -150,6 +149,7 @@ final class CutRhythm extends View {
             cv.drawRect(left, 17 * d, right, h - 4 * d, pen);
         }
         if (sound != null) {
+            a.strip.peaks.bind(sound,c,a.project.fps,a.revision,a.playing);
             int span = Math.min(96, Math.max(1, (int) Math.ceil(2.5 * d / zoom)));
             float range = Math.max(2 * d, (h - 24 * d) * .5f);
             for (float x = left + d; x < right; x += 2.6f * d) {
@@ -157,7 +157,7 @@ final class CutRhythm extends View {
                 int limit = Math.min(end(c), first + span);
                 float peak = 0;
                 for (int f = first; f < limit; f += Math.max(1, span / 12))
-                    peak = Math.max(peak, sound.peak(0, source(c, f), fps));
+                    peak = Math.max(peak, a.strip.peaks.at(f));
                 float amp = Math.max(d, range * (float) Math.sqrt(Math.min(1, peak)));
                 pen.setColor(x < axis ? 0xffab9bff : 0xff756e9d);
                 cv.drawRoundRect(x - d * .83f, mid - amp, x + d * .83f, mid + amp, d, d, pen);

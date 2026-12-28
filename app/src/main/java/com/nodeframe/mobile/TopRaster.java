@@ -169,6 +169,8 @@ final class TopRaster {
         Bitmap output = null;
         int[] colors = null;
         int[] row = null;
+        CompositePixels.Table table = null;
+        int rows = Math.max(1, Math.min(height, 65536 / width));
         for (int port = 0; port < sources.length; port++) {
             Bitmap source = sources[port];
             if (source == null) continue;
@@ -179,17 +181,19 @@ final class TopRaster {
             }
             if (colors == null) {
                 colors = pixels(output);
-                row = new int[width];
+                row = new int[width * rows];
+                if (colors.length >= 256*1024 && !legacy && (mode != 0 || opacity != 1)
+                        && mode != 14 && opacity > 0) table = new CompositePixels.Table(opacity,mode);
             }
-            for (int y = 0; y < height; y++) {
-                layer.getPixels(row, 0, width, 0, y, width, 1);
+            for (int y = 0; y < height; y += rows) {
+                int count = Math.min(rows, height - y);
+                layer.getPixels(row, 0, width, 0, y, width, count);
                 int offset = y * width;
-                for (int x = 0; x < width; x++) {
-                    int first = colors[offset + x];
-                    int second = row[x];
-                    int a = swap ? second : first;
-                    int b = swap ? first : second;
+                for (int x = 0; x < count * width; x++) {
+                    int first = colors[offset + x], second = row[x];
+                    int a = swap ? second : first, b = swap ? first : second;
                     colors[offset + x] = legacy ? over(b, a, opacity, mode)
+                            : table != null && (a & b) >>> 24 == 255 ? table.opaque(a,b)
                             : CompositePixels.apply(a, b, opacity, mode);
                 }
             }
@@ -1534,6 +1538,8 @@ final class TopRaster {
     static int mix(int first, int second, float fraction) {
         if (fraction <= 0f || first == second) return first;
         if (fraction >= 1f) return second;
+        if (((first & second) >>> 24) == 255)
+            return ImpactRaster.opaqueMix(first, second, fraction);
         int a1 = alpha(first);
         int a2 = alpha(second);
         int resultAlpha = Math.round(lerp(a1, a2, fraction));

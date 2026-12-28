@@ -3,23 +3,23 @@ name: touchsensor
 description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.63 for AI agents and developers
+# TouchSensor 1.64 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-**Quick links** · [Cut Edit](#cut-edit-in-163) · [Authoring for 1.63](#authoring-for-163) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
+**Quick links** · [Cut Edit](#cut-edit-in-164) · [Authoring for 1.64](#authoring-for-164) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
 
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
 
-### Authoring for 1.63
+### Authoring for 1.64
 
 The fastest safe workflow is to choose a project type, copy a matching example, modify the smallest possible set of fields and reopen the saved result. Use [the machine-readable catalog](docs/nodes.json) for all 162 node IDs, 980 fixed parameter slots (962 indexed and 18 named), channel names and choice values. [The Russian catalog](docs/nodes.ru.json) uses the same keys. For a `TRANSFORM` use the named fields under `named`. A `PLUGIN` gets its inputs and parameters from its embedded manifest. Read `common` separately. Never translate JSON keys or type IDs.
 
 | Goal | Start here | Inspect or change |
 | --- | --- | --- |
-| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-163). The archive includes footage. Inspect hit timing and transitions. |
+| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-164). The archive includes footage. Inspect hit timing and transitions. |
 | Move a field of objects with a finger | [Phase Array](examples/phase-array.touchsensor.json) | `FieldPad` drives two fields and the camera. `Palette` reads CSV. |
 | Use a textured model and phone angles | [Gyro Knot](examples/gyro-knot.touchsensor.zip) | `Tilt` starts in fixed mode for repeatable renders. Select an object inside `Knot`. |
 | Render an animated landscape | [First Light](examples/first-light.touchsensor.zip) | `Camera` uses `Time.seconds`. A GLB carries 45,418 vertices and 89,808 triangles. |
@@ -284,7 +284,13 @@ Region coordinates are normalized from (0, 0) at the upper left of the effect in
 
 Picture Frame graphs use the effect-level `fitMedia` flag to preserve the full source width. Turning it off restores clip framing. Place picture-in-picture on an upper video track. For bass zoom, recipe 83 sets `bands["<nodeId>.0"]` with `band=0` and `gain=0.54`. Use an active audio track. Presets saved since 1.2 include a temporary `presetTiming` object. Insertion rescales keys to the target clip and removes that object.
 
-### Cut Edit in 1.63
+### Cut Edit in 1.64
+
+Leave **Parallel video export** enabled in Timeline and Cut Edit. In **Auto**, compatible H.264 and H.265 videos use sequential decoding. Each requested presentation time is checked against the file index. A missing sample triggers indexed system decoding. Select the Android-only decoder in the engine settings to compare the paths on a device.
+
+A–B replay reuses rendered pictures within the shared frame cache budget. Switching the cache off disables this reuse. Timeline evaluates active layers and Nodes retains static graph branches. Stills, freezes and repeated slow-motion frames can share a texture across timestamps when every visible layer stays constant. Project size, frame rate, duration and selected bitrate stay in effect.
+
+Keep holds as one clip with a duration. Use the normal speed map for slow motion. Keep animated bindings, transitions and masks intact. The renderer detects repeated pictures in the app. No new JSON keys are required.
 
 Use a `TouchSensor.Timeline` project, version 1. **Rotate** and the orientation sensor switch between Timeline and portrait Cut Edit. Width, height, FPS, media references, clip selection and undo history carry over. Choosing a ratio explicitly resizes the project. Hold Loop to set an inclusive A–B preview range. It does not trim the export.
 

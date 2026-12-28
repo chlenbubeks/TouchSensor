@@ -74,7 +74,7 @@ final class TimelineStrip extends View {
                                 scroll,
                                 Math.max(
                                         0,
-                                        (t.duration() + t.fps * 4f) * zoom
+                                        (host.previewLength() + t.fps * 4f) * zoom
                                                 - (getWidth() - gutter) * .6f)));
         top =
                 Math.max(
@@ -146,6 +146,8 @@ final class TimelineStrip extends View {
     private final Path path = new Path();
     private final StudioIcon eye, sound, fitIcon, joinIcon;
     final TimelineFilm film;
+    final WavePeaks peaks = new WavePeaks();
+    private float[] lines = new float[0];
 
     @Override
     protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
@@ -201,7 +203,11 @@ final class TimelineStrip extends View {
         float mid = py + (bottom - py) * .63f;
         p.setColor(TimelineUI.TEAL);
         p.setStrokeWidth(dp);
-        int fps = host.project.fps;
+        peaks.bind(snd,c,host.project.fps,host.revision,host.playing);
+        int count = 4 * (2 + (int)(getWidth() / dp));
+        if (lines.length < count) lines = new float[count];
+        int used = 0;
+        float gain = f(c, "gain", 1);
         int span = Math.max(1, Math.min(64, (int) Math.ceil(1.5f * dp / zoom)));
         for (float col = Math.max(gutter, left);
                 col < Math.min(getWidth(), right);
@@ -209,10 +215,14 @@ final class TimelineStrip extends View {
             int frame = Math.max(start(c), Math.min(end(c) - 1, at(col)));
             float level = 0;
             for (int s = 0; s < span && frame + s < end(c); s++)
-                level = Math.max(level, snd.peak(0, source(c, frame + s), fps));
-            float h = dp * .5f + (bottom - mid - 2 * dp) * Math.min(1, level * f(c, "gain", 1));
-            cv.drawLine(col, mid - h, col, mid + h, p);
+                level = Math.max(level, peaks.at(frame + s));
+            float h = dp * .5f + (bottom - mid - 2 * dp) * Math.min(1, level * gain);
+            lines[used++]=col;
+            lines[used++]=mid-h;
+            lines[used++]=col;
+            lines[used++]=mid+h;
         }
+        if (used > 0) cv.drawLines(lines,0,used,p);
     }
 
     private void clip(Canvas cv, JSONObject c, boolean selected) {

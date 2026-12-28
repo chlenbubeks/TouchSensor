@@ -1087,7 +1087,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void seek(int at) {
-        frame = Math.max(0, Math.min(at, project.duration() - 1));
+        frame = Math.max(0, Math.min(at, previewLength() - 1));
         clock.setText(project.time(frame));
         cut.position();
         if(cut.active&&!playing)cut.deck.settled();
@@ -1098,6 +1098,13 @@ public final class TimelineActivity extends Activity {
 
     void pause() {
         boolean restorePreview=playing && adaptive;
+        // A paused monitor may never request another frame (fixed quality, background or
+        // export panel). Release the codec on its owner without waiting on the UI thread.
+        if (playing && !destroyed) {
+            worker.execute(() -> {
+                if (renderer != null) renderer.video.streaming(false);
+            });
+        }
         playing = false;
         playback++;
         cut.flushTaps();
@@ -1127,6 +1134,7 @@ public final class TimelineActivity extends Activity {
             strip.follow();
         }
         playing = true;
+        lengthRevision = -1;
         pace.reset(requestedWidth);
         playIcon();
         int rev = ++playback, at = frame;
@@ -1154,8 +1162,8 @@ public final class TimelineActivity extends Activity {
                 public void run() {
                     if (!playing || destroyed) return;
                     int pos = playbackFrame();
-                    if (pos >= project.duration()) {
-                        seek(project.duration() - 1);
+                    if (pos >= previewLength()) {
+                        seek(previewLength() - 1);
                         pause();
                         return;
                     }
@@ -1169,6 +1177,17 @@ public final class TimelineActivity extends Activity {
     private boolean pendingEdit;
     private volatile int modelRevision = -1;
     private Timeline frozen; // Only accessed by the serial preview worker.
+    private ProjectSettings frozenSettings;
+    private int lengthRevision = -1, runningLength;
+
+    int previewLength() {
+        if (!playing) return project.duration();
+        if (lengthRevision != revision) {
+            runningLength=project.duration();
+            lengthRevision=revision;
+        }
+        return runningLength;
+    }
 
     void request() {
         if (!started || destroyed) return;
@@ -1180,6 +1199,7 @@ public final class TimelineActivity extends Activity {
         repeat = false;
         int at = frame, rev = revision, previewWidth = requestedWidth;
         boolean playRequest=playing;
+        CutLoop loop = playing ? playbackLoop : null;
         int playGeneration=playback;
         int displayEdge=pace.edge(previewWidth,adaptive && playing);
         // Serialize on the UI thread only for an in-progress edit. The last committed
@@ -1198,10 +1218,11 @@ public final class TimelineActivity extends Activity {
                     try {
                         if (model != null) {
                             frozen = new Timeline(model);
+                            frozenSettings = frozen.settings();
                             modelRevision = rev;
                         }
                         Timeline snapshot = frozen;
-                        int[] size = snapshot.settings().previewSize(displayEdge);
+                        int[] size = frozenSettings.previewSize(displayEdge);
                         if (renderer == null)
                             renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
                         renderer.video.streaming(playRequest && renderer.options.mode!=EngineOptions.COMPATIBLE);
@@ -1220,7 +1241,7 @@ public final class TimelineActivity extends Activity {
                             result =
                                     renderer.effectInput(
                                             snapshot, focus, at, editing.index, size[0], size[1]);
-                        } else result = renderer.render(snapshot, at, size[0], size[1]);
+                        } else result = renderer.preview(snapshot, at, size[0], size[1], loop);
                     } catch (Exception ex) {
                         issue =
                                 ex.getMessage() == null

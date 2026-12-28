@@ -11,7 +11,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Per-export decisions. Never shared with the editable graph or another render session. */
+/** Per-session rendering decisions. Never shared with the editable graph or another render session. */
 final class ExportGraphPlan {
     final TopProgram program;
     final Operation movie;

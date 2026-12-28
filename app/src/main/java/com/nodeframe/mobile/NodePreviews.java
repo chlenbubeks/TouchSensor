@@ -498,8 +498,10 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             if (plan.program != null) {
                 if (session == null) {
                     if (exactMovies) movieIndex = new IndexedExportVideo(context, () -> !isBatchActive());
-                    session = new TopProgram.Session(context, movieIndex != null ? movieIndex : this::timelineVideoFrame);
+                    session = TopProgram.Session.monitor(context, movieIndex != null ? movieIndex : this::timelineVideoFrame);
                 }
+                if (movieIndex != null) movieIndex.streaming(!renderingPaused
+                        && EngineOptions.effective().mode != EngineOptions.COMPATIBLE);
                 input = session.render(plan.program, width, height, elapsed, projectFrame, projectRate);
                 bitmap = input;
             } else {

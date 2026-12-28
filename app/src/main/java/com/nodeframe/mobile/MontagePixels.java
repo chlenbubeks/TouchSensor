@@ -6,7 +6,8 @@ import android.graphics.Bitmap;
 final class MontagePixels {
     private MontagePixels() {}
 
-    static Bitmap blend(Bitmap a, Bitmap b, Montage.Transition effect, float progress, float softness) {
+    static Bitmap blend(
+            Bitmap a, Bitmap b, Montage.Transition effect, float progress, float softness) {
         if (progress <= 0 || effect == Montage.Transition.CUT) return a;
         if (progress >= 1) return b;
         int w = a.getWidth(), h = a.getHeight();
@@ -37,20 +38,28 @@ final class MontagePixels {
                     int i = start + x;
                     int first = left[i], second = right[i];
                     switch (effect) {
-                        case BLACK: case WHITE:
-                            int solid = effect == Montage.Transition.BLACK ? 0xff000000 : 0xffffffff;
-                            left[i] = fade < 128 ? mix(first, solid, fade * 2) : mix(solid, second, fade * 2 - 256);
+                        case BLACK:
+                        case WHITE:
+                            int solid =
+                                    effect == Montage.Transition.BLACK ? 0xff000000 : 0xffffffff;
+                            left[i] =
+                                    fade < 128
+                                            ? mix(first, solid, fade * 2)
+                                            : mix(solid, second, fade * 2 - 256);
                             break;
                         case WIPE:
                             left[i] = mix(first, second, weight((x + .5f) * invW, edge, feather));
                             break;
-                        case UP: left[i] = mix(first, second, up); break;
+                        case UP:
+                            left[i] = mix(first, second, up);
+                            break;
                         case IRIS:
                             float dx = x + .5f - w * .5f;
                             float distance = (float) Math.sqrt(dx * dx + dy * dy) / radius;
                             left[i] = mix(first, second, weight(distance, edge, feather));
                             break;
-                        default: left[i] = mix(first, second, fade);
+                        default:
+                            left[i] = mix(first, second, fade);
                     }
                 }
             }
@@ -64,10 +73,16 @@ final class MontagePixels {
         return Math.max(0, Math.min(256, Math.round(256 * (.5f + (edge - position) / feather))));
     }
 
-    // Bitmap.getPixels gives straight ARGB. Interpolate premultiplied channels to avoid dark fringes.
+    // Bitmap.getPixels gives straight ARGB. Interpolate premultiplied channels to avoid dark
+    // fringes.
     private static int mix(int a, int b, int t) {
         if (t <= 0 || a == b) return a;
         if (t >= 256) return b;
+        if (((a & b) >>> 24) == 255) {
+            int rb = (a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t + 0x800080;
+            int g = (a & 0xff00) * (256 - t) + (b & 0xff00) * t + 0x8000;
+            return 0xff000000 | ((rb >>> 8) & 0xff00ff) | ((g >>> 8) & 0xff00);
+        }
         int wa = (a >>> 24) * (256 - t), wb = (b >>> 24) * t;
         int total = wa + wb;
         int alpha = (total + 128) >>> 8;

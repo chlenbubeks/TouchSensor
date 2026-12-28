@@ -6,6 +6,12 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.64 coverage
+
+`FastPathCheck` exercises active-layer indexing, reverse and random access, static-run guards, real frame loader timestamps with a retrying consumer, replay invalidation, exact RGB interpolation, opaque composite modes and video format eligibility. `StreamCheck` runs the app's decoder loop with packet and GL doubles, including missing frames and release. `ExportCacheAudit` covers graph monitor caching and dynamic branches. The device checklist covers actual codec output and crop, color and thermal behavior.
+
+Set `MEASURE_PLAYBACK=1` to print one first pass and three warmed passes of a 40-picture 360 × 640 A–B loop plus five stereo resampling timings. The fixture uses synthetic numbered pictures, a 64 MiB cache and a seeded PCM buffer. It reads every completed picture and hashes its pixels. These timings exclude real Android decoding and display.
+
 ## Version 1.63 coverage
 
 ClipSpeedCheck covers numeric entry, 616 rate changes, source boundaries, reversed trims, repeat edits, linked audio, marker positions and atomic failure. It checks stereo resampling and compares 122 frames through the preview and export code paths using indexed decoder test doubles.

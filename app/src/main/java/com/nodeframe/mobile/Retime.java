@@ -172,11 +172,12 @@ final class Retime {
 
     /** Fractional boundary before time t (relative to this piece of the clip). */
     double boundary(JSONObject c, double t) {
-        double span =
-                fixed == null
-                        ? area(c.optInt("timeOffset") + t) - zero
-                        : fixed.advance(c.optInt("timeOffset") - origin + t);
-        return base + (c.optBoolean("reverse") ? -span : span);
+        return boundary(c.optInt("timeOffset"), c.optBoolean("reverse"), t);
+    }
+
+    double boundary(int offset, boolean reverse, double t) {
+        double span = fixed == null ? area(offset + t) - zero : fixed.advance(offset - origin + t);
+        return base + (reverse ? -span : span);
     }
 
     double position(JSONObject c, double t) {

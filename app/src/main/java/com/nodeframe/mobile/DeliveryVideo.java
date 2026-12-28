@@ -60,23 +60,28 @@ final class DeliveryVideo implements AutoCloseable {
                         });
         join();
         try {
-            for (int index = start; index < limit; index++) {
+            final long outputBase = (long) journal.output() * plan.frames;
+            for (int index = start; index < limit;) {
                 RenderJournal.check(stop);
-                Bitmap image = session.owned(index);
                 final int i = index;
+                final int count = session.runLength(i, limit);
+                Bitmap image = session.owned(i);
+                index += count;
                 boolean submitted = false;
                 try {
                     join();
                     RenderJournal.check(stop);
-                    progress.rendered((long) journal.output() * plan.frames + i + 1, image);
                     pending =
                             codec.submit(
                                     () -> {
                                         try {
-                                            instance.encode(
-                                                    image,
-                                                    LiveRecording.frameTimeNs(
-                                                            i - start, output.frameRate));
+                                            for (int j = 0; j < count; j++) {
+                                                RenderJournal.check(stop);
+                                                progress.rendered(outputBase + i + j + 1, image);
+                                                long pts = LiveRecording.frameTimeNs(i + j - start, output.frameRate);
+                                                if (j == 0) instance.encode(image, pts);
+                                                else instance.repeat(pts);
+                                            }
                                         } finally {
                                             image.recycle();
                                         }

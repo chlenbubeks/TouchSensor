@@ -274,13 +274,20 @@ final class TimelineAudio {
         }
     }
 
+    int loadedSources() { return sounds.size(); }
+
     float[] bands(Timeline project, int at) {
+        return bands(project, at, null);
+    }
+
+    float[] bands(Timeline project, int at, List<JSONObject> activeSounds) {
         JSONObject frequencies=project.data.optJSONObject("frequencyBands");
         JSONObject root=project.data.optJSONObject("mixer");
         float[] levels = new float[frequencies==null?3:7];
-        for (int i = 0; i < project.clips.length(); i++) {
-            JSONObject c = project.clips.optJSONObject(i);
-            if (track(c) >= 0 || !active(c, at) || !project.enabled(track(c))) continue;
+        int count = activeSounds == null ? project.clips.length() : activeSounds.size();
+        for (int i = 0; i < count; i++) {
+            JSONObject c = activeSounds == null ? project.clips.optJSONObject(i) : activeSounds.get(i);
+            if (activeSounds == null && (track(c) >= 0 || !active(c, at) || !project.enabled(track(c)))) continue;
             Sound a = get(c);
             if (a == null) continue;
             int point = source(c, at);
@@ -346,10 +353,10 @@ final class TimelineAudio {
                     int off=c.optInt("timeOffset");
                     double fp=project.fps/(double)RATE;
                     long anchor=pos(start(c)-off);
-                    double prev=map.boundary(c,(p+d-anchor)*fp-off)/fp;
+                    double prev=map.boundary(off,rev,(p+d-anchor)*fp-off)/fp;
                     for(int i=0;i<num;i++){
                         long cursor=p+d+i;
-                        double next=map.boundary(c,(cursor+1-anchor)*fp-off)/fp;
+                        double next=map.boundary(off,rev,(cursor+1-anchor)*fp-off)/fp;
                         float m=group==MixBus.MUSIC?duck.at(cursor):1;
                         page.read(prev-(rev?1:0),next-prev,buffer,(d+i)*2,left*m,right*m);
                         prev=next;

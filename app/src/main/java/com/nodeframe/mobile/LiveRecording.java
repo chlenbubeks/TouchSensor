@@ -699,6 +699,11 @@ public final class LiveRecording {
             drain(0);
         }
 
+        void repeat(long ns) throws GlUtil.GlException, IOException {
+            draw(ns);
+            drain(0);
+        }
+
         void picture(Frame frame) throws GlUtil.GlException {
             try {
                 window.upload(frame.bitmap);
@@ -855,9 +860,19 @@ public final class LiveRecording {
             }
         }
 
+        private int textureWidth, textureHeight;
+
         void upload(Bitmap bitmap) throws GlUtil.GlException {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0);
+            boolean rgba = bitmap.getConfig() == Bitmap.Config.ARGB_8888;
+            if (rgba && textureWidth == bitmap.getWidth() && textureHeight == bitmap.getHeight()) {
+                // Streaming an unchanged texture layout does not require reallocating GL storage.
+                GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bitmap);
+            } else {
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0);
+                textureWidth = rgba ? bitmap.getWidth() : 0;
+                textureHeight = rgba ? bitmap.getHeight() : 0;
+            }
             float scale = Math.max(width / (float) bitmap.getWidth(), height / (float) bitmap.getHeight());
             program.setFloatsUniform("uCrop", new float[]{
                     width / (bitmap.getWidth() * scale), height / (bitmap.getHeight() * scale)});

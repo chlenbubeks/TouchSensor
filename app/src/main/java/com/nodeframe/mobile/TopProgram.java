@@ -530,6 +530,12 @@ final class TopProgram {
 
         private final DeliveryInputs.Versions versions;
 
+        // Opt in only for graph monitors with immutable operations. Clip effects receive fresh
+        // image ports and parameter overrides on every render and must not share this cache.
+        static Session monitor(Context app, VideoFrameProvider provider) {
+            return new Session(app,false,provider,EngineOptions.effective().mode!=EngineOptions.COMPATIBLE);
+        }
+
         Session(Context context) { this(context, false, null, false); }
 
         Session(Context context, boolean fillSources) { this(context, fillSources, null, false); }
@@ -548,8 +554,10 @@ final class TopProgram {
             videoProvider = provider;
             long heap = Runtime.getRuntime().maxMemory();
             // Hold static boundaries, rather than every intermediate in an immutable subgraph.
-            staticFrames = cacheStaticOperations ? new BitmapCache<>(128, Math.min(48L << 20, heap / 8)) : null;
-            retainedVideoFrames = cacheStaticOperations ? new BitmapCache<>(4, Math.min(16L << 20, heap / 16)) : null;
+            long staticBudget = fillSources ? Math.min(48L << 20, heap / 8) : Math.min(16L << 20,heap / 24);
+            long movieBudget = fillSources ? Math.min(16L << 20, heap / 16) : Math.min(4L << 20,heap / 64);
+            staticFrames = cacheStaticOperations ? new BitmapCache<>(128, staticBudget) : null;
+            retainedVideoFrames = cacheStaticOperations ? new BitmapCache<>(4, movieBudget) : null;
             staticGeometry = cacheStaticOperations ? new LinkedHashMap<>(8, .75f, true) : null;
             devices = LiveInputs.shared(this.context);
             signals = new ValueSignals(this.context, devices);
@@ -567,7 +575,8 @@ final class TopProgram {
 
         private Bitmap render(TopProgram program, int width, int height, long timeMs, long projectFrame,
                               double projectRate, int finalFit) throws IOException {
-            if (staticFrames != null && fillSources && (exportPlan == null || exportPlan.program != program)) {
+            if (staticFrames != null && (fillSources || videoProvider instanceof IndexedExportVideo)
+                    && (exportPlan == null || exportPlan.program != program)) {
                 exportPlan = new ExportGraphPlan(program, program.feedbackTargets.values());
             }
             if (staticFrames != null && (frameWidth != width || frameHeight != height)) {
@@ -690,7 +699,9 @@ final class TopProgram {
         private Bitmap evaluate(Operation op, int width, int height, long ms, boolean cacheOutput)
                 throws IOException {
             if (op == null) return null;
-            boolean invariant = staticFrames != null && op.frameInvariant;
+            // Numeric cards also deliver live channels to probes outside the image.
+            boolean invariant = staticFrames != null && op.frameInvariant && overrides == null
+                    && (fillSources || !op.step.type.category().isNumeric());
             if (frame.containsKey(op)) {
                 Bitmap cached = frame.get(op);
                 if (invariant && cacheOutput) staticFrames.remember(op, cached);

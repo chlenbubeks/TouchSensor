@@ -72,6 +72,12 @@ final class TimelineRenderer implements AutoCloseable {
     private final IdentityHashMap<JSONObject, TimelineGraph.Impact> impacts = new IdentityHashMap<>();
     private WeakReference<Bitmap> lastImpact;
     private Timeline lastProject;
+    private TimelineFrames schedule;
+    private final EngineOptions.Frames screens = new EngineOptions.Frames();
+    private final EngineOptions.Frames plates = new EngineOptions.Frames();
+    private int soundVersion = -1, heldFrom, heldUntil;
+    private boolean preferScreen;
+    long previewHits;
     private List<JSONObject> lanes;
     private int proxies = 0;
     private final MotionLayers layers = new MotionLayers();
@@ -150,7 +156,7 @@ final class TimelineRenderer implements AutoCloseable {
                     }
                     raw = movie.at(us, cover ? movie.coverEdge(w, h, false) : edge);
                 }
-                if (raw != null) seekCache.put(cachePath, us, edge, edge, raw);
+                if (raw != null && !preferScreen) seekCache.put(cachePath, us, edge, edge, raw);
             }
             if (raw == null) throw new IOException("Media unavailable: " + c.optString("name"));
             if (file != null) {
@@ -169,7 +175,7 @@ final class TimelineRenderer implements AutoCloseable {
         }
         if (image) stills.remember(key, raw);
         else {
-            if (file!=null)seekCache.put(cachePath,us,edge,edge,raw);
+            if (file!=null && !preferScreen)seekCache.put(cachePath,us,edge,edge,raw);
             if(video.streaming() && options.decoder!=EngineOptions.SOFTWARE
                     && active(c,frame) && frame+1<end(c) && !c.has("freeze")){
                 int next=source(c,frame+1);
@@ -193,14 +199,22 @@ final class TimelineRenderer implements AutoCloseable {
     }
 
     Bitmap fit(Bitmap raw,int w,int h,boolean contain,float x,float y) {
-        CutFraming box=CutFraming.place(raw.getWidth(),raw.getHeight(),w,h,contain,x,y);
-        lastFraming=box;
-        if (raw.getWidth() == w && raw.getHeight() == h) return raw;
+        if (raw.getWidth() == w && raw.getHeight() == h) {
+            lastFraming=CutFraming.place(w,h,w,h,contain,x,y);
+            return raw;
+        }
         Bitmap result = blank(w, h);
+        place(raw, result, contain, x, y);
+        return result;
+    }
+
+    private void place(Bitmap raw, Bitmap result, boolean contain, float x, float y) {
+        CutFraming box=CutFraming.place(raw.getWidth(),raw.getHeight(),result.getWidth(),result.getHeight(),
+                contain,contain?.5f:x,contain?.5f:y);
+        lastFraming=box;
         paint.setAlpha(255);
         new Canvas(result).drawBitmap(raw,null,new RectF(box.left(),box.top(),
                 box.left()+box.width(),box.top()+box.height()),paint);
-        return result;
     }
 
     static Bitmap blank(int w, int h) {
@@ -223,23 +237,79 @@ final class TimelineRenderer implements AutoCloseable {
             impacts.clear();
             lastProject = t;
             lanes = t.ordered();
+            schedule = null;
+            plates.clear();
+            screens.clear();
+            heldUntil = 0;
+        }
+    }
+
+    // Only the immutable playback/export snapshot opts in. Editors and tracking tools can still
+    // call render() with a document under construction, or request a pre-effect input.
+    void prepare(Timeline t) {
+        beginPicture(t);
+        if (schedule == null) schedule = new TimelineFrames(t, lanes);
+    }
+
+    int runLength(Timeline t, int at, int limit) {
+        prepare(t);
+        return schedule.run(at, limit);
+    }
+
+    /** Read-only monitor frames. Encoder frames must always have separate ownership. */
+    Bitmap preview(Timeline t, int at, int w, int h, CutLoop loop) throws IOException {
+        if (stopping.getAsBoolean()) throw new InterruptedIOException();
+        prepare(t);
+        int sounds = audio.loadedSources();
+        if (soundVersion != sounds) {
+            screens.clear();
+            soundVersion = sounds;
+            heldUntil = 0;
+        }
+        long bytes = 4L * w * h;
+        long capacity = EngineOptions.Frames.budget() / bytes;
+        if (capacity == 0 || export) return render(t, at, w, h);
+        int key = at >= heldFrom && at < heldUntil ? heldFrom : at;
+        Bitmap cached = screens.get("monitor", key, w, h);
+        if (cached != null) {
+            previewHits++;
+            return cached;
+        }
+        // Don't let sequential misses evict an entire loop just because it is one frame longer
+        // than the budget. While looping retain the first window, with no duplicate decoded copy.
+        preferScreen = loop != null && loop.contains(at);
+        try {
+            Bitmap picture = render(t, at, w, h);
+            if (sounds == audio.loadedSources() && (!preferScreen || at - loop.first() < capacity)) {
+                int n = schedule.run(at, Math.min(MAX, at + t.fps * 4));
+                heldFrom = at;
+                heldUntil = at + n;
+                screens.put("monitor", at, w, h, picture);
+            }
+            return picture;
+        } finally {
+            preferScreen = false;
         }
     }
 
     private Bitmap renderUntil(Timeline t, int at, int w, int h, boolean transparent,
                                JSONObject stopBefore) throws IOException {
         beginPicture(t);
-        float[] levels = audio.bands(t, at);
+        TimelineFrames plan = stopBefore == null ? schedule : null;
+        if (plan != null) plan.seek(at);
+        float[] levels = audio.bands(t, at, plan == null ? null : plan.audio);
         Bitmap result = blank(w, h);
         if (!transparent) result.eraseColor(Color.BLACK);
         // Drawing source-over on an opaque canvas cannot open transparent holes. Only an
         // adjustment replaces the whole image; a final black underlay is needed in that case.
         boolean underlay = false;
         List<JSONObject> sorted = lanes;
-        layers.begin(t, sorted, at);
-        for (int i = 0; i < sorted.size(); i++) {
+        List<JSONObject> active = plan == null ? sorted : plan.visible;
+        layers.begin(t, active, at);
+        for (int pos = 0; pos < active.size(); pos++) {
             if (stopping.getAsBoolean()) throw new InterruptedIOException();
-            JSONObject c = sorted.get(i);
+            JSONObject c = active.get(pos);
+            int i = plan == null ? pos : plan.index(c);
             if (c == stopBefore) return result;
             if (track(c) < 0 || !active(c, at) || !t.enabled(track(c)) || layers.hidden(c))
                 continue;
@@ -252,6 +322,26 @@ final class TimelineRenderer implements AutoCloseable {
             } else if (join(prev, c, at)) {
                 a = prev;
                 b = c;
+            }
+            if (a == null && plan != null && directLayer(c, at, w, h, t.fps, levels)) {
+                // The plain layer is already in final coordinates. Its crop can be drawn
+                // straight onto the composition, without a full-size staging bitmap.
+                Bitmap raw = rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"), levels);
+                if (raw.getWidth() == w && raw.getHeight() == h) {
+                    paint.setAlpha(255);
+                    new Canvas(result).drawBitmap(raw, 0, 0, paint);
+                } else {
+                    int clock = local(c, at) + c.optInt("timeOffset");
+                    if (!raw.hasAlpha()) {
+                        place(raw, result, c.optBoolean("fit"), value(c,"cropX",.5f,clock,levels),
+                                value(c,"cropY",.5f,clock,levels));
+                    } else {
+                        // Preserve Skia's two-stage premultiplied rounding for translucent edges.
+                        Bitmap fitted = frameFit(c,raw,w,h,clock,levels);
+                        new Canvas(result).drawBitmap(fitted, 0, 0, paint);
+                    }
+                }
+                continue;
             }
             if (a == null
                     && MotionClip.graphic(c)
@@ -299,6 +389,17 @@ final class TimelineRenderer implements AutoCloseable {
             result.setHasAlpha(false);
         }
         return result;
+    }
+
+    private static boolean directLayer(JSONObject c, int at, int w, int h, int fps, float[] levels) {
+        String kind = c.optString("kind");
+        if (!("video".equals(kind) || "image".equals(kind) || "solid".equals(kind))
+                || c.has("nodes") || c.has("colorGrade") || c.has("masks")
+                || c.optJSONArray("fx").length()!=0 || LayerMotion.extra(c)
+                || MotionLayers.enabled(c)) return false;
+        int offset = local(c,at);
+        return Math.round(value(c,"trail",0,offset+c.optInt("timeOffset"),levels)) <= 0
+                && MotionRig.at(c, offset, fps, w, h, levels).identity();
     }
 
     static int span(JSONObject a, JSONObject b) {
@@ -457,6 +558,12 @@ final class TimelineRenderer implements AutoCloseable {
     Bitmap clip(Timeline t, JSONObject c, int at, Bitmap back, int w, int h, float[] bands)
             throws IOException {
         boolean adjust = c.optString("kind").equals("adjust");
+        boolean keep = schedule != null && !preferScreen
+                && 4L*w*h <= EngineOptions.Frames.budget()/2 && schedule.plate(c);
+        if (keep) {
+            Bitmap plate = plates.get("layer",schedule.index(c),w,h);
+            if (plate != null) return plate;
+        }
         int offset = local(c, at), clock = offset + c.optInt("timeOffset");
         Bitmap raw = adjust ? back : rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"), bands);
         Bitmap base = frameFit(c,raw,w,h,clock,bands);
@@ -499,7 +606,9 @@ final class TimelineRenderer implements AutoCloseable {
             cur = out;
         }
         if(LayerMotion.extra(c))return LayerMotion.render(t,c,cur,back,offset,bands,paint);
-        return MotionRig.render(c, cur, back, adjust, offset, t.fps, bands, paint);
+        Bitmap out = MotionRig.render(c, cur, back, adjust, offset, t.fps, bands, paint);
+        if (keep) plates.put("layer",schedule.index(c),w,h,out);
+        return out;
     }
 
     Bitmap effect(
@@ -568,6 +677,11 @@ final class TimelineRenderer implements AutoCloseable {
         graphKeys.clear();
         lastImpact = null;
         seekCache.clear();
+        plates.clear();
+        screens.clear();
+        schedule = null;
+        lastProject = null;
+        lanes = null;
         video.close();
         graphs.evictAll();
         fallback.evictAll();

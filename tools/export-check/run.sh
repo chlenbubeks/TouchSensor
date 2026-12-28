@@ -22,6 +22,9 @@ for test in CatalogCheck BandCheck EnvelopeCheck DeliverySignalCheck StudioCheck
 do
   java -Xms512m -Xmx512m -cp "$out/check:$cp" "com.nodeframe.mobile.$test" pts.txt
 done
+# Test the streaming loop with deterministic packet and GL doubles, separate from other fixtures.
+javac -cp "$out/check:$cp" -d "$out/stream" stream/android/media/*.java stream/*.java
+java -Xmx512m -cp "$out/stream:$out/check:$cp" com.nodeframe.mobile.StreamCheck
 java -Xms128m -Xmx128m -cp "$out/check:$cp" com.nodeframe.mobile.DecodeAudit > "$out/small.tsv"
 awk -F '\t' '$1=="4K" && $9==30 && $11==30 {pass=1} END{exit !pass}' "$out/small.tsv"
 mapfile -t queue < <(find queue -name '*.java' -print)
@@ -34,12 +37,16 @@ java -Djava.awt.headless=true -Xmx256m -cp "$out/motion:$out/check:$cp" com.node
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.ImpactCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.ImpactSpeed --concurrent
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.TimelineSpeed
+java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.FastPathCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.WarpCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.DeliveryCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.Studio16Examples
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.RidgeFilm
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.SunsetLine
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.PulseCut
+if [[ ${MEASURE_PLAYBACK:-0} == 1 ]]; then
+    java -XX:ActiveProcessorCount=2 -Xms256m -Xmx640m -Djava.awt.headless=true -Djava.io.tmpdir="$out" -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.PlaybackMeasure
+fi
 if [[ -n ${PULSE_OUT:-} ]]; then
     CLASSPATH="$out/motion:$out/check:$cp" bash motion/pulse.sh "$PULSE_OUT"
 fi

@@ -120,6 +120,33 @@ final class MixBus {
         final int count;
         final byte[] bytes = new byte[16384 * STRIDE];
         int first = -1, limit;
+        // Rates such as 2x and 0.5x revisit the same fractional sample and cutoff many
+        // thousands of times. No phase quantization: even a one-bit difference is a miss.
+        private static final class Kernel {
+            double phase, cutoff, sum;
+            int radius;
+            final double[] taps = new double[72];
+        }
+        private final Kernel[] kernels = new Kernel[32];
+
+        private Kernel coefficients(double phase, double cutoff, int radius) {
+            int hash = Double.hashCode(phase) * 31 + Double.hashCode(cutoff);
+            int bucket = (hash ^ (hash >>> 16) ^ (hash >>> 8)) & (kernels.length - 1);
+            Kernel k = kernels[bucket];
+            if (k == null) k = kernels[bucket] = new Kernel();
+            if (k.phase == phase && k.cutoff == cutoff && k.radius == radius) return k;
+            k.phase = phase;
+            k.cutoff = cutoff;
+            k.radius = radius;
+            k.sum = 0;
+            for (int j=0;j<2*radius;j++) {
+                double d = Math.PI * (j - radius + 1 - phase), x = d * cutoff;
+                k.taps[j] = (Math.abs(x) < 1.e-8 ? 1 : Math.sin(x) / x)
+                        * (.5 + .5 * Math.cos(d / radius));
+                k.sum += k.taps[j];
+            }
+            return k;
+        }
 
         Page(RandomAccessFile file, int count) {
             this.file = file;
@@ -145,15 +172,15 @@ final class MixBus {
                 dest[index + 1] += right * ((bytes[p + 2] & 255) | (bytes[p + 3] << 8));
                 return;
             }
+            Kernel kernel = coefficients(raw-center, cutoff, size);
+            boolean complete = end-start+1 == 2*size;
+            if (complete) sum = kernel.sum;
             for (int i = start; i <= end; i++) {
-                double d = Math.PI * (i - raw), x = d * cutoff;
-                double weight =
-                        (Math.abs(x) < 1.e-8 ? 1 : Math.sin(x) / x)
-                                * (.5 + .5 * Math.cos(d / size));
+                double weight = kernel.taps[i-center+size-1];
                 int k = (i - first) * 4;
                 accLeft += weight * ((bytes[k] & 255) | (bytes[k + 1] << 8));
                 accRight += weight * ((bytes[k + 2] & 255) | (bytes[k + 3] << 8));
-                sum += weight;
+                if (!complete) sum += weight;
             }
             if (Math.abs(sum) > 1e-8) {
                 dest[index] += (float) (left * accLeft / sum);
