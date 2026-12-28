@@ -90,6 +90,8 @@ public final class TimelineActivity extends Activity {
         if(resume&&!playing)toggle();
     }
     private CutLoop playbackLoop;
+    private BeatClock musicClock;
+    BeatPanel beatPanel;
     final TimelineMotion graphics = new TimelineMotion(this);
     final TimelineSceneShelf scenes = new TimelineSceneShelf(this);
     LinearLayout stack, body, column, inspector, topbar;
@@ -215,6 +217,7 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onStop() {
         started = false;
+        if(beatPanel!=null)beatPanel.dismiss();
         if(rotation!=null)rotation.stop();
         getSharedPreferences("timeline-layout", MODE_PRIVATE)
                 .edit()
@@ -1159,9 +1162,17 @@ public final class TimelineActivity extends Activity {
         playbackStart = at;
         epoch = SystemClock.uptimeMillis();
         CutLoop range = playbackLoop;
-        new Thread(() -> sound.play(snap, at, range, () -> destroyed || rev != playback), "Timeline-sound")
+        BeatClock clock = musicClock = new BeatClock();
+        new Thread(() -> sound.play(snap, at, range, () -> destroyed || rev != playback, clock), "Timeline-sound")
                 .start();
         main.post(tick);
+    }
+
+    int beatFrame(long eventTime) {
+        if (musicClock == null) return playbackFrame(eventTime);
+        int elapsed = musicClock.read(0, project.fps, eventTime, -1);
+        if (elapsed < 0) return playbackFrame(eventTime);
+        return playbackLoop == null ? playbackStart + elapsed : playbackLoop.frame(playbackStart, elapsed);
     }
 
     int playbackFrame() {
@@ -1946,7 +1957,8 @@ public final class TimelineActivity extends Activity {
                                 }));
         section(tr("Source", "Источник"));
         if (track(c) < 0) {
-            action(tr("Find beats", "Найти биты"), true, this::findBeats);
+            action(tr("Auto beats", "Автобиты"), true, () -> cut.panels.detect(c));
+            action(tr("Record beats · 3–2–1", "Запись битов · 3–2–1"), () -> cut.panels.record(c));
             action(tr("Audio mixer","Аудиомикшер"),()->new SoundPanel(this).show());
             slider(
                     tr("Volume", "Громкость"),
@@ -2022,20 +2034,6 @@ public final class TimelineActivity extends Activity {
         if(cut.active)cut.deck.openMusic(a);
     }
 
-    void findBeats() {
-        findBeats(clip());
-    }
-
-    void findBeats(JSONObject c) {
-        if (c == null || track(c) >= 0) return;
-        if (sound.get(c) == null) {
-            message(tr("Audio is loading", "Звук ещё загружается"));
-            return;
-        }
-        pause();
-        installBeats(c, sound.get(c).beats(c, project.fps));
-    }
-
     void installBeats(JSONObject c, List<Integer> positions) {
         int count=CutBeats.install(project,c,positions);
         changed();
@@ -2060,39 +2058,59 @@ public final class TimelineActivity extends Activity {
                                 }));
     }
 
+    private void markerChanged() {
+        changed();
+        if (tr("Markers","Маркеры").equals(panelTitle)) markers();
+    }
+
+    void moveMarker(JSONObject marker, int at) {
+        if(at==marker.optInt("at"))return;
+        if(!CutBeats.reposition(project, marker, at)){
+            message(tr("Outside the clip or frame already used","За краем клипа или кадр занят"));
+            return;
+        }
+        markerChanged();
+        seek(at);
+        strip.follow();
+    }
+
     void marker(JSONObject m) {
-        choices(
-                m.optString("name"),
-                new String[] {tr("Rename", "Имя"), tr("Color", "Цвет"), tr("Remove", "Удалить")},
-                i -> {
-                    if (i == 0)
-                        input(
-                                tr("Marker name", "Имя маркера"),
-                                m.optString("name"),
-                                false,
-                                v -> {
-                                    put(m, "name", v);
-                                    m.remove("beat");
-                                    for (String key : new String[] {"cutTap","sampleFrame","samplePoint","source"}) m.remove(key);
-                                    changed();
-                                });
-                    else if (i == 1)
-                        chooseColor(
-                                color -> {
-                                    put(m, "color", color);
-                                    changed();
-                                });
-                    else {
-                        for (int k = 0; k < project.markers.length(); k++)
-                            if (project.markers.opt(k) == m) project.markers.remove(k);
-                        changed();
+        pause();
+        int at=m.optInt("at");
+        choices(m.optString("name")+"  ·  "+project.time(at),
+            new String[]{
+                tr("Move to frame","Перенести на кадр")+"  ·  "+at,
+                tr("−1 frame","−1 кадр"),tr("+1 frame","+1 кадр"),
+                tr("Rename","Имя"), tr("Color","Цвет"), tr("Remove","Удалить")
+            }, i->{
+                switch(i){
+                    case 0 -> input(tr("Marker frame","Кадр маркера"),""+at,true,
+                        v->moveMarker(m,Integer.parseInt(v)));
+                    case 1,2 -> moveMarker(m,at+(i==1?-1:1));
+                    case 3 -> input(tr("Marker name","Имя маркера"),m.optString("name"),false,v->{
+                        put(m,"name",v);
+                        CutBeats.keep(m);
+                        markerChanged();
+                    });
+                    case 4 -> chooseColor(color->{
+                        CutBeats.keep(m);
+                        put(m,"color",color);
+                        markerChanged();
+                    });
+                    case 5 -> {
+                        for(int k=project.markers.length()-1;k>=0;k--)
+                            if(project.markers.opt(k)==m) project.markers.remove(k);
+                        markerChanged();
                     }
-                });
+                }
+            });
     }
 
     void markers() {
         pause();
         panel(tr("Markers", "Маркеры"));
+        cut.panels.pair(tr("Auto beats","Автобиты"),true,cut.panels::detect,
+                tr("Tap 3·2·1","Запись 3·2·1"),false,cut.panels::record);
         action(tr("Beat grid · Tap BPM", "Сетка тактов · Темп"),project.data.has("beatGrid"),lab::tempo);
         action(tr("Add here", "Добавить здесь"), true, () -> markerAt(frame));
         action(

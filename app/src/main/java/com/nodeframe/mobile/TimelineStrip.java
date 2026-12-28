@@ -19,6 +19,8 @@ final class TimelineStrip extends View {
     float zoom, scroll, top, downX, downY, originY, originX;
     int action, from, to, oldIn, oldOffset, oldTrack;
     JSONObject hit;
+    private JSONObject grabbed;
+    private int markerFrame;
     boolean moved, consumed, dragging, hadOffset;
     int originFrame;
     final ScaleGestureDetector scale;
@@ -447,12 +449,12 @@ final class TimelineStrip extends View {
         }
         for (int i = 0; i < t.markers.length(); i++) {
             JSONObject m = t.markers.optJSONObject(i);
-            float xx = x(m.optInt("at"));
+            float xx = x(grabbed == m && dragging ? markerFrame : m.optInt("at"));
             if (xx < gutter - 60 * dp || xx > getWidth()) continue;
             int color = m.optInt("color");
             p.setColor(color);
             if(host.cut.active && m.optBoolean("beat")){
-                p.setColor(m.optBoolean("cutTap") ? TimelineUI.ORANGE : color);
+                p.setColor(color);
                 cv.save();cv.rotate(45,xx,ruler-5*dp);
                 cv.drawRoundRect(xx-3.1f*dp,ruler-8.1f*dp,xx+3.1f*dp,ruler-1.9f*dp,dp,dp,p);
                 cv.restore();
@@ -477,9 +479,10 @@ final class TimelineStrip extends View {
         path.lineTo(line - 5 * dp, 7 * dp);
         path.close();
         cv.drawPath(path, p);
-        if (dragging && hit != null) {
-            int frame = action == 3 ? end(hit) : start(hit);
-            String hint = t.time(frame) + "   ·   " + len(hit) + " " + tr("fr", "кадр.");
+        if (dragging && (hit != null || grabbed != null)) {
+            int frame = grabbed != null ? markerFrame : action == 3 ? end(hit) : start(hit);
+            String hint = grabbed != null ? t.time(frame) + "   ·   " + frame
+                    : t.time(frame) + "   ·   " + len(hit) + " " + tr("fr", "кадр.");
             p.setTextSize(10 * dp);
             float w = p.measureText(hint) + 16 * dp;
             float l = Math.max(gutter, Math.min(getWidth() - w, x(frame) - w / 2));
@@ -490,24 +493,29 @@ final class TimelineStrip extends View {
         cv.restore();
     }
 
+    private JSONObject markerUnder(float x) {
+        float radius=9*dp;
+        JSONObject result=null;
+        for(int i=0;i<host.project.markers.length();i++){
+            JSONObject m=host.project.markers.optJSONObject(i);
+            float distance=Math.abs(x(m.optInt("at"))-x);
+            if(distance<=radius){result=m;radius=distance;}
+        }
+        return result;
+    }
+
     void held() {
         if (moved || consumed) return;
         consumed = true;
         if (downY < ruler) {
-            if(host.cut.active && downX >= gutter) {
+            JSONObject mark=markerUnder(downX);
+            if(mark!=null){
+                host.seek(mark.optInt("at"));
+                host.marker(mark);
+            } else {
                 host.seek(at(downX));
-                for(int i=0;i<host.project.markers.length();i++){
-                    JSONObject mark=host.project.markers.optJSONObject(i);
-                    if(Math.abs(mark.optInt("at")-host.frame)*zoom<9*dp){
-                        host.marker(mark);
-                        return;
-                    }
-                }
                 host.markerAt(host.frame);
-                return;
             }
-            host.seek(at(downX));
-            host.markerAt(host.frame);
             return;
         }
         if (hit != null) {
@@ -550,6 +558,9 @@ final class TimelineStrip extends View {
             originFrame = host.frame;
             action = py < ruler ? 1 : 0;
             hit = null;
+            // The top of the ruler stays free for seeking through dense music.
+            grabbed = action==1 && px>=gutter && py>=ruler-13*dp ? markerUnder(px) : null;
+            if (grabbed!=null) markerFrame=grabbed.optInt("at");
             if (action == 0) {
                 host.lane = lane(py);
                 if (px >= gutter)
@@ -582,6 +593,16 @@ final class TimelineStrip extends View {
             if (!moved && Math.hypot(dx, dy) < 5 * dp) return true;
             removeCallbacks(hold);
             moved = true;
+            if (grabbed != null) {
+                dragging=true;
+                int candidate=grabbed.optInt("at")+Math.round(dx/zoom);
+                JSONObject music=host.project.byId(grabbed.optString("source"));
+                int lo=music==null?0:start(music);
+                int hi=music==null?host.project.duration():end(music);
+                markerFrame=Math.max(lo,Math.min(hi-1,candidate));
+                invalidate();
+                return true;
+            }
             if (host.cut.active && (action==5 || action==1 || action==0)) {
                 if (action!=1) top=originY-dy;
                 int at=CutLayout.drag(originFrame,dx,zoom,host.project.duration());
@@ -618,6 +639,12 @@ final class TimelineStrip extends View {
                 invalidate();
                 return true;
             }
+            if(grabbed!=null && moved){
+                host.moveMarker(grabbed,markerFrame);
+                grabbed=null;
+                invalidate();
+                return true;
+            }
             if (host.cut.active && moved && (action==5 || action==1 || action==0)) {
                 if(downX>=gutter && Math.abs(px-downX)>Math.abs(py-downY) && host.sidebar.getVisibility()!=View.VISIBLE){
                     JSONObject at=CutOps.under(host.project,host.lane,host.frame);
@@ -642,13 +669,11 @@ final class TimelineStrip extends View {
                         host.changed();
                     } else host.deselect();
                 } else if (action == 1) {
-                    for (int i = 0; i < host.project.markers.length(); i++) {
-                        JSONObject m = host.project.markers.optJSONObject(i);
-                        if (Math.abs(x(m.optInt("at")) - px) < 8 * dp) {
-                            host.seek(m.optInt("at"));
-                            if(!host.cut.active) host.marker(m);
-                            return true;
-                        }
+                    JSONObject mark=markerUnder(px);
+                    if(mark!=null){
+                        host.seek(mark.optInt("at"));
+                        if(!host.cut.active)host.marker(mark);
+                        return true;
                     }
                     host.seek(at(px));
                 } else if (hit != null) {

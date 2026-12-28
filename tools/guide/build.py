@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent.parent
 DOCS = PROJECT / 'docs'
 EXAMPLES = PROJECT / 'examples'
-VERSION = '1.65'
+VERSION = '1.66'
 
 
 def style(text):

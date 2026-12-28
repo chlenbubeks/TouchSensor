@@ -34,9 +34,9 @@ final class CutRhythm extends View {
         pen.setTypeface(MEDIUM);
         setContentDescription(
                 tr(
-                        "Beat waveform. Tap to mark, drag to move, hold to remove.",
+                        "Beat waveform. Tap to mark, drag to move, hold to edit.",
                         "Волна битов. Коснись для метки, перетащи для сдвига, удерживай для"
-                            + " удаления."));
+                                + " настройки."));
         setOnClickListener(
                 v -> {
                     if (sourceClick) {
@@ -149,7 +149,7 @@ final class CutRhythm extends View {
             cv.drawRect(left, 17 * d, right, h - 4 * d, pen);
         }
         if (sound != null) {
-            a.strip.peaks.bind(sound,c,a.project.fps,a.revision,a.playing);
+            a.strip.peaks.bind(sound, c, a.project.fps, a.revision, a.playing);
             int span = Math.min(96, Math.max(1, (int) Math.ceil(2.5 * d / zoom)));
             float range = Math.max(2 * d, (h - 24 * d) * .5f);
             for (float x = left + d; x < right; x += 2.6f * d) {
@@ -174,7 +174,10 @@ final class CutRhythm extends View {
             if (x < g - 5 * d || x > w) continue;
             boolean selected = m == held || at == center;
             float radius = (selected ? 5.4f : 3.6f) * d;
-            pen.setColor(selected ? 0xffffffff : m.optBoolean("cutTap") ? ORANGE : 0xff7cffe1);
+            pen.setColor(
+                    selected
+                            ? 0xffffffff
+                            : m.optInt("color", m.optBoolean("cutTap") ? ORANGE : TEAL));
             cv.drawRect(x - .65f * d, 20 * d, x + .65f * d, h - 3 * d, pen);
             diamond.rewind();
             diamond.moveTo(x, 20 * d - radius);
@@ -198,19 +201,17 @@ final class CutRhythm extends View {
         cv.restore();
     }
 
-    private final Runnable erase = this::erase;
+    private final Runnable edit = () -> editHeld();
 
-    private void erase() {
+    private void editHeld() {
         if (cancelled || moved || held == null) return;
+        JSONObject marker = held;
         cancelled = true;
-        if (CutBeats.remove(a.project, held)) {
-            a.changed();
-            tick();
-        }
-        held = null;
-        invalidate();
+        reset();
+        a.seek(marker.optInt("at"));
+        tick();
+        a.marker(marker);
     }
-    ;
 
     private int frameAt(float x) {
         return Math.max(
@@ -224,7 +225,7 @@ final class CutRhythm extends View {
 
     private void reset() {
         setPressed(false);
-        removeCallbacks(erase);
+        removeCallbacks(edit);
         held = null;
         downClip = null;
         sourceClick = false;
@@ -266,9 +267,13 @@ final class CutRhythm extends View {
                     JSONObject global = CutBeats.nearest(a.project, null, candidate, radius);
                     if (global != null && !global.has("source")) held = global;
                 }
-                if (held != null && Math.abs(a.strip.x(held.optInt("at")) - downX) > 12 * d)
-                    held = null;
-                if (held != null) postDelayed(erase, ViewConfiguration.getLongPressTimeout());
+                if (held != null
+                        && Math.abs(
+                                        (getWidth() + a.strip.gutter) * .5f
+                                                + (held.optInt("at") - downFrame) * downZoom
+                                                - downX)
+                                > 12 * d) held = null;
+                if (held != null) postDelayed(edit, ViewConfiguration.getLongPressTimeout());
             }
             return true;
         }
@@ -281,7 +286,7 @@ final class CutRhythm extends View {
         if (action == MotionEvent.ACTION_MOVE) {
             if (!moved && Math.abs(e.getX() - downX) < 5 * d) return true;
             moved = true;
-            removeCallbacks(erase);
+            removeCallbacks(edit);
             if (held == null) {
                 if (!sourceClick)
                     a.seek(
@@ -295,7 +300,7 @@ final class CutRhythm extends View {
                 invalidate();
             }
         } else if (action == MotionEvent.ACTION_UP) {
-            removeCallbacks(erase);
+            removeCallbacks(edit);
             if (!moved) performClick();
             else if (held != null) {
                 if (CutBeats.move(a.project, held, candidate)) {

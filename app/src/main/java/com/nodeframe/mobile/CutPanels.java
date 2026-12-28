@@ -23,7 +23,7 @@ final class CutPanels {
     private CutOps.Targets target = CutOps.Targets.BEATS;
     private int stride = 1, gap = 2;
 
-    private boolean finding;
+    private BeatAnalysis.Mode method = BeatAnalysis.Mode.PULSE;
 
     CutPanels(CutWorkspace cut) {
         owner = cut;
@@ -449,7 +449,9 @@ final class CutPanels {
     }
 
     private JSONObject audioSource() {
-        JSONObject c = owner.deck.rhythm.visibleClip();
+        JSONObject c = a.clip();
+        if (owner.active || !CutBeats.isMusic(c) || track(c) >= 0)
+            c = owner.deck.rhythm.visibleClip();
         if (c == null) musicPicker();
         return c;
     }
@@ -460,6 +462,7 @@ final class CutPanels {
                 .putInt("sensitivity", sensitivity)
                 .putInt("spacing", intervalMs)
                 .putInt("band", band.ordinal())
+                .putInt("beatMethod", method.ordinal())
                 .apply();
     }
 
@@ -467,19 +470,58 @@ final class CutPanels {
         android.content.SharedPreferences prefs = a.getSharedPreferences("cut-tools", 0);
         sensitivity = Math.max(0, Math.min(100, prefs.getInt("sensitivity", 50)));
         intervalMs = Math.max(40, Math.min(2000, prefs.getInt("spacing", 180)));
+        method =
+                BeatAnalysis.Mode.values()[Math.max(0, Math.min(2, prefs.getInt("beatMethod", 0)))];
         band = CutBeats.Band.values()[Math.max(0, Math.min(2, prefs.getInt("band", 0)))];
     }
 
     void detection() {
         a.pause();
         JSONObject c = audioSource();
-        if (c == null) return;
+        if (c != null) detection(c);
+    }
+
+    void detection(JSONObject c) {
+        if (a.project.index(c) < 0) return;
         a.panel(tr("Auto beats", "Автобиты"));
         a.action(
                 "A" + (-track(c)) + " · " + c.optString("name"),
                 () -> {
                     a.closePanel();
                     musicPicker();
+                });
+        LinearLayout modes = a.layout(true);
+        for (BeatAnalysis.Mode value : BeatAnalysis.Mode.values()) {
+            TextView choice =
+                    a.button(
+                            BeatPanel.label(value),
+                            value == method,
+                            () -> {
+                                method = value;
+                                saveSettings();
+                                detection(c);
+                            });
+            choice.setTextSize(12);
+            choice.setPadding(a.dp(2), 0, a.dp(2), 0);
+            cell(a, modes, choice, 40, 4);
+        }
+        a.row(modes, 40);
+        a.hint(
+                switch (method) {
+                    case PULSE ->
+                            tr(
+                                    "Follow the main pulse. In free time, use the strongest"
+                                        + " attacks.",
+                                    "Основная пульсация. Если темп неустойчив, останутся заметные"
+                                        + " акценты.");
+                    case ACCENTS ->
+                            tr(
+                                    "Pick distinct attacks, including offbeats and fills.",
+                                    "Отдельные удары, включая слабые доли и сбивки.");
+                    case QUICK ->
+                            tr(
+                                    "Fast scan of cached levels in three bands.",
+                                    "Быстрый поиск по громкости в трёх полосах.");
                 });
         LinearLayout row = a.layout(true);
         for (CutBeats.Band value : CutBeats.Band.values()) {
@@ -490,7 +532,7 @@ final class CutPanels {
                             () -> {
                                 band = value;
                                 saveSettings();
-                                detection();
+                                detection(c);
                             });
             choice.setSingleLine(false);
             choice.setMaxLines(2);
@@ -517,8 +559,9 @@ final class CutPanels {
                     band = CutBeats.Band.FULL;
                     sensitivity = 50;
                     intervalMs = 180;
+                    method = BeatAnalysis.Mode.PULSE;
                     saveSettings();
-                    detection();
+                    detection(c);
                 });
         a.hint(
                 tr(
@@ -562,62 +605,44 @@ final class CutPanels {
         if (c != null) detect(c);
     }
 
-    private void detect(JSONObject c) {
-        if (finding) {
-            a.message(tr("Analyzing audio…", "Анализ звука…"));
-            return;
-        }
-        if (a.project.index(c) < 0) return;
-        saveSettings();
+    void detect(JSONObject c) {
+        a.pause();
+        if (!validMusic(c)) return;
         owner.deck.rhythm.select(c);
-        Timeline t = a.project;
-        String original = c.toString();
-        int strength = sensitivity, gapMs = intervalMs;
-        CutBeats.Band mode = band;
-        finding = true;
-        a.message(tr("Analyzing audio", "Анализ звука") + " · " + mode.label());
-        a.io.execute(
-                () -> {
-                    try {
-                        JSONObject copy = parse(original);
-                        // This runs behind any outstanding decode on the same IO executor.
-                        a.sound.load(copy, () -> a.destroyed);
-                        if (a.destroyed) return;
-                        List<Integer> positions =
-                                a.sound.get(copy).beats(copy, t.fps, mode, strength, gapMs);
-                        a.main.post(
-                                () -> {
-                                    finding = false;
-                                    if (a.destroyed) return;
-                                    if (a.project != t
-                                            || t.index(c) < 0
-                                            || !original.equals(c.toString())) {
-                                        a.message(
-                                                tr(
-                                                        "Clip changed. Analyze again.",
-                                                        "Клип изменился. Повтори анализ."));
-                                        return;
-                                    }
-                                    if (positions.isEmpty()) {
-                                        a.message(
-                                                tr(
-                                                        "No beats found. Raise sensitivity.",
-                                                        "Биты не найдены. Повысь"
-                                                            + " чувствительность."));
-                                        return;
-                                    }
-                                    a.pause();
-                                    target = CutOps.Targets.BEATS;
-                                    a.installBeats(c, positions);
-                                });
-                    } catch (Exception e) {
-                        a.main.post(
-                                () -> {
-                                    finding = false;
-                                    if (!a.destroyed) a.fail(e);
-                                });
-                    }
+        BeatPanel.scan(
+                a,
+                c,
+                band,
+                sensitivity,
+                intervalMs,
+                method,
+                positions -> {
+                    target = CutOps.Targets.BEATS;
+                    a.installBeats(c, positions);
                 });
+    }
+
+    void record() {
+        a.pause();
+        JSONObject c = audioSource();
+        if (c != null) record(c);
+    }
+
+    void record(JSONObject c) {
+        a.pause();
+        if (!validMusic(c)) return;
+        owner.deck.rhythm.select(c);
+        BeatPanel.record(a, c, () -> target = CutOps.Targets.BEATS);
+    }
+
+    private boolean validMusic(JSONObject c) {
+        if (c == null || a.project.index(c) < 0 || track(c) >= 0 || !CutBeats.isMusic(c))
+            return false;
+        if (ProjectMedia.vacant(c)) {
+            a.fillSlot(c);
+            return false;
+        }
+        return true;
     }
 
     void moveBeat(int delta) {
@@ -1024,14 +1049,14 @@ final class CutPanels {
         a.hint(
                 tr(
                         "Beats · Tap the waveform to mark. Drag a diamond to move it. Hold to"
-                            + " delete. Tap A1 to change music.",
+                                + " edit. Tap A1 to change music.",
                         "Биты · Коснись волны для метки. Перетащи ромб для сдвига, удерживай для"
-                            + " удаления. Нажми A1 для выбора музыки."));
+                                + " настройки. Нажми A1 для выбора музыки."));
         a.hint(
                 tr(
                         "FX · Hold a style to save it. Tap Here to sync to beats.",
                         "FX · Удерживай стиль для добавления в избранное. Кнопка «Здесь»"
-                            + " переключает синхронизацию с битами."));
+                                + " переключает синхронизацию с битами."));
         a.hint(
                 tr(
                         "Clip → Move enables one drag to a free space or another track. Tap a"

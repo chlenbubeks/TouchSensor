@@ -1,4 +1,4 @@
-# TouchSensor 1.65 · Hands-on guide
+# TouchSensor 1.66 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 
@@ -74,7 +74,7 @@ When using the external example bundle, extract the outer ZIP once. Open each `.
 | 30 | Review a short section | In **Cut Edit** hold Loop. Set A on the first frame, scrub to the last frame to include and set B. Tap the picture to play or pause. Double-tap for full screen. Hold either frame arrow to jump to a cut. Tap Loop to stop looping. Export still uses the full timeline. |
 | 31 | Shake on beats | Open **Pulse Cut**. Choose **Beats → Beat shake**, then tap **Kick shake** in Shake. The hits go on a separate layer. In **FX stack** lower the strength, play through the edit and undo the batch with one tap. |
 | 32 | Keep favorite effects | In FX, hold a Jugg or Drag card, then open ★. Tap **Here** to switch from the playhead to clip beats, alternating beats, the whole edit or an A–B loop. Select the timing before tapping the card. Each effect in a combo has separate controls. |
-| 33 | Correct music markers | In **Beats → Track** choose A1. In **Detection** try Bass & kicks and Full mix. Tap the waveform to mark a beat or use the orange key during playback. Drag a marker, nudge it by one frame or hold to delete it. |
+| 33 | Correct music markers | In **Beats → Track**, select A1. Choose **Auto beats** and compare Pulse with Accents. Use **Tap 3·2·1** to mark beats after the countdown. Tap Stop, adjust the offset and apply. Drag a marker to move it or hold to edit. |
 | 34 | Split a slow-motion pack | Select a rendered compilation and open **Speed → Twixtor**. To scan part of a clip set a loop first. Adjust sensitivity, minimum shot length and gap detection. Review candidates, move or skip unwanted cuts and add markers or split. The tool preserves the original frames without synthesizing motion. |
 | 35 | Layer multiple shots | Set the playhead. Open **Clip → Layers → Stack photos or videos** and select multiple files. Their starts align on separate tracks. Try **Duplicate above** to work on a copy. Use **Jump to layer** to navigate directly to V1, V4 or A1. |
 | 36 | Check throughput on your device | Enable **Adaptive preview** and pause to inspect fine detail. Compare MP4 exports with **Parallel video export** on and off. Keep dimensions, FPS, quality and codec identical. Check elapsed time, boundary frames, beat sync and device temperature. |

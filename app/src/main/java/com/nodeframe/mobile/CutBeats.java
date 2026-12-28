@@ -8,6 +8,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.TreeSet;
 
 /**
  * Cut Edit markers. Timeline positions are absolute frames, samplePoint is a source-frame
@@ -118,12 +119,12 @@ final class CutBeats {
     }
 
     static void relink(Timeline t, JSONObject c) {
-        for(int i=0;i<t.markers.length();i++){
-            JSONObject m=t.markers.optJSONObject(i);
-            if(!matches(m,c))continue;
-            int at=m.optInt("at");
-            if(isMusic(c)&&active(c,at))place(m,c,at,anchor(c,at));
-            else{
+        for (int i = 0; i < t.markers.length(); i++) {
+            JSONObject m = t.markers.optJSONObject(i);
+            if (!matches(m, c)) continue;
+            int at = m.optInt("at");
+            if (isMusic(c) && active(c, at)) place(m, c, at, anchor(c, at));
+            else {
                 m.remove("samplePoint");
                 m.remove("sampleFrame");
                 m.remove("source");
@@ -147,15 +148,20 @@ final class CutBeats {
     static int install(Timeline t, JSONObject c, List<Integer> positions) {
         if (!isMusic(c) || t.index(c) < 0) return 0;
         HashSet<Integer> used = new HashSet<>();
+        TreeSet<Integer> manual = new TreeSet<>();
         for (int i = 0; i < t.markers.length(); i++) {
             JSONObject m = t.markers.optJSONObject(i);
-            if (matches(m, c) && m.optBoolean("cutTap")) used.add(m.optInt("at"));
+            if (matches(m, c) && m.optBoolean("cutTap")) manual.add(m.optInt("at"));
         }
         List<JSONObject> pending = new ArrayList<>();
         int index = 0;
         for (Integer frame : positions) {
             int i = index++;
             if (frame == null || !active(c, frame) || !used.add(frame)) continue;
+            // A corrected attack must not acquire a second marker a frame away.
+            int margin = Math.max(1, Math.round(t.fps * .032f));
+            Integer near = manual.ceiling(frame - margin);
+            if (near != null && near <= frame + margin) continue;
             JSONObject mark = obj("name", "Beat", "beat", true, "color", 0xffbbadff);
             double point = positions instanceof CutOnsets.Hits hits ? hits.point(i) : Double.NaN;
             if (offset(c, point) != frame - start(c)) point = anchor(c, frame);
@@ -188,12 +194,27 @@ final class CutBeats {
         }
         if (nearest(t, c, frame, 0) != null) return false;
         place(marker, c, frame, c == null ? 0 : anchor(c, frame));
-        // A manual correction belongs to the user on the next analysis pass.
-        if (!marker.optBoolean("cutTap")) {
-            put(marker, "cutTap", true);
-            if (marker.optInt("color") == 0xffbbadff) put(marker, "color", 0xffffa76b);
-        }
+        keep(marker);
         return true;
+    }
+
+    /** A manual correction or annotation must survive analysis without losing its music anchor. */
+    static void keep(JSONObject marker) {
+        if (!marker.optBoolean("beat")) return;
+        put(marker, "cutTap", true);
+        if (marker.optInt("color") == 0xffbbadff) put(marker, "color", 0xffffa76b);
+    }
+
+    static boolean reposition(Timeline t, JSONObject m, int frame) {
+        if (m.optBoolean("beat")) return move(t, m, frame);
+        if (frame < 0 || frame >= t.duration()) return false;
+        for (int i = 0; i < t.markers.length(); i++) {
+            if (t.markers.optJSONObject(i) == m) {
+                put(m, "at", frame);
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean remove(Timeline t, JSONObject marker) {

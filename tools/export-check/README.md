@@ -6,6 +6,10 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.66 coverage
+
+BeatTrackerCheck exercises spectral detection and tempo estimation against synthesized PCM with known onsets, quiet attacks, offbeat decoys, a tempo change and silence. It checks reverse playback, trim, spacing, cancellation, delayed input events and single-take marker edits. PulseCut checks the spectral modes against the included project's 16 reference positions. AudioTrack timing and Android gestures require a phone.
+
 ## Version 1.65 coverage
 
 Studio165Check covers gallery filtering and ordering, layout calculations, missing-media snapshots, template copies, movie trim, time input, A/V sync at six rates, reverse timing, marker anchors, selected PCM samples, cancellation and the Match Cut sample. Platform permission dialogs, gallery providers and native playback require a phone. See PHONE-CHECKS.md.

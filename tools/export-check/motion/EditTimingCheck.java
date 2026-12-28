@@ -138,10 +138,19 @@ public final class EditTimingCheck {
         Timeline t = new Timeline("Hit", 320, 180, 25);
         JSONObject c = t.add("audio", "Hit", src, -1, 5, 25);
         try {
-            Files.write(file.toPath(), new byte[TimelineAudio.RATE * TimelineAudio.STRIDE]);
+            // The spectral tracker reads real samples. Put an 8 ms pulse into
+            // the last 10 ms of frame 4, then isolate that bin for the bands test.
+            byte[] stereo=new byte[TimelineAudio.RATE * TimelineAudio.STRIDE];
+            for(int i=0;i<352;i++){
+                int p=(TimelineAudio.RATE*19/100+i)*TimelineAudio.STRIDE;
+                short x=(short)(18000*Math.cos(i*2*Math.PI*72/TimelineAudio.RATE));
+                stereo[p]=stereo[p+2]=(byte)x;
+                stereo[p+1]=stereo[p+3]=(byte)(x>>8);
+            }
+            Files.write(file.toPath(),stereo);
             sound.load(c, () -> false);
-            // Place a transient in the last 10 ms of source frame 4.
             TimelineAudio.Sound s = sound.get(c);
+            for(float[] levels:s.levels)java.util.Arrays.fill(levels,0);
             s.levels[1][19] = .5f;
             ok(s.beats(c, 25).equals(List.of(9)), "beat at end of source frame");
             ok(

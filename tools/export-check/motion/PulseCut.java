@@ -229,6 +229,20 @@ public final class PulseCut {
                 ok(
                         rim.equals(HITS.stream().filter(f -> f % FPS == STEP).toList()),
                         "rim detection " + rim);
+                for (CutBeats.Band band : CutBeats.Band.values()) {
+                    BeatAnalysis.Result result = BeatAnalysis.analyze(
+                            audio.get(c), c, FPS, band, 50, 180, BeatAnalysis.Mode.PULSE,
+                            () -> false, progress -> {});
+                    List<Integer> expected = switch (band) {
+                        case FULL -> HITS;
+                        case BASS -> bass;
+                        case HIGH -> rim;
+                    };
+                    ok(result.frames().equals(expected), "spectral " + band + " " + result);
+                    if (band == CutBeats.Band.FULL)
+                        ok(result.bpm() == 120, "Pulse Cut tempo");
+                }
+                System.out.println("PASS Pulse Cut spectral tracker · 120 BPM, 16/16 beats, 8 bass, 8 high");
                 Path mix = audio.wave(t, () -> false).toPath();
                 try {
                     ok(Files.mismatch(original, mix) == -1, "audio mix drift");

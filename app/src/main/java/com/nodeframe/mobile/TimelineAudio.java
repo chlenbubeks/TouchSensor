@@ -98,24 +98,9 @@ final class TimelineAudio {
             return peak;
         }
 
-        // Keep the landscape command compatible with existing projects.
-        List<Integer> beats(JSONObject clip, int fps) {
-            List<Integer> result = new ArrayList<>();
-            int last = -fps;
-            float prev = 0, mean = 0;
-            for (int i = 0; i < len(clip); i++) {
-                float energy = peak(-1, source(clip, start(clip) + i), fps);
-                if (energy > .04f
-                        && energy > mean * 1.34f
-                        && energy > prev * 1.08f
-                        && i - last >= fps * .20f) {
-                    result.add(start(clip) + i);
-                    last = i;
-                }
-                mean += Math.min(1f, 5f / fps) * (energy - mean);
-                prev = energy;
-            }
-            return result;
+        List<Integer> beats(JSONObject clip, int fps) throws IOException {
+            return BeatAnalysis.analyze(this,clip,fps,CutBeats.Band.FULL,50,180,
+                    BeatAnalysis.Mode.PULSE,()->false,n->{}).frames();
         }
 
         List<Integer> beats(
@@ -169,7 +154,8 @@ final class TimelineAudio {
 
     void load(JSONObject c, BooleanSupplier stop) throws IOException {
         String uri = c.optString("uri");
-        if (sounds.containsKey(uri)) return;
+        Sound cached = sounds.get(uri);
+        if (cached!=null && cached.file.isFile() && cached.file.length()==(long)cached.count*STRIDE) return;
         if (!"content".equals(Uri.parse(uri).getScheme()))
             throw new IOException("Select audio with the file picker");
         File file = cacheFile(uri);
@@ -426,9 +412,9 @@ final class TimelineAudio {
         }
     }
 
-    void play(Timeline t, int at, CutLoop loop, BooleanSupplier stop) {
+    boolean play(Timeline t, int at, CutLoop loop, BooleanSupplier stop, BeatClock clock) {
         try (Mixer mix = new Mixer(t)) {
-            if (mix.clips.isEmpty()) return;
+            if (mix.clips.isEmpty()) return false;
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
             int mask = AudioFormat.CHANNEL_OUT_STEREO, enc = AudioFormat.ENCODING_PCM_16BIT;
             AudioTrack player =
@@ -449,6 +435,7 @@ final class TimelineAudio {
                             .build();
             try {
                 player.play();
+                clock.attach(player);
                 byte[] bytes = new byte[BLOCK * STRIDE];
                 long end = loop == null ? mix.samples : mix.pos(loop.end());
                 for (long p = mix.pos(at); p < end && !stop.getAsBoolean(); ) {
@@ -457,7 +444,7 @@ final class TimelineAudio {
                     int off = 0;
                     while (off < n * STRIDE && !stop.getAsBoolean()) {
                         int k = player.write(bytes, off, n * STRIDE - off);
-                        if (k <= 0) return;
+                        if (k <= 0) return false;
                         off += k;
                     }
                     p += n;
@@ -466,11 +453,14 @@ final class TimelineAudio {
                 while (!stop.getAsBoolean()
                         && player.getPlaybackHeadPosition() < end - mix.pos(at))
                     Thread.sleep(10);
+                return !stop.getAsBoolean();
             } finally {
+                clock.attach(null);
                 player.release();
             }
         } catch (Exception e) {
             android.util.Log.w("Timeline", "Audio preview interrupted", e);
+            return false;
         }
     }
 }

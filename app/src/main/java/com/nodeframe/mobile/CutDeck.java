@@ -556,7 +556,7 @@ final class CutDeck {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 gesture++;
-                contact = a.playing ? a.playbackFrame(event.getEventTime()) : a.frame;
+                contact = a.playing ? a.beatFrame(event.getEventTime()) : a.frame;
             } else if (action == MotionEvent.ACTION_CANCEL) {
                 contact = -1;
             }
@@ -612,6 +612,7 @@ final class CutDeck {
         taps.setCompoundDrawables(null, new StudioIcon(PULSE, ORANGE, dp(22)), null, null);
         taps.setCompoundDrawablePadding(dp(4));
         tap.addView(taps, -1, -1);
+        action(RECORD, tr("Tap 3·2·1", "Запись 3·2·1"), ORANGE, p::record);
         action(MAGIC, tr("Auto beats", "Автобиты"), TEAL, p::detect);
         action(SHAKE, tr("Beat shake", "Шейк в бит"), ORANGE, () -> openFX(4, 3));
         action(SLIDERS, tr("Detection", "Анализ"), TEAL, p::detection);
