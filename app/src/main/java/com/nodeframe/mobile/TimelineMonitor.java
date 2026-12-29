@@ -93,8 +93,11 @@ final class TimelineMonitor extends View {
         }
         Bitmap picture = audition == null ? this.picture : audition;
         if (picture == null) return;
-        float s = Math.min(w / (float) picture.getWidth(), h / (float) picture.getHeight());
-        float l = (w - picture.getWidth() * s) / 2, top = (h - picture.getHeight() * s) / 2;
+        // Preserve the authored aspect even when a fractional size rounds to odd pixels.
+        int pw = host.project.data.optInt("width", picture.getWidth());
+        int ph = host.project.data.optInt("height", picture.getHeight());
+        float s = Math.min(w / (float) pw, h / (float) ph);
+        float l = (w - pw * s) / 2, top = (h - ph * s) / 2;
         bounds.set(l, top, w - l, h - top);
         brush.setColor(Color.WHITE);
         canvas.drawBitmap(picture, null, bounds, brush);

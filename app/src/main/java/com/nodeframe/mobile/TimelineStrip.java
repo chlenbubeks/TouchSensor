@@ -464,6 +464,14 @@ final class TimelineStrip extends View {
             if (!m.optBoolean("beat"))
                 text(cv, m.optString("name"), xx + 5 * dp, ruler - dp, color, 9);
         }
+        int[] ranges = host.preview.status.ranges();
+        p.setColor(TimelineUI.TEAL);
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < ranges.length; i += 2) {
+            float from = x(ranges[i]), to = x(ranges[i + 1]);
+            if (from > getWidth()) break;
+            if (to > gutter) cv.drawRect(from, 0, Math.max(from + 1, to), 2.5f * dp, p);
+        }
         float line = x(host.frame);
         p.setColor(0x77000000);
         p.setStrokeWidth(dp * 3);

@@ -3,15 +3,27 @@ name: touchsensor
 description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.66 for AI agents and developers
+# TouchSensor 1.67 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-**Quick links** · [Cut Edit](#cut-edit-in-166) · [Authoring for 1.66](#authoring-for-166) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
+**Quick links** · [Cut Edit](#cut-edit-in-167) · [Authoring for 1.67](#authoring-for-167) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
 
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
+
+### Preview in 1.67
+
+In **Timeline** and **Cut Edit**, tap **Auto** near the project name. Choose full resolution, 1/2, 1/3, 1/4 or 1/8. Each option shows its pixel dimensions. For a 1920 × 1080 project, try **1/4** (480 × 270), then **1/2** (960 × 540). The viewer keeps the same framing. Project FPS and export dimensions stay unchanged.
+
+- **Auto-cache when idle** is on by default. The editor prepares composited frames with effects from the playhead to the end, then wraps to the start. An active A–B loop has priority. A green line above the tracks marks prepared ranges. The top button shows progress for the whole project.
+- Tap **▶** for immediate playback. **Hold ▶** or choose **Cache & play** to prepare the whole timeline or the active A–B loop first. Playback starts at the playhead when it is inside the range.
+- Background work pauses during playback and export. Edits, resolution changes and newly loaded audio invalidate stale frames. Closing the editor releases the temporary cache.
+- The default cache budget is 512 MB. Choose from 128 MB to 2 GB. If space runs out, prepared ranges remain available. Lower the resolution or increase the budget and retry. **Clear** also turns auto-cache off. Larger previews use compressed JPEG frames. The viewer may cap resolution on devices with limited memory.
+- In **Nodes → Preview → Output resolution**, choose a project fraction or a fixed width. The graph output stays live, with a maximum long edge of 1920 pixels.
+
+Viewer fractions and the cache budget are local preferences. Preserve the project fields `width`, `height`, `fps` and `proxy` when changing preview resolution. The `proxy` field caps source media before compositing.
 
 ### Beats in 1.66
 
@@ -34,13 +46,13 @@ Open **Examples → Match Cut**. Pick a shot, then choose a file from Recent or 
 
 For a reusable Timeline JSON see [Match Cut](examples/match-cut.touchsensor.json). Keep unique clip IDs and supply `kind`, `track`, `start`, `frames`, `in`, `sourceFrames`, and `fx`. Use `"uri": ""` for video, image and audio slots. The project loader accepts missing URIs for those types. Only Android content URIs are valid nonempty media references. For a Nodes template omit `uri` on VIDEO, IMAGE or AUDIO_FILE nodes, keep their names and leave all connections intact. Never guess a gallery ID. Let the user pick actual media. A template with missing media is intended for editing. Fill the slots before export.
 
-### Authoring for 1.66
+### Authoring for 1.67
 
 The fastest safe workflow is to choose a project type, copy a matching example, modify the smallest possible set of fields and reopen the saved result. Use [the machine-readable catalog](docs/nodes.json) for all 162 node IDs, 980 fixed parameter slots (962 indexed and 18 named), channel names and choice values. [The Russian catalog](docs/nodes.ru.json) uses the same keys. For a `TRANSFORM` use the named fields under `named`. A `PLUGIN` gets its inputs and parameters from its embedded manifest. Read `common` separately. Never translate JSON keys or type IDs.
 
 | Goal | Start here | Inspect or change |
 | --- | --- | --- |
-| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-166). The archive includes footage. Inspect hit timing and transitions. |
+| Edit a vertical video | [Sunset Line](examples/sunset-line.touchsensor.zip) | Open [Cut Edit](#cut-edit-in-167). The archive includes footage. Inspect hit timing and transitions. |
 | Move a field of objects with a finger | [Phase Array](examples/phase-array.touchsensor.json) | `FieldPad` drives two fields and the camera. `Palette` reads CSV. |
 | Use a textured model and phone angles | [Gyro Knot](examples/gyro-knot.touchsensor.zip) | `Tilt` starts in fixed mode for repeatable renders. Select an object inside `Knot`. |
 | Render an animated landscape | [First Light](examples/first-light.touchsensor.zip) | `Camera` uses `Time.seconds`. A GLB carries 45,418 vertices and 89,808 triangles. |
@@ -305,7 +317,7 @@ Region coordinates are normalized from (0, 0) at the upper left of the effect in
 
 Picture Frame graphs use the effect-level `fitMedia` flag to preserve the full source width. Turning it off restores clip framing. Place picture-in-picture on an upper video track. For bass zoom, recipe 83 sets `bands["<nodeId>.0"]` with `band=0` and `gain=0.54`. Use an active audio track. Presets saved since 1.2 include a temporary `presetTiming` object. Insertion rescales keys to the target clip and removes that object.
 
-### Cut Edit in 1.66
+### Cut Edit in 1.67
 
 Leave **Parallel video export** enabled in Timeline and Cut Edit. In **Auto**, compatible H.264 and H.265 videos use sequential decoding. Each requested presentation time is checked against the file index. A missing sample triggers indexed system decoding. Select the Android-only decoder in the engine settings to compare the paths on a device.
 

@@ -152,7 +152,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private static final int[] BLOB_SETTINGS_ORDER = {10, 0, 1, 11, 4, 12, 3, 13, 14, 9, 2, 8, 5, 6, 7, 15};
     private static final float[] UI_SCALES = {.75f, .9f, 1f, 1.15f, 1.3f, 1.5f};
     private static final int[] PREVIEW_RATES = {0, 5, 10, 15, 24, 30, 48, 60, 90, 120};
-    private static final int[] OUTPUT_WIDTHS = {0, 320, 480, 720, 960, 1280};
+    private static final int[] OUTPUT_WIDTHS = {0, -1, -2, -3, -4, -8, 320, 480, 720, 960, 1280};
     private static final int[] CARD_WIDTHS = {0, 96, 160, 240, 320, 480};
     private static final int DEFAULT_RECORDING_RATE = 60;
     private static final List<GraphDocument.Type> GEO_MENU_ORDER = Collections.unmodifiableList(Arrays.asList(
@@ -2001,7 +2001,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 preview.setFrameRate(rate);
             }
         });
-        addPreviewChoice(content, tr("Output render width", "Ширина рендера вывода"), OUTPUT_WIDTHS, previewWidth,
+        addPreviewChoice(content, tr("Output resolution", "Разрешение вывода"), OUTPUT_WIDTHS, previewWidth,
                 tr("Auto", "Авто"), " px", width -> {
             if (width == previewWidth) return;
             previewWidth = width;
@@ -2037,7 +2037,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         String[] labels = new String[values.length];
         int selected = 0;
         for (int i = 0; i < values.length; i++) {
-            labels[i] = values[i] == 0 ? automatic : values[i] + units;
+            if (values[i] < 0) {
+                int divisor = -values[i];
+                int[] size = PreviewProfile.output(projectSettings.width, projectSettings.height, divisor);
+                labels[i] = TimelinePreview.name(divisor) + " · " + size[0] + "×" + size[1];
+            } else labels[i] = values[i] == 0 ? automatic : values[i] + units;
             if (values[i] == current) selected = i;
         }
         addChoiceProperty(content, title, labels, selected, position -> update.accept(values[position]));

@@ -294,9 +294,10 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         applyPreviewSettings(previouslyGpu, false);
     }
 
-    /** Zero keeps automatic sizing. Explicit widths preserve the project aspect. */
+    /** Negative choices are project divisors. Positive widths retain the legacy pixel presets. */
     public void setRenderWidth(int width) {
-        int selected = width <= 0 ? 0 : (Math.max(160, Math.min(1920, width)) + 8) / 16 * 16;
+        int selected = width <= 0 ? -PreviewProfile.divisor(-width)
+                : (Math.max(160, Math.min(1920, width)) + 8) / 16 * 16;
         if (released || renderWidth == selected) {
             return;
         }
@@ -337,11 +338,14 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         boolean previouslyGpu = gpuVideoRequested();
         projectWidth = newWidth;
         projectHeight = newHeight;
+        renderedImageWidth = Integer.MIN_VALUE;
         viewport.requestLayout();
         applyPreviewSettings(previouslyGpu, true);
     }
 
     private int[] renderSize(int preferredWidth) {
+        if (preferredWidth < 0)
+            return PreviewProfile.output(projectWidth, projectHeight, -preferredWidth);
         double aspect = projectWidth / (double) projectHeight;
         int width = Math.max(1, Math.min(preferredWidth, (int) Math.min(1920, 1920 * aspect)));
         int height = Math.max(1, Math.min(1920, (int) Math.round(width / aspect)));
@@ -555,7 +559,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     private boolean gpuVideoRequested() {
-        return hasEffects() || frameRate > 0 || renderWidth > 0;
+        return hasEffects() || frameRate > 0 || renderWidth != 0;
     }
 
     private void restartVideoBackend() {
@@ -691,7 +695,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         GraphDocument.RenderPlan plan = renderPlan;
         int chosenWidth = renderWidth;
         int[] output = renderSize(chosenWidth == 0 ? IMAGE_OUTPUT_WIDTH : chosenWidth);
-        int decodeEdge = Math.max(IMAGE_MAX_EDGE, chosenWidth);
+        int stillEdge = chosenWidth < 0 ? Math.max(output[0], output[1]) : chosenWidth;
+        int decodeEdge = Math.max(IMAGE_MAX_EDGE, stillEdge);
         Bitmap previousRaw = rawImageDecodeEdge >= decodeEdge ? rawImage : null;
         int loadedEdge = previousRaw == null ? decodeEdge : rawImageDecodeEdge;
         imageTask = imageWorker.submit(() -> {
@@ -705,7 +710,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 if (decoded != null) {
                     result = plan.hasEffects()
                             ? TopEffects.render(decoded, plan, output[0], output[1])
-                            : downsampleStill(decoded, chosenWidth);
+                            : downsampleStill(decoded, stillEdge);
                 }
             } catch (IOException | RuntimeException ignored) {
                 // The panel reports errors on the main thread.

@@ -5,6 +5,7 @@ import java.io.*;
 import javax.imageio.ImageIO;
 
 public final class BitmapFactory {
+    public static boolean simulateLowMemory;
     public static final class Options {
         public boolean inJustDecodeBounds, inScaled;
         public Bitmap.Config inPreferredConfig;
@@ -12,6 +13,7 @@ public final class BitmapFactory {
     }
 
     public static Bitmap decodeByteArray(byte[] bytes, int off, int len, Options o) {
+        if (simulateLowMemory) throw new OutOfMemoryError("test decode");
         try {
             var b = ImageIO.read(new ByteArrayInputStream(bytes, off, len));
             if (b == null) return null;

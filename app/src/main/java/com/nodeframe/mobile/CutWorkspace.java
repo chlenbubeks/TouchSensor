@@ -96,6 +96,7 @@ final class CutWorkspace {
                     else a.settings();
                 });
         a.weight(header, identity);
+        a.preview.button(header);
         size = small("", 12, TEAL);
         size.setGravity(Gravity.CENTER);
         size.setBackground(ripple(a, 0xff17342f, 11));
@@ -170,6 +171,7 @@ final class CutWorkspace {
                     return true;
                 });
         play = iconButton(transport, PLAY, tr("Play", "Пуск"), MINT, TINT, 0, a::toggle);
+        play.setOnLongClickListener(v -> { a.preview.prepareAndPlay(); return true; });
         TextView next =
                 iconButton(
                         transport,

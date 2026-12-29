@@ -79,6 +79,7 @@ public final class TimelineActivity extends Activity {
     final ClipSpeedPanel clipSpeed = new ClipSpeedPanel(this);
     final CutWorkspace cut = new CutWorkspace(this);
     CutRotation rotation;
+    TimelinePreview preview;
     private final PreviewPace pace = new PreviewPace();
     private boolean adaptive = true, parallel = true;
     static final int LAYER_MEDIA=118, FILL_SLOT=119;
@@ -147,6 +148,7 @@ public final class TimelineActivity extends Activity {
         }
         frame = Math.min(frame, project.duration() - 1);
         sound = new TimelineAudio(this);
+        preview = new TimelinePreview(this, prefs);
         tools = new TimelineTools(this);
         build();
         cut.restore(saved);
@@ -232,6 +234,15 @@ public final class TimelineActivity extends Activity {
     }
 
     @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (preview != null && !destroyed) {
+            preview.interrupt();
+            worker.execute(preview::trim);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         if(deliveryPanel!=null)deliveryPanel.close();
         destroyed = true;
@@ -241,6 +252,7 @@ public final class TimelineActivity extends Activity {
         io.shutdownNow();
         worker.execute(
                 () -> {
+                    if (preview != null) preview.close();
                     if (renderer != null) renderer.close();
                 });
         worker.shutdown();
@@ -437,6 +449,7 @@ public final class TimelineActivity extends Activity {
                     else settings();
                 });
         weight(topbar, identity);
+        preview.button(topbar);
         TextView portrait = button(tr("Rotate","Поворот"), false, this::rotateWorkspace);
         portrait.setTypeface(MEDIUM);
         portrait.setTextColor(TEAL);
@@ -481,6 +494,7 @@ public final class TimelineActivity extends Activity {
         control(dock, PLUS, tr("Add", "Добавить"), 38, INK, MINT, this::addMedia);
         dock.addView(new Space(this), dp(5), 1);
         play = control(dock, PLAY, tr("Play", "Пуск"), 36, WHITE, SOFT, this::toggle);
+        play.setOnLongClickListener(v -> { preview.prepareAndPlay(); return true; });
         playIcon();
         clock = text("00:00:00", 11, WHITE);
         clock.setTypeface(Typeface.MONOSPACE);
@@ -1117,7 +1131,8 @@ public final class TimelineActivity extends Activity {
     }
 
     void pause() {
-        boolean restorePreview=playing && adaptive;
+        if (preview != null) preview.interrupt();
+        boolean restorePreview = playing;
         // A paused monitor may never request another frame (fixed quality, background or
         // export panel). Release the codec on its owner without waiting on the UI thread.
         if (playing && !destroyed) {
@@ -1153,6 +1168,7 @@ public final class TimelineActivity extends Activity {
             seek(0);
             strip.follow();
         }
+        preview.interrupt();
         playing = true;
         lengthRevision = -1;
         pace.reset(requestedWidth);
@@ -1202,7 +1218,7 @@ public final class TimelineActivity extends Activity {
                     main.postDelayed(this, Math.max(8, 500 / project.fps));
                 }
             };
-    private boolean pendingEdit;
+    boolean pendingEdit;
     private volatile int modelRevision = -1;
     private Timeline frozen; // Only accessed by the serial preview worker.
     private ProjectSettings frozenSettings;
@@ -1217,8 +1233,21 @@ public final class TimelineActivity extends Activity {
         return runningLength;
     }
 
+    // All accesses to the frozen document and renderer are serialized on worker.
+    Timeline previewDocument(String model, int rev) {
+        if (modelRevision != rev || frozen == null) {
+            frozen = new Timeline(model);
+            frozenSettings = frozen.settings();
+            modelRevision = rev;
+        }
+        if (renderer == null)
+            renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
+        return frozen;
+    }
+
     void request() {
         if (!started || destroyed) return;
+        PreviewProfile quality = preview.demand();
         if (rendering) {
             repeat = true;
             return;
@@ -1229,7 +1258,9 @@ public final class TimelineActivity extends Activity {
         boolean playRequest=playing;
         CutLoop loop = playing ? playbackLoop : null;
         int playGeneration=playback;
-        int displayEdge=pace.edge(previewWidth,adaptive && playing);
+        boolean normalMonitor = monitor.mode == 0 && monitor.gizmo == null;
+        boolean auto = quality.divisor() == 0;
+        int displayEdge = auto ? pace.edge(previewWidth, adaptive && playing) : quality.edge();
         // Serialize on the UI thread only for an in-progress edit. The last committed
         // document already has an immutable JSON snapshot shared with undo and storage.
         String model =
@@ -1243,33 +1274,39 @@ public final class TimelineActivity extends Activity {
                     long renderStart=System.nanoTime();
                     Bitmap result = null;
                     String issue = "";
+                    boolean cached = false;
                     try {
-                        if (model != null) {
-                            frozen = new Timeline(model);
-                            frozenSettings = frozen.settings();
-                            modelRevision = rev;
+                        Timeline snapshot = previewDocument(model, rev);
+                        int[] size = auto ? frozenSettings.previewSize(displayEdge)
+                                : new int[] {quality.width(), quality.height()};
+                        if (normalMonitor && editing == null && aim == null && warp == null
+                                && (playRequest || !auto || previewWidth == 640)) {
+                            result = preview.read(quality, at);
+                            cached = result != null;
                         }
-                        Timeline snapshot = frozen;
-                        int[] size = frozenSettings.previewSize(displayEdge);
-                        if (renderer == null)
-                            renderer = new TimelineRenderer(this, sound, false, () -> destroyed);
-                        renderer.video.streaming(playRequest && renderer.options.mode!=EngineOptions.COMPATIBLE);
-                        JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
-                        JSONObject isolated=solo.isEmpty()?null:snapshot.byId(solo);
-                        JSONObject focused=aim==null?null:snapshot.byId(aim.clipId);
-                        if(focused!=null&&active(focused,at)&&(!aim.crop||!"adjust".equals(focused.optString("kind")))){
-                            result=aim.crop
-                                    ? renderer.reframe(snapshot,focused,at,size[0],size[1])
-                                    : renderer.effectInput(snapshot,focused,at,aim.stage,size[0],size[1]);
-                        }else if(isolated!=null&&active(isolated,at)){
-                            renderer.video.beginPicture();
-                            result=renderer.sourceFrame(isolated,at,snapshot.fps,size[0],size[1],0);
-                        }else if (focus != null
-                                && active(focus, at)) {
-                            result =
-                                    renderer.effectInput(
-                                            snapshot, focus, at, editing.index, size[0], size[1]);
-                        } else result = renderer.preview(snapshot, at, size[0], size[1], loop);
+                        if (result == null) {
+                            renderer.video.streaming(playRequest && renderer.options.mode!=EngineOptions.COMPATIBLE);
+                            JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
+                            JSONObject isolated=solo.isEmpty()?null:snapshot.byId(solo);
+                            JSONObject focused=aim==null?null:snapshot.byId(aim.clipId);
+                            if(focused!=null&&active(focused,at)&&(!aim.crop||!"adjust".equals(focused.optString("kind")))){
+                                result=aim.crop
+                                        ? renderer.reframe(snapshot,focused,at,size[0],size[1])
+                                        : renderer.effectInput(snapshot,focused,at,aim.stage,size[0],size[1]);
+                            }else if(isolated!=null&&active(isolated,at)){
+                                renderer.video.beginPicture();
+                                result=renderer.sourceFrame(isolated,at,snapshot.fps,size[0],size[1],0);
+                            }else if (focus != null
+                                    && active(focus, at)) {
+                                result =
+                                        renderer.effectInput(
+                                                snapshot, focus, at, editing.index, size[0], size[1]);
+                            } else result = renderer.preview(snapshot, at, size[0], size[1], loop);
+                        }
+                    } catch (OutOfMemoryError memory) {
+                        preview.trim();
+                        EngineOptions.Frames.clearAll();
+                        issue = tr("Choose a smaller preview size", "Уменьши разрешение предпросмотра");
                     } catch (Exception ex) {
                         issue =
                                 ex.getMessage() == null
@@ -1278,18 +1315,19 @@ public final class TimelineActivity extends Activity {
                     }
                     long nanos=System.nanoTime()-renderStart;
                     Bitmap rendered = result;
+                    boolean reused = cached;
                     CutFraming framing=aim!=null&&aim.crop&&renderer!=null?renderer.lastFraming:null;
                     String error = issue;
                     main.post(
                             () -> {
                                 if (destroyed) return;
                                 rendering = false;
-                                if (rev == revision
+                                if (started && rev == revision && preview.current(quality)
                                         && editing == monitor.region && warp==monitor.warp && aim==monitor.focus
                                         && previewWidth == requestedWidth
-                                        && (displayEdge==previewWidth || playing && playback==playGeneration)
+                                        && (!playRequest || playing && playback == playGeneration)
                                         && (playing || at == frame)) {
-                                    if(playRequest&&adaptive&&playing&&rev==revision&&playback==playGeneration&&rendered!=null)
+                                    if(auto && !reused && playRequest && adaptive && playing && rendered != null)
                                         pace.rendered(previewWidth,project.fps,nanos);
                                     if (!error.isEmpty() && !lastError.equals(error))
                                         message(error);
@@ -1303,8 +1341,11 @@ public final class TimelineActivity extends Activity {
                                     if (gallery != null && !playing && at == frame)
                                         gallery.observe(rendered, at);
                                     monitor.invalidate();
+                                    if (reused && playing && playRequest && !repeat)
+                                        preview.prefetch(quality, at, loop, playGeneration);
                                 }
-                                if (repeat) request();
+                                if (repeat || !preview.current(quality)) request();
+                                else preview.schedule();
                             });
                 });
     }
@@ -1514,14 +1555,18 @@ public final class TimelineActivity extends Activity {
         for (JSONObject c : project.ordered()) if (track(c) < 0 && !c.optString("uri").isEmpty() && sound.get(c) == null) decode(c);
     }
 
+    int preparingAudio;
+
     void decode(JSONObject c) {
         JSONObject copy = parse(c.toString());
+        preparingAudio++;
         io.execute(
                 () -> {
                     try {
                         sound.load(copy, () -> destroyed);
                         main.post(
                                 () -> {
+                                    preparingAudio--;
                                     if (!destroyed) {
                                         strip.invalidate();
                                         if(cut.active)cut.deck.rhythm.invalidate();
@@ -1529,7 +1574,13 @@ public final class TimelineActivity extends Activity {
                                     }
                                 });
                     } catch (Exception e) {
-                        main.post(() -> fail(e));
+                        main.post(() -> {
+                            preparingAudio--;
+                            if (!destroyed) {
+                                preview.interrupt();
+                                fail(e);
+                            }
+                        });
                     }
                 });
     }
@@ -2148,13 +2199,15 @@ public final class TimelineActivity extends Activity {
             hint(tr("Turn your phone to switch layouts. Close the inspector to rotate. Output size stays fixed.",
                 "Поверни телефон для смены режима. Если открыта панель, сначала закрой её. Формат видео сохранится."));
         }
-        action((adaptive?"✓ ":"")+tr("Adaptive preview","Адаптивный просмотр"),adaptive,()->{
+        action(tr("Preview", "Предпросмотр") + " · " + TimelinePreview.name(preview.choice),
+                true, preview::show);
+        action((adaptive?"✓ ":"")+tr("Adaptive preview", "Адаптивный просмотр"),adaptive,()->{
             adaptive=!adaptive;
             getSharedPreferences("timeline-layout",0).edit().putBoolean("adaptive",adaptive).apply();
             pace.reset(requestedWidth);settings();request();
         });
-        hint(tr("Adjusts preview detail during playback. Pause to restore full preview quality.",
-                "При воспроизведении подстраивает детализацию. На паузе возвращает полное качество предпросмотра."));
+        hint(tr("Auto can lower detail during live playback. Selected fractions stay fixed. Hold Play to cache first.",
+                "В «Авто» качество подстраивается во время воспроизведения. Выбранная доля остаётся постоянной. Удерживай ▶ для просчёта."));
         action(ArchiveTransfer.title(),()->{
             pause();changed();if(!needsSave)ArchiveTransfer.choose(this,project.data.optString("name"));
         });
@@ -2451,6 +2504,7 @@ public final class TimelineActivity extends Activity {
                         }
                     }
                     cut.exportState(s);
+                    preview.schedule();
                     main.postDelayed(this, 300);
                 }
             };

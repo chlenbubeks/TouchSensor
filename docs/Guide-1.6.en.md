@@ -1,4 +1,4 @@
-# TouchSensor 1.66 · Hands-on guide
+# TouchSensor 1.67 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 
@@ -77,7 +77,7 @@ When using the external example bundle, extract the outer ZIP once. Open each `.
 | 33 | Correct music markers | In **Beats → Track**, select A1. Choose **Auto beats** and compare Pulse with Accents. Use **Tap 3·2·1** to mark beats after the countdown. Tap Stop, adjust the offset and apply. Drag a marker to move it or hold to edit. |
 | 34 | Split a slow-motion pack | Select a rendered compilation and open **Speed → Twixtor**. To scan part of a clip set a loop first. Adjust sensitivity, minimum shot length and gap detection. Review candidates, move or skip unwanted cuts and add markers or split. The tool preserves the original frames without synthesizing motion. |
 | 35 | Layer multiple shots | Set the playhead. Open **Clip → Layers → Stack photos or videos** and select multiple files. Their starts align on separate tracks. Try **Duplicate above** to work on a copy. Use **Jump to layer** to navigate directly to V1, V4 or A1. |
-| 36 | Check throughput on your device | Enable **Adaptive preview** and pause to inspect fine detail. Compare MP4 exports with **Parallel video export** on and off. Keep dimensions, FPS, quality and codec identical. Check elapsed time, boundary frames, beat sync and device temperature. |
+| 36 | Smooth playback | Tap **Auto** at the top and choose **1/4**. Watch the green line fill above the tracks or hold ▶ to cache and play. With A–B enabled, only the loop needs to be ready. Compare **1/2**. Cached frames are temporary. Export resolution stays unchanged. |
 
 ## Before exporting
 

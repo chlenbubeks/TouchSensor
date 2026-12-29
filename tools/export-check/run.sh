@@ -38,6 +38,9 @@ java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.node
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.ImpactSpeed --concurrent
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.TimelineSpeed
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.FastPathCheck
+java -Djava.awt.headless=true -Xmx384m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.PreviewRunCheck
+javac -cp "$out/motion:$out/check:$cp" -d "$out/preview" preview/android/os/*.java preview/*.java
+java -Djava.awt.headless=true -Xmx256m -cp "$out/preview:$out/motion:$out/check:$cp" com.nodeframe.mobile.PreviewScheduleCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.WarpCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.DeliveryCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.Studio16Examples

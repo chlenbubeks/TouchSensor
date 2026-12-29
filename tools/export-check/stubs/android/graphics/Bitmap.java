@@ -53,6 +53,24 @@ public class Bitmap {
     public Config getConfig() { return Config.ARGB_8888; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
+    public int getByteCount() { return pixels.length * Integer.BYTES; }
+    public void copyPixelsToBuffer(java.nio.Buffer to) {
+        ((java.nio.ByteBuffer) to).asIntBuffer().put(pixels);
+        to.position(to.position() + getByteCount());
+    }
+    public void copyPixelsFromBuffer(java.nio.Buffer from) {
+        ((java.nio.ByteBuffer) from).asIntBuffer().get(pixels);
+        from.position(from.position() + getByteCount());
+    }
+    public enum CompressFormat { JPEG, PNG }
+    public static boolean encodePreviewJpeg;
+    public boolean compress(CompressFormat format, int quality, java.io.OutputStream output) {
+        if (!encodePreviewJpeg || format != CompressFormat.JPEG) return false;
+        var frame = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        frame.setRGB(0, 0, width, height, pixels, 0, width);
+        try { return javax.imageio.ImageIO.write(frame, "jpeg", output); }
+        catch (java.io.IOException ex) { return false; }
+    }
     public int getAllocationByteCount() { return pixels.length * Integer.BYTES; }
     public int getPixel(int x, int y) { return pixels[y * width + x]; }
     public void getPixels(int[] output, int offset, int stride, int x, int y, int width, int height) {

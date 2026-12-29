@@ -124,7 +124,7 @@ final class TimelineRenderer implements AutoCloseable {
                     : Math.max(0, Math.min(c.optInt("sourceFrames", len(c)) - 1, raw));
         }
         int edge = Math.max(w, h);
-        if (!export && (proxy == 360 || proxy == 540 || proxy == 720)) edge = proxy;
+        if (!export && (proxy == 360 || proxy == 540 || proxy == 720)) edge = Math.min(edge, proxy);
         else proxy = 0;
         boolean cover = export && !c.optBoolean("fit");
         String profile = cover ? "fill:" + w + "x" + h + ":" : "";
@@ -255,6 +255,18 @@ final class TimelineRenderer implements AutoCloseable {
     int runLength(Timeline t, int at, int limit) {
         prepare(t);
         return schedule.run(at, limit);
+    }
+
+    /** The spool owns the composited frame. Don't also retain its source in the seek LRU. */
+    Bitmap precompute(Timeline t, int at, int w, int h) throws IOException {
+        if (export) throw new IllegalStateException("Export cannot prepare viewer frames");
+        prepare(t);
+        preferScreen = true;
+        try {
+            return render(t, at, w, h);
+        } finally {
+            preferScreen = false;
+        }
     }
 
     /** Read-only monitor frames. Encoder frames must always have separate ownership. */
