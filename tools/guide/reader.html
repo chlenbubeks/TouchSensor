@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>TouchSensor 1.67</title>
+<title>TouchSensor 1.7</title>
 <style>
 :root{
  --paper:#0e1014;--card:#181b21;--over:#242931;--line:#313640;--ink:#f4f4f4;
@@ -164,7 +164,7 @@ pre{background:var(--paper);padding:16px;border-radius:12px;white-space:pre-wrap
   <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
    <rect x="1.5" y="3" width="10" height="10" rx="3"/><rect x="1.5" y="19" width="10" height="10" rx="3"/>
    <path d="M12 8C16 8 15 14 20 14M12 24Q16 24 20 18"/><rect x="20" y="10" width="10" height="12" rx="3" fill="currentColor"/>
-  </svg>TouchSensor <small>1.67</small>
+  </svg>TouchSensor <small>1.7</small>
  </div>
  <nav id="nav"></nav>
  <button id="language" type="button"></button>
@@ -268,7 +268,7 @@ function renderHome(){
                           '<img id="film" alt="North Ridge">';
  const cards=d.examples.map(([name,path,text])=>{
   const zip=path.endsWith('.zip'),cut=path==='pulse-cut.touchsensor.zip';
-  return '<article class="panel'+(cut?' cut':'')+'"><div class="tag">'+(cut?'CUT EDIT · TIMELINE':name==='North Ridge'||name==='Signal Relay'?'TIMELINE':'NODES')+
+  return '<article class="panel'+(cut?' cut':'')+'"><div class="tag">'+(cut?'CUT EDIT · TIMELINE':name==='Python · Pulse'||name==='North Ridge'||name==='Signal Relay'?'TIMELINE':'NODES')+
     '</div><h3>'+escapeText(name)+'</h3><p>'+text+'</p>'+
     down('↓ '+(zip?tr('Архив проекта','Project ZIP'):'JSON')+' · '+Math.max(1,Math.round(files[path].length*.75/1024))+' KiB',path)+'</article>';
  }).join('');
@@ -286,7 +286,7 @@ function renderHome(){
    '<aside class="panel"><div class="tag">'+tr('Справочник','Reference')+'</div><h3>'+ids.length+tr(' ноды · ',' nodes · ')+d.slots+tr(' параметров',' parameters')+'</h3>'+
    '<p>'+explain+'</p><div class="ctas">'+button(tr('Открыть каталог','Browse nodes'),'data-page="nodes" class="solid"')+
    down('↓ SKILL','SKILL'+ext+'.md')+down('↓ JSON','nodes'+ext+'.json')+'</div></aside></div>'+
-   '<div class="block"><h2 class="heading">'+tr('Восемь проектов для старта','Eight starter projects')+'</h2><p class="note heading">'+read+'</p>'+
+   '<div class="block"><h2 class="heading">'+tr('Десять проектов для старта','Ten starter projects')+'</h2><p class="note heading">'+read+'</p>'+
    '<div class="grid">'+cards+'</div></div>'+
    '<div class="block"><div class="row heading"><h2>'+tr('Перед экспортом','Before exporting')+'</h2>'+
    button(tr('Все 36 задач','All 36 tasks'),'data-page="tasks"')+'</div><ul>'+d.limits.map(q=>'<li>'+q+'</li>').join('')+'</ul></div>';

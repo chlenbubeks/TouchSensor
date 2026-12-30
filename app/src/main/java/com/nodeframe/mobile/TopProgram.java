@@ -30,6 +30,7 @@ final class TopProgram {
         final String uri;
         final String text;
         final String feedbackTarget;
+        final PythonTake take;
         final List<Operation> inputs;
         final float[] common;
         final Map<Integer, String> bindingSource;
@@ -45,10 +46,12 @@ final class TopProgram {
             step = new GraphDocument.Step(node);
             uri = node.uri;
             text = node.text;
+            take = node.take;
             feedbackTarget = node.type == GraphDocument.Type.FEEDBACK ? node.referenceId : null;
             this.inputs = Collections.unmodifiableList(inputs);
             common = node.copyCommon();
             Map<Integer,String> expressions=new LinkedHashMap<>(node.bindings());
+            if(node.take!=null && common[0]<.5f)expressions.clear();
             if(node.padOverride!=null){expressions.remove(0);expressions.remove(1);}
             bindingSource = Collections.unmodifiableMap(expressions);
             int bindingSlots = bindingSource.isEmpty() ? 0 : step.valueCount();
@@ -64,7 +67,7 @@ final class TopProgram {
             bindings = Collections.unmodifiableMap(parsed);
             this.channels = Collections.unmodifiableMap(channels);
             frameInvariant = hasInvariantOutput();
-            hash = Objects.hash(id, step, uri, text, feedbackTarget, inputs, bindingSource, channels,
+            hash = Objects.hash(id, step, uri, text, take, feedbackTarget, inputs, bindingSource, channels,
                     Arrays.hashCode(common), Arrays.hashCode(bindingGains), Arrays.hashCode(bindingOffsets));
         }
 
@@ -73,6 +76,7 @@ final class TopProgram {
             step = resolved;
             uri = source.uri;
             text = source.text;
+            take = source.take;
             feedbackTarget = source.feedbackTarget;
             inputs = source.inputs;
             common = source.common;
@@ -114,7 +118,7 @@ final class TopProgram {
                     break;
                 case SCREEN_IN: case DEVICE_IN: case AUDIO_IN: case AUDIO_FILE:
                 case TOP_SCREEN_GRAB: case TOP_VIDEO_STREAM_IN: case TOP_WEB_RENDER:
-                case MATH_TABLE: case TOP_TABLE: case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
+                case MATH_PYTHON: case MATH_TABLE: case TOP_TABLE: case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION: case BLOB_TRACK:
                 case CACHE: case FEEDBACK: case TIME_MACHINE: case OPTICAL_FLOW: case TEXTURE_3D:
                     return false;
@@ -139,7 +143,7 @@ final class TopProgram {
             if (!(object instanceof Operation)) return false;
             Operation other = (Operation) object;
             return hash == other.hash && id.equals(other.id) && step.equals(other.step) && Objects.equals(uri, other.uri)
-                    && Objects.equals(text, other.text) && Objects.equals(feedbackTarget, other.feedbackTarget)
+                    && take == other.take && Objects.equals(text, other.text) && Objects.equals(feedbackTarget, other.feedbackTarget)
                     && Arrays.equals(common, other.common) && inputs.equals(other.inputs)
                     && bindingSource.equals(other.bindingSource) && channels.equals(other.channels)
                     && Arrays.equals(bindingGains, other.bindingGains)
@@ -160,7 +164,7 @@ final class TopProgram {
     final boolean gyroInput;
     final boolean networkInput;
     final boolean screenGrab;
-    private final Map<String, Operation> feedbackTargets;
+    final Map<String, Operation> feedbackTargets;
     private final Map<String, Bitmap> frozenScreenStills;
 
     private TopProgram(Operation root, String firstVideo, boolean animatedWithoutScreenInput, boolean screenInput,
@@ -289,7 +293,7 @@ final class TopProgram {
                 case MATH_RANDOM:
                     dynamic |= op.step.value(1) > 0f || op.bindings.containsKey(1);
                     break;
-                case MATH_TABLE: case TOP_TABLE: case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
+                case MATH_PYTHON: case MATH_TABLE: case TOP_TABLE: case TOP_MONTAGE: case TOP_PARTICLES: case MATH_BEAT: case MATH_SEQUENCER:
                 case AUDIO_FILE: case LFO: case AUDIO_LFO: case AUDIO_COUNT: case MATH_TIMELINE: case MATH_ANIMATION:
                     dynamic = true;
                     break;
@@ -299,6 +303,11 @@ final class TopProgram {
         }
         return new TopProgram(root, firstVideo, dynamic, screenInput, deviceInput, cameraInput, gyroInput, networkInput,
                 screenGrab, feedbackTargets, null);
+    }
+
+    TopProgram withStillsOf(TopProgram original) {
+        return new TopProgram(root, firstVideo, animatedWithoutScreenInput, screenInput, deviceInput,
+                cameraInput, gyroInput, networkInput, screenGrab, feedbackTargets, original.frozenScreenStills);
     }
 
     TopProgram freezeScreenGrabs() {
@@ -318,7 +327,7 @@ final class TopProgram {
         if (node == null || (node.type.isSource() && node.uri == null)
                 || (node.type == GraphDocument.Type.PLUGIN && node.plugin() == null)) return null;
         visited.put(id, null);
-        int inputCount = node.inputCount();
+        int inputCount = node.take!=null && node.common(0)<.5f ? 0 : node.inputCount();
         List<Operation> inputs = new ArrayList<>(inputCount);
         GraphDocument.Step selector = node.type == GraphDocument.Type.SWITCH
                 || node.type == GraphDocument.Type.COMPOSITE ? new GraphDocument.Step(node) : null;
@@ -363,7 +372,7 @@ final class TopProgram {
                 && (node.type != GraphDocument.Type.FEEDBACK || node.referenceId == null)
                 && inputs.stream().allMatch(Objects::isNull)) return null;
         Map<String, Operation> channels = new LinkedHashMap<>();
-        if (!selectorBypassed) {
+        if (!selectorBypassed && (node.take==null || node.common(0)>=.5f)) {
             for (String expression : node.bindings().values()) {
                 for (ChannelExpression.Reference reference : ChannelExpression.parse(expression).references()) {
                     GraphDocument.Node referenced = graph.findByName(reference.node);
@@ -747,6 +756,8 @@ final class TopProgram {
             } else if ((op.step.type == GraphDocument.Type.MATH_BEAT || op.step.type == GraphDocument.Type.MATH_SEQUENCER)
                     && op.common[0] < .5f) {
                 result = RhythmDisplay.render(resolveStep(op, ms), evaluateSignal(op, ms), width, height);
+            } else if (op.step.type==GraphDocument.Type.MATH_PYTHON && op.common[0]<.5f) {
+                result = ScriptScope.draw(op.id,evaluateSignal(op,ms),width,height,op.take!=null);
             } else if (op.step.type.category().isNumeric()) {
                 result = ValueSignals.draw(evaluateSignal(op, ms),
                         op.step.type.hasSpectrumChannels(), width, height);
@@ -999,15 +1010,31 @@ final class TopProgram {
 
         // Timeline supplies already cropped frames and local parameter envelopes to a private session.
         private Bitmap clipA, clipB;
+        private int scriptWidth,scriptHeight;
+        // Preview quality and card size must not change the animation.
+        void scriptCanvas(int w,int h) {scriptWidth=w;scriptHeight=h;}
+        private float[] scriptBands;
+        float[] sampleSignal(TopProgram program, int at, int fps, int w, int h,
+                             Map<String,float[]> values,float[] bands) {
+            numeric.clear();
+            projectFrame=at;
+            projectRate=fps;
+            frameWidth=w;
+            frameHeight=h;
+            overrides=values;
+            scriptBands=bands;
+            try { return evaluateSignal(program.root, at*1000L/fps); }
+            finally { overrides=null; scriptBands=null; }
+        }
         private Map<String, float[]> overrides;
-        Bitmap renderClip(TopProgram program, Bitmap a, Bitmap b, Map<String,float[]> values, int local, int fps)
+        Bitmap renderClip(TopProgram program, Bitmap a, Bitmap b, Map<String,float[]> values, int local, int fps, float[] bands)
                 throws IOException {
             frame.clear(); numeric.clear(); geometry.clear();
-            clipA = a; clipB = b; overrides = values;
+            clipA = a; clipB = b; overrides = values; scriptBands=bands;
             try {
                 return render(program, a.getWidth(), a.getHeight(), local * 1000L / fps, local, fps);
             } finally {
-                overrides = null; clipA = clipB = null;
+                overrides = null; clipA = clipB = null; scriptBands=null;
                 frame.clear(); numeric.clear(); geometry.clear();
             }
         }
@@ -1060,11 +1087,21 @@ final class TopProgram {
             float[] second = op.inputs.size() < 2 ? null : evaluateSignal(op.inputs.get(1), ms);
             float[] third = op.inputs.size() < 3 ? null : evaluateSignal(op.inputs.get(2), ms);
             float[] result = op.common[0] >= .5f && first != null ? first
+                    : step.type==GraphDocument.Type.MATH_PYTHON
+                        ? script(op,step,first,second,third,ms)
                     : step.type==GraphDocument.Type.MATH_TABLE?DataTable.of(op.text).signal(step,
                         projectFrame>=0?projectFrame:ms*(projectRate>0?projectRate:30)/1000.,first)
                     : signals.evaluate(op.id, step, first, second, third, op.uri, ms, projectFrame, projectRate);
             numeric.put(op, result);
             return result;
+        }
+
+        private float[] script(Operation op, GraphDocument.Step step, float[] a, float[] b, float[] c, long ms) {
+            double fps=projectRate>0?projectRate:30;
+            long at=projectFrame>=0 ? projectFrame:Math.round(ms*fps/1000d);
+            if (op.take!=null) return op.take.at(at);
+            return Python.signal(op,at,fps,scriptWidth>0?scriptWidth:frameWidth,
+                    scriptHeight>0?scriptHeight:frameHeight,step,a,b,c,scriptBands);
         }
 
         private GeoScene evaluateGeometry(Operation op, long ms) throws IOException {

@@ -1,4 +1,4 @@
-# TouchSensor 1.67 · Hands-on guide
+# TouchSensor 1.7 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 
@@ -24,6 +24,8 @@ Go to **Projects → Examples → North Ridge · Timeline**. Play the clip. The 
 | [Signal Relay](../examples/signal-relay.touchsensor.json) | Explore the letter animation, parented layers and three warped titles. |
 | [First Light](../examples/first-light.touchsensor.zip) | Edit `Camera` and the `Sky` colors. The imported GLB uses almost the entire triangle budget. |
 | [Ridge Line](../examples/ridge-line.touchsensor.json) | Six views read the same table over a transparent background. |
+| [Python · Phase](../examples/python-phase.touchsensor.json) | **Nodes** · edit the frequency in Python, test the signal, then switch to Live to change cube rotation. |
+| [Python · Pulse](../examples/python-pulse.touchsensor.json) | **Timeline** · select the PULSE title and test auto zoom on the beat markers in Scripting · Python. |
 | [North Ridge](../examples/north-ridge.touchsensor.zip) | Change the clip timing and the overlay independently. Transfer the package together with its footage. |
 
 When using the external example bundle, extract the outer ZIP once. Open each `.touchsensor.zip` intact through **Projects → Open project archive**. Use **Open project JSON** for a `.touchsensor.json` file. The MP4 previews show example results.

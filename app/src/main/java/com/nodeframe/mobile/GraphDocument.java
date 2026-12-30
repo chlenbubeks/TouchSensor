@@ -615,6 +615,9 @@ public final class GraphDocument {
         MATH_RANDOM("Random", "Случайное число", 0, p("Зерно", "Seed", 0, -1000, 1000, 1),
                 p("Обновлений в секунду", "Samples per second", 1, 0, 60, .01f),
                 p("Минимум", "Minimum", 0, -10, 10, .01f), p("Максимум", "Maximum", 1, -10, 10, .01f)),
+        MATH_PYTHON("Python", "Python", 3,
+                p("P1", 1, 0, 4, .01f), p("P2", 0, -2, 2, .01f), p("P3", 0, -2, 2, .01f),
+                p("P4", 0, -2, 2, .01f), p("P5", 0, -2, 2, .01f), p("P6", 0, -2, 2, .01f)),
         MATH_TABLE("Table","Таблица CSV / JSON",1,p("Столбец","Column",0,0,127,1),
             p("Кадров на строку","Frames per row",10,1,300,1),p("Сдвиг строк","Row offset",0,-100,100,1),
             c("Цикл","Loop",1,"Выкл.","Вкл."),c("Интерполяция","Interpolate",0,"Выкл.","Вкл."),
@@ -1109,7 +1112,7 @@ public final class GraphDocument {
 
         public Category category() {
             switch (this) {
-                case MATH_GYRO: case MATH_TABLE: case MATH_PAD: case MATH_BEAT: case MATH_SEQUENCER:
+                case MATH_PYTHON: case MATH_GYRO: case MATH_TABLE: case MATH_PAD: case MATH_BEAT: case MATH_SEQUENCER:
                 case MATH_CONSTANT: case MATH_NULL: case MATH_OP: case LFO: case MATH_RANGE:
                 case MATH_CLAMP: case MATH_QUANTIZE: case MATH_LOGIC: case MATH_COMPARE:
                 case MATH_TRIG: case MATH_MIX: case MATH_RANDOM: case MATH_TIMELINE: case MATH_ANIMATION:
@@ -1138,7 +1141,7 @@ public final class GraphDocument {
 
         boolean isBuiltInShader() { return this == GLSL || this == TOP_GLSL_MULTI; }
 
-        boolean usesText() { return this==MATH_TABLE||this==TOP_TABLE||isBuiltInShader() || this == TEXT || this == PLUGIN
+        boolean usesText() { return this==MATH_PYTHON||this==MATH_TABLE||this==TOP_TABLE||isBuiltInShader() || this == TEXT || this == PLUGIN
                 || this == TOP_VIDEO_STREAM_IN || this == TOP_WEB_RENDER; }
 
         public boolean isMediaFile() { return isSource() || this == AUDIO_FILE; }
@@ -1149,7 +1152,7 @@ public final class GraphDocument {
 
         public boolean hasExtraScalarChannels() {
             return switch (this) {
-                case MATH_GYRO, MATH_TABLE, MATH_BEAT, MATH_SEQUENCER, MATH_CONSTANT, MATH_NULL, MATH_OP, MATH_RANGE, MATH_CLAMP, MATH_QUANTIZE,
+                case MATH_PYTHON, MATH_GYRO, MATH_TABLE, MATH_BEAT, MATH_SEQUENCER, MATH_CONSTANT, MATH_NULL, MATH_OP, MATH_RANGE, MATH_CLAMP, MATH_QUANTIZE,
                         MATH_LOGIC, MATH_COMPARE, MATH_TRIG, MATH_MIX -> true;
                 default -> false;
             };
@@ -1255,6 +1258,7 @@ public final class GraphDocument {
         private final String[] extraInputs;
         public String referenceId;
         public String text;
+        PythonTake take;
         public float scale = 1f;
         public float rotation;
         public float offsetX;
@@ -1295,7 +1299,7 @@ public final class GraphDocument {
             if (type == Type.TOP_MONTAGE) montage = Montage.DEFAULT;
             this.y = canvasCoordinate(y);
             extraInputs = new String[Math.max(0, inputCount() - 1)];
-            text = plugin != null ? plugin.fragment()
+            text = type == Type.MATH_PYTHON ? Python.DEFAULT : plugin != null ? plugin.fragment()
                     : type == Type.TEXT ? "TouchSensor" : type.isBuiltInShader() ? TopShader.DEFAULT : "";
             List<Parameter> parameters = parameters();
             values = new float[parameters.size()];
@@ -1393,6 +1397,10 @@ public final class GraphDocument {
             List<Parameter> controls = parameters();
             for (int index = 0; index < values.length; index++) {
                 values[index] = controls.get(index).defaultValue;
+            }
+            if(type==Type.MATH_PYTHON){
+                take=null;
+                System.arraycopy(Python.defaults(text),0,values,0,6);
             }
             if (type == Type.TRANSFORM) {
                 scale = scaleX = scaleY = sampling = 1f;
@@ -1770,6 +1778,7 @@ public final class GraphDocument {
         copy.uri = src.uri;
         copy.label = src.label;
         copy.text = src.text;
+        copy.take = src.take;
         copy.referenceId = src.referenceId;
         copy.inputId = src.inputId;
         System.arraycopy(src.extraInputs, 0, copy.extraInputs, 0, src.extraInputs.length);
@@ -2232,10 +2241,13 @@ public final class GraphDocument {
         return EMPTY_PLAN;
     }
 
+    JSONArray scripts = new JSONArray();
+
     public String toJson() {
         try {
             JSONObject document = new JSONObject();
             document.put("version", 9);
+            if (scripts.length()>0) document.put("scripts",scripts);
             document.put("outputId", outputId);
             document.put("audioOutputId", audioOutputId == null ? JSONObject.NULL : audioOutputId);
             document.put("previewId", previewId);
@@ -2256,6 +2268,7 @@ public final class GraphDocument {
                     saved.put("extraInputs", extra);
                 }
                 saved.put("referenceId", node.referenceId);
+                if (node.take != null) saved.put("pythonBake",node.take.json());
                 if (node.curve != null) saved.put("keys", node.curve.toJson());
                 if (node.montage != null) saved.put("clips", node.montage.toJson());
                 if (!node.expressions.isEmpty()) {
@@ -2332,6 +2345,8 @@ public final class GraphDocument {
             int graphVersion = saved.optInt("version", 0);
             JSONArray savedNodes = saved.getJSONArray("nodes");
             GraphDocument document = new GraphDocument();
+            if (saved.optJSONArray("scripts")!=null) document.scripts = saved.optJSONArray("scripts");
+            long pythonSamples = 0;
             Map<String, JSONObject> inputs = new LinkedHashMap<>();
             for (int index = 0; index < savedNodes.length(); index++) {
                 JSONObject record = savedNodes.optJSONObject(index);
@@ -2425,6 +2440,18 @@ public final class GraphDocument {
                 if (type.usesText() && record.has("text")) {
                     node.text = record.optString("text", node.text);
                     if(type==Type.TOP_TABLE||type==Type.MATH_TABLE)DataTable.of(node.text);
+                    if (type==Type.MATH_PYTHON) {
+                        // A hand-written JSON project may specify only the script or a partial values array.
+                        float[] initial=Python.defaults(node.text);
+                        for(int k=0;k<initial.length;k++)if(savedValues==null||savedValues.isNull(k))
+                            node.setValue(k,initial[k]);
+                        if(record.has("pythonBake")) {
+                            JSONObject baked=record.getJSONObject("pythonBake");
+                            pythonSamples+=baked.getInt("frames");
+                            if (pythonSamples>PythonTake.MAX) throw Timeline.invalid();
+                            node.take=PythonTake.parse(baked);
+                        }
+                    }
                 }
                 inputs.put(id, record);
             }

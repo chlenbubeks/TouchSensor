@@ -502,6 +502,7 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
                 }
                 if (movieIndex != null) movieIndex.streaming(!renderingPaused
                         && EngineOptions.effective().mode != EngineOptions.COMPATIBLE);
+                session.scriptCanvas(projectCanvas.width,projectCanvas.height);
                 input = session.render(plan.program, width, height, elapsed, projectFrame, projectRate);
                 bitmap = input;
             } else {

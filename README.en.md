@@ -1,12 +1,24 @@
-# TouchSensor 1.67
+# TouchSensor 1.7
 
 [Русский](README.md) · **English**
 
 TouchSensor is an Android editor for video and motion design. Use **Timeline** to cut video, animate titles and arrange audio across tracks. Use **Nodes** to process images, 3D geometry, audio and numbers in a visual graph. Both project types save as editable JSON.
 
-**[Download APK 1.67 · 41.5 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.67/TouchSensor-1.67.apk)** · [Source ZIP · 38.9 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.67/TouchSensor-1.67-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.67) · [All 45 versions](RELEASES.md)
+**[Download APK 1.7 · 42.5 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7.apk)** · [Source ZIP · 40.0 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.7) · [All 46 versions](RELEASES.md)
 
-Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.67/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report (RU)](docs/TouchSensor-1.67-Tests.md)
+Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report (RU)](docs/TouchSensor-1.7-Tests.md)
+
+[Offline guide · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-Guide.html) · [Phone checklist (RU)](tools/export-check/PHONE-CHECKS.md)
+
+## Python in 1.7
+
+Try **Projects → Examples → Python · Phase** for Nodes or **Python · Pulse** for Timeline. Both projects are self-contained. Open **☰ → Scripting · Python** in Nodes or **⋯ → Scripting · Python** in Timeline and Cut Edit.
+
+The embedded MicroPython 1.29.0 runtime drives audio-reactive animation through MATH → Python and runs graph and clip macros. The library includes twelve templates. Test evaluates changes on a copy. Bake lets recipients play a project without executing code. Review imported scripts before authorizing them.
+
+[API and examples](docs/Python.md) · [Templates](app/src/main/assets/python/templates) · [Runtime build](third_party/micropython/README.md)
+
+[Download the 12 templates and sample projects](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-Python.zip)
 
 ## Preview resolution and frame caching in 1.67
 
@@ -207,12 +219,12 @@ In any existing graph, use **+ → TOP → Montage → Edit montage**. Connect a
 
 ## Features
 
-TouchSensor includes 162 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
+TouchSensor includes 163 node types. You can edit two node inspectors at once, preview the graph on node cards and in a dedicated output window, scrub the timeline by frame, and undo graph changes.
 
 | Category | Includes |
 | --- | --- |
 | TOP · 104 types | Impact FX, Data View, Region FX, Image Balance, Detail Repair, Hue Range, Lens Blur, Picture Frame, Frame Matte, Camera Move, Montage, image and video I/O, Render 3D, depth and projection, particles, shapes and patterns, transforms and compositing, filters, masks, frame history, and GLSL. |
-| MATH · 19 types | XY Pad, Table, Gyroscope, Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, Animation, Beat, and Step Sequencer. |
+| MATH · 20 types | Python, XY Pad, Table, Gyroscope, Constant, Null, Math, Range, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, Animation, Beat, and Step Sequencer. |
 | AUDIO · 8 types | Audio Band, file and microphone input, analysis, pass-through channels, counting, LFOs, and audio output. |
 | GEO · 31 types | GLB, Field, primitives, scene switching and duplication, mirroring and alignment, mesh edits, and deformations. |
 

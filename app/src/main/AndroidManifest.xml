@@ -30,6 +30,8 @@
         <provider android:name=".PackedMediaProvider"
             android:authorities="${applicationId}.assets"
             android:exported="false" android:grantUriPermissions="false" />
+        <service android:name=".ScriptService" android:isolatedProcess="true"
+            android:process=":scripts" android:exported="false" />
         <service android:name=".ExportService"
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />

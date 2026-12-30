@@ -8988,6 +8988,92 @@
       "category": "TOP",
       "title": "Screen"
     },
+    "MATH_PYTHON": {
+      "channels": [
+        {
+          "name": "chan1",
+          "description": "Основной канал"
+        },
+        {
+          "name": "chan2",
+          "description": "Канал 2"
+        },
+        {
+          "name": "chan3",
+          "description": "Канал 3"
+        },
+        {
+          "name": "chan4",
+          "description": "Канал 4"
+        },
+        {
+          "name": "chan5",
+          "description": "Канал 5"
+        },
+        {
+          "name": "chan6",
+          "description": "Канал 6"
+        }
+      ],
+      "inputs": [
+        "MATH",
+        "MATH",
+        "MATH"
+      ],
+      "values": [
+        {
+          "default": 1,
+          "min": 0,
+          "max": 4,
+          "index": 0,
+          "step": 0.01,
+          "label": "P1"
+        },
+        {
+          "default": 0,
+          "min": -2,
+          "max": 2,
+          "index": 1,
+          "step": 0.01,
+          "label": "P2"
+        },
+        {
+          "default": 0,
+          "min": -2,
+          "max": 2,
+          "index": 2,
+          "step": 0.01,
+          "label": "P3"
+        },
+        {
+          "default": 0,
+          "min": -2,
+          "max": 2,
+          "index": 3,
+          "step": 0.01,
+          "label": "P4"
+        },
+        {
+          "default": 0,
+          "min": -2,
+          "max": 2,
+          "index": 4,
+          "step": 0.01,
+          "label": "P5"
+        },
+        {
+          "default": 0,
+          "min": -2,
+          "max": 2,
+          "index": 5,
+          "step": 0.01,
+          "label": "P6"
+        }
+      ],
+      "description": "Функция process(ctx) обрабатывает три входа и возвращает до шести каналов. «Запечь» сохраняет значения для просмотра без запуска кода.",
+      "category": "MATH",
+      "title": "Python"
+    },
     "TOP_MONTAGE": {
       "channels": [],
       "inputs": [
@@ -11426,5 +11512,5 @@
     }
   ],
   "language": "ru",
-  "version": "1.67"
+  "version": "1.7"
 }

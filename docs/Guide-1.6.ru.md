@@ -1,4 +1,4 @@
-# TouchSensor 1.67 · Как попробовать обновление
+# TouchSensor 1.7 · Как попробовать обновление
 
 [English](Guide-1.6.en.md) · [Справочник нод и JSON](../SKILL.ru.md) · [Проверки на телефоне](../tools/export-check/PHONE-CHECKS.md)
 
@@ -26,6 +26,8 @@
 | [Signal Relay](../examples/signal-relay.touchsensor.json) | Посмотри отдельно движение букв, родительские связи и деформацию трёх надписей. |
 | [First Light](../examples/first-light.touchsensor.zip) | Покрути камеру `Camera` и замени цвета `Sky`. Модель использует почти весь лимит сцены. |
 | [Ridge Line](../examples/ridge-line.touchsensor.json) | Поменяй таблицу или один из шести видов. Фон прозрачный. |
+| [Python · Phase](../examples/python-phase.touchsensor.json) | **Nodes** · открой Python, измени частоту и нажми «Тест». Включи Live и проверь вращение кубиков. |
+| [Python · Pulse](../examples/python-pulse.touchsensor.json) | **Timeline** · выбери титр PULSE. В «Скрипты · Python» проверь макрос auto zoom по битам. |
 | [North Ridge](../examples/north-ridge.touchsensor.zip) | Измени скорость видео и граф плашки независимо. Проверь перенос проекта вместе с видео. |
 
 Из внешнего комплекта сначала распакуй общий архив один раз. Вложенные `.touchsensor.zip` открывай в приложении целиком через **Проекты → Открыть архив проекта**. Файлы `.touchsensor.json` открывай через импорт JSON. Видео MP4 в комплекте — примеры результата.

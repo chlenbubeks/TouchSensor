@@ -83,6 +83,7 @@ final class TimelineGraph implements AutoCloseable {
         TOP_CAMERA_MOVE,
         TOP_IMPACT,
         TOP_TABLE,
+        MATH_PYTHON,
         MATH_TABLE,
         MATH_TIMELINE
     };
@@ -362,15 +363,19 @@ final class TimelineGraph implements AutoCloseable {
         return null;
     }
 
-    Bitmap render(Bitmap a, Bitmap b, float progress, int time, int fps, float[] bands, String node)
-            throws IOException {
+    void updateValues(float progress,int time,float[] bands) {
         for (Parameters p : parameters.values()) {
             if (p.progress) p.values[0] = progress;
             else p.sample(effect, time, bands, 0);
         }
+    }
+
+    Bitmap render(Bitmap a, Bitmap b, float progress, int time, int fps, float[] bands, String node)
+            throws IOException {
+        updateValues(progress,time,bands);
         TopProgram plan = node == null ? program : TopProgram.compile(doc, node);
         if (plan == null) return a;
-        Bitmap out = session.renderClip(plan, a, b, values, time, fps);
+        Bitmap out = session.renderClip(plan, a, b, values, time, fps, bands);
         return out == null ? a : out;
     }
 

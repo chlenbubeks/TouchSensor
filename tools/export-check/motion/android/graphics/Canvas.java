@@ -92,6 +92,14 @@ public class Canvas {
         g.setComposite(old);
     }
 
+    public void drawColor(int color) {
+        g.setColor(new java.awt.Color(color,true));
+        g.fillRect(0,0,target.getWidth(),target.getHeight());
+    }
+    public void drawBitmap(Bitmap bitmap, Matrix matrix, Paint paint) {
+        g.drawImage(image(bitmap),matrix.matrix,null);
+    }
+
     public void drawColor(int color, PorterDuff.Mode mode) {
         if (mode != PorterDuff.Mode.DST_OVER) throw new AssertionError(mode);
         g.setComposite(AlphaComposite.DstOver);

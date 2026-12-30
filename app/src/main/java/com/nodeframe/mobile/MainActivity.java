@@ -759,6 +759,38 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         }
     }
 
+    private ScriptWindow scripts;
+    private void openScripts(GraphDocument.Node node) {
+        flushLiveChanges();
+        boolean resume=preview.isTimelinePlaying();
+        preview.setTimelinePlaying(false);
+        int[] dims=projectSettings.previewSize(480);
+        Bitmap snapshot=null;
+        try{if(outputVisible)snapshot=preview.captureFrame(dims[0],dims[1]);}
+        catch(RuntimeException|OutOfMemoryError ignored){}
+        GraphDocument before=document;
+        scripts=new ScriptWindow(this,new ScriptWork(this,document,null,projectSettings,
+                (int)preview.currentTimelineFrame(),editor.getSelectedNodeId(),node==null?null:node.id,
+                null,null,false,editor.centerWorldX(),editor.centerWorldY(),snapshot,(changed,t,id)->{
+            if(document!=before||isFinishing()||isDestroyed())return;
+            String[] opened=inspectorIds.clone();
+            switchingProject=true;
+            document=changed;
+            editor.setDocument(document,node==null);
+            editor.selectNode(id);
+            switchingProject=false;
+            restoreInspectorIds(opened);
+            onGraphChanged();
+            if(node==null && document.find(id)!=null && document.find(id).type==GraphDocument.Type.MATH_PYTHON)
+                showInspector(document.find(id),0);
+        }));
+        scripts.setOnDismissListener(d->{
+            scripts=null;
+            if(!isDestroyed()&&!isFinishing())preview.setTimelinePlaying(resume);
+        });
+        scripts.show();
+    }
+
     private void showMenu() {
         LinearLayout menu = popupContent();
         TextView name = label(openProjectName, 16, true);
@@ -772,6 +804,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         format.setPadding(dp(11), 0, dp(11), dp(8));
         addRow(menu, format, 3, -2);
         menuItem(menu, StudioIcon.Kind.HOME, tr("Home", "Стартовое меню"), this::showHome);
+        menuItem(menu, StudioIcon.Kind.PLUGINS, tr("Scripting · Python","Скрипты · Python"), ()->openScripts(null));
         menuItem(menu, StudioIcon.Kind.SLIDERS, tr("Project settings", "Настройки проекта"), this::showProjectSettings);
         menuItem(menu,StudioIcon.Kind.IMPORT,tr("Template media","Медиа шаблона"),()->findUnavailableProjectMedia(true));
         menuItem(menu,StudioIcon.Kind.FOLDER,ArchiveTransfer.title(),()->{
@@ -1033,6 +1066,12 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void fillExamples(LinearLayout content) {
+        addHomeEntry(content, StudioIcon.Kind.SPARK, "Python · Phase  /  Nodes",
+                tr("Six channels · 3D rotation · baked", "Шесть каналов · вращение 3D · Bake"),
+                false, ()->openMotionExample("python-phase"),null,null);
+        addHomeEntry(content, StudioIcon.Kind.PULSE, "Python · Pulse  /  Timeline",
+                tr("Animated title · beat markers · zoom and shake", "Титр · маркеры битов · зум и тряска"),
+                false, ()->openMotionExample("python-pulse"),null,null);
         addHomeEntry(content, StudioIcon.Kind.MONTAGE, "Match Cut · Timeline",
                 tr("Template · 3 shots and an audio track","Шаблон · 3 плана и звуковая дорожка"),
                 false, ()->openMotionExample("match-cut"),null,null);
@@ -2719,6 +2758,19 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         chrome.addView(rule,-1,Math.max(1,dp(.65f)));
         content.setPadding(dp(10),0,dp(10),dp(10));
 
+        if(node.type==GraphDocument.Type.MATH_PYTHON){
+            String mode=node.take!=null?"Bake  ·  "+node.take.frames:Python.allowed(node.text)?"Live":tr("Locked","Выключено");
+            addRow(content,button("Python   /   "+mode+"    ›",true,false,()->openScripts(node)),6,dp(43));
+            Python.Trace trace=Python.trace(node.id);
+            synchronized(trace){
+                String note=node.take!=null?tr("Open Live to change saved signals","Открой Live для изменения сигнала"):
+                        String.format(java.util.Locale.ROOT,"chan1 … chan6   ·   %.2f ms",trace.ms);
+                if(node.take==null&&!trace.message.isEmpty())note+="\n"+trace.message;
+                TextView status=label(note,12,false);
+                status.setMaxLines(5);status.setTextColor(mutedColor());
+                addRow(content,status,4,-2);
+            }
+        }
         if(node.type==GraphDocument.Type.MATH_TABLE||node.type==GraphDocument.Type.TOP_TABLE){
             GraphDocument.Node input=document.find(node.inputId);
             boolean linked=node.type==GraphDocument.Type.TOP_TABLE&&input!=null&&input.type==GraphDocument.Type.MATH_TABLE;
@@ -2949,6 +3001,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 int slot = 14 + index;
                 addNumericProperty(content, colors[index], background[index], 0, 1, .01f,
                         value -> updateParameter(node, slot, value), node, slot);
+            }
+        } else if (node.type==GraphDocument.Type.MATH_PYTHON) {
+            int index=0;
+            if(node.take==null)for(Python.Param p:Python.params(node.text)){
+                int slot=index++;
+                addNumericProperty(content,p.key(),node.value(slot),p.min(),p.max(),Math.max(.0001f,(p.max()-p.min())/400),
+                        value->updateParameter(node,slot,value),node,slot);
             }
         } else if (node.type != GraphDocument.Type.SCREEN_OUT && !node.parameters().isEmpty()) {
             List<GraphDocument.Parameter> parameters = node.parameters();
@@ -4657,7 +4716,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     private void openMotionExample(String file) {
         try (InputStream input = getAssets().open(file + ".touchsensor.json")) {
-            if ("match-cut".equals(file) || "signal-relay".equals(file) || "tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file) || "kinetic".equals(file) || "motion-lab".equals(file)) {
+            if ("python-pulse".equals(file) || "match-cut".equals(file) || "signal-relay".equals(file) || "tidal-shift".equals(file) || "signal-bloom".equals(file) || "focus-lab".equals(file) || "kinetic".equals(file) || "motion-lab".equals(file)) {
                 newTimeline(new Timeline(readProjectText(input)));
                 return;
             }
@@ -4855,6 +4914,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (scripts!=null && scripts.result(code,result,data)) return;
         hideSystemBars();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if(code==DeliveryPanel.FOLDER){
@@ -6236,6 +6296,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
     @Override
     protected void onDestroy() {
+        if(scripts!=null)scripts.dismiss();
         if(deliveryPanel!=null)deliveryPanel.close();
         if (montageImport != null) montageImport.dismiss();
         if (preparingMp4 != null) preparingMp4.dismiss();

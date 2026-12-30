@@ -173,7 +173,10 @@ final class TimelineNodes implements GraphEditor.Listener {
                     }
                     GraphDocument.Node n =
                             g.add(menu.get(i), graph.centerWorldX(), graph.centerWorldY());
-                    if (n.hasInput() && prev != null) {
+                    if(n.type==MATH_PYTHON){
+                        if(prev!=null && prev.type.category().isNumeric())g.connect(prev.id,n.id);
+                        else if(prev!=null){n.x=prev.x;n.y=prev.y+175;}
+                    }else if (n.hasInput() && prev != null) {
                         ArrayList<GraphDocument.Node> others = new ArrayList<>(g.nodes());
                         if (g.connect(prev.id, n.id)) {
                             for (GraphDocument.Node t : others)
@@ -231,6 +234,27 @@ final class TimelineNodes implements GraphEditor.Listener {
                     graph.refresh();
                     preview();
                 });
+        if(node.type==MATH_PYTHON){
+            opts.add("Python   /   "+(node.take!=null?"Bake · "+node.take.frames:
+                    Python.allowed(node.text)?"Live":tr("Locked","Выключено"))+"    ›");
+            actions.add(()->{
+                a.scripts=new ScriptWindow(a,new ScriptWork(a,g,a.project,a.project.settings(),
+                        a.frame,node.id,node.id,a.selected,draft,transition,0,0,a.monitor.picture,(updated,t,selected)->{
+                    if(!dialog.isShowing()||g.find(node.id)!=node)return;
+                    GraphDocument.Node next=updated.find(node.id);
+                    node.text=next.text;
+                    node.take=next.take;
+                    for(int i=0;i<6;i++){
+                        node.setValue(i,next.value(i));
+                        if(draft.has(node.id+"."+i))put(draft,node.id+"."+i,next.value(i));
+                    }
+                    graph.refresh();
+                    preview();
+                }));
+                a.scripts.setOnDismissListener(d->a.scripts=null);
+                a.scripts.show();
+            });
+        }
         if(node.type==MATH_TABLE||node.type==TOP_TABLE){
             GraphDocument.Node input=g.find(node.inputId);
             GraphDocument.Node table=node.type==TOP_TABLE&&input!=null&&input.type==MATH_TABLE?input:node;
@@ -258,14 +282,16 @@ final class TimelineNodes implements GraphEditor.Listener {
                                         preview();
                                     }));
         }
-        if (node.type == TRANSFORM || !node.parameters().isEmpty()) {
+        if ((node.type == TRANSFORM || !node.parameters().isEmpty())
+                && (node.type!=MATH_PYTHON || (node.take==null && !Python.params(node.text).isEmpty()))) {
             opts.add(tr("Apply & edit parameters", "Применить и настроить"));
             actions.add(() -> apply(node));
-            if (transition || g.nodes().stream().anyMatch(n->n.type==MATH_TABLE||n.type==MATH_TIMELINE)) {
+            if (transition || g.nodes().stream().anyMatch(n->n.type==MATH_PYTHON||n.type==MATH_TABLE||n.type==MATH_TIMELINE)) {
                 opts.add(transition?tr("Bind to Progress", "Привязка к Progress"):tr("Bind expression","Привязать выражение"));
                 actions.add(() -> bind(node));
             }
         }
+        if(!node.type.category().isNumeric()){
         opts.add(tr("Connect to Output", "На выход"));
         actions.add(
                 () -> {
@@ -273,6 +299,7 @@ final class TimelineNodes implements GraphEditor.Listener {
                     graph.refresh();
                     preview();
                 });
+        }
         for (int port = 0; port < node.inputCount(); port++)
             if (node.input(port) != null) {
                 int index = port;
@@ -308,6 +335,7 @@ final class TimelineNodes implements GraphEditor.Listener {
                         ? new String[] {
                             "Zoom", "°", "X", "Y", "Scale X", "Scale Y", "Pivot X", "Pivot Y"
                         }
+                        : n.type==MATH_PYTHON?Python.params(n.text).stream().map(Python.Param::key).toArray(String[]::new)
                         : n.parameters().stream()
                                 .map(GraphDocument.Parameter::label)
                                 .toArray(String[]::new);
@@ -319,9 +347,9 @@ final class TimelineNodes implements GraphEditor.Listener {
                     String init=n.binding(i);
                     if(init==null&&transition)init="op('Progress')['chan1']";
                     if(init==null)for(GraphDocument.Node source:g.nodes()){
-                        if(source!=n&&(source.type==MATH_TABLE||source.type==MATH_TIMELINE)
+                        if(source!=n&&(source.type==MATH_PYTHON||source.type==MATH_TABLE||source.type==MATH_TIMELINE)
                                 &&g.canBindFrom(n.id,source.id)){
-                            init=source.name()+(source.type==MATH_TABLE?".chan1":".seconds");
+                            init=source.name()+(source.type==MATH_TIMELINE?".seconds":".chan1");
                             break;
                         }
                     }
@@ -364,6 +392,7 @@ final class TimelineNodes implements GraphEditor.Listener {
                             () -> {
                                 if (version != generation || a.destroyed) return;
                                 try (TimelineGraph program = new TimelineGraph(a, snapshot)) {
+                                    program.session.scriptCanvas(project.data.optInt("width"),project.data.optInt("height"));
                                     int[] dim = project.settings().previewSize(178);
                                     TimelineRenderer r = a.renderer;
                                     if (r == null) return;

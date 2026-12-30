@@ -1,0 +1,706 @@
+{
+  "audioTracks": 1,
+  "clips": [
+    {
+      "fx": [],
+      "sourceFrames": 180,
+      "frames": 180,
+      "color": -15985632,
+      "in": 0,
+      "kind": "solid",
+      "name": "Midnight",
+      "start": 0,
+      "id": "d3def745-c239-444f-bf9e-49c7348d7058",
+      "track": 0,
+      "uri": ""
+    },
+    {
+      "fx": [],
+      "art": {
+        "phase": 0,
+        "sub": "",
+        "ease": "Smooth",
+        "color": -4349441,
+        "size": 0.48,
+        "intro": 20,
+        "count": 8,
+        "style": "orbit",
+        "text": "",
+        "accent": -9637183,
+        "speed": 1
+      },
+      "sourceFrames": 180,
+      "frames": 180,
+      "in": 0,
+      "kind": "graphic",
+      "name": "Orbit",
+      "start": 0,
+      "id": "3d6a2408-4adc-4dfb-a650-90d3c3c4f21d",
+      "track": 1,
+      "uri": ""
+    },
+    {
+      "art": {
+        "phase": 0,
+        "sub": "",
+        "ease": "Smooth",
+        "color": -591891,
+        "size": 0.21,
+        "intro": 28,
+        "style": "echo",
+        "text": "PULSE",
+        "accent": -7143476,
+        "speed": 1
+      },
+      "frames": 180,
+      "in": 0,
+      "kind": "graphic",
+      "start": 0,
+      "uri": "",
+      "fx": [
+        {
+          "987f93e3-f186-4931-a4b3-439a00069486.1": 0.6499999761581421,
+          "987f93e3-f186-4931-a4b3-439a00069486.0": 1,
+          "987f93e3-f186-4931-a4b3-439a00069486.7": 1,
+          "987f93e3-f186-4931-a4b3-439a00069486.6": 28,
+          "graph": {
+            "outputId": "5aee2dac-63d3-4fd8-9bde-0d8be226149d",
+            "audioOutputId": null,
+            "nodes": [
+              {
+                "name": "ClipA",
+                "x": 0,
+                "y": 0,
+                "id": "95cab35c-3d54-4226-be6a-ee3ba7e612f5",
+                "type": "IMAGE",
+                "uri": "clip:A"
+              },
+              {
+                "inputId": "95cab35c-3d54-4226-be6a-ee3ba7e612f5",
+                "values": [
+                  0,
+                  0.8799999952316284,
+                  1,
+                  0,
+                  0.5,
+                  0.5,
+                  0,
+                  1,
+                  7,
+                  1,
+                  0.8700000047683716,
+                  0.6200000047683716
+                ],
+                "name": "ImpactFX1",
+                "x": 245,
+                "y": 0,
+                "id": "987f93e3-f186-4931-a4b3-439a00069486",
+                "type": "TOP_IMPACT"
+              },
+              {
+                "inputId": "987f93e3-f186-4931-a4b3-439a00069486",
+                "name": "Output1",
+                "x": 525,
+                "y": 0,
+                "id": "5aee2dac-63d3-4fd8-9bde-0d8be226149d",
+                "type": "OUTPUT"
+              }
+            ],
+            "previewId": "5aee2dac-63d3-4fd8-9bde-0d8be226149d",
+            "version": 9
+          },
+          "987f93e3-f186-4931-a4b3-439a00069486.9": 0.70980394,
+          "cutFrames": 9,
+          "curves": {
+            "987f93e3-f186-4931-a4b3-439a00069486.3": [
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 15
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 23
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 30
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 38
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 45
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 53
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 60
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 68
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 75
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 83
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 90
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 98
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 105
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 113
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 120
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 128
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 135
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 143
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 150
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 158
+              },
+              {
+                "shape": "Linear",
+                "value": 0,
+                "frame": 165
+              },
+              {
+                "shape": "Hold",
+                "value": 1,
+                "frame": 173
+              }
+            ],
+            "987f93e3-f186-4931-a4b3-439a00069486.2": [
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 14
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 15
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 23
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 24
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 30
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 38
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 39
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 45
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 53
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 54
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 60
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 68
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 69
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 75
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 83
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 84
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 90
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 98
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 99
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 105
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 113
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 114
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 120
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 128
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 129
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 135
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 143
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 144
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 150
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 158
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 159
+              },
+              {
+                "shape": "Out",
+                "value": 1,
+                "frame": 165
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 173
+              },
+              {
+                "shape": "Hold",
+                "value": 0,
+                "frame": 174
+              }
+            ]
+          },
+          "cutNode": "987f93e3-f186-4931-a4b3-439a00069486",
+          "987f93e3-f186-4931-a4b3-439a00069486.11": 1,
+          "987f93e3-f186-4931-a4b3-439a00069486.10": 0.7921569,
+          "cutHits": [
+            15,
+            30,
+            45,
+            60,
+            75,
+            90,
+            105,
+            120,
+            135,
+            150,
+            165
+          ],
+          "name": "Shake",
+          "cutShape": "HIT"
+        }
+      ],
+      "curves": {
+        "zoom": [
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 15
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 25
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 30
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 40
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 45
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 55
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 60
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 70
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 75
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 85
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 90
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 100
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 105
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 115
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 120
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 130
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 135
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 145
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 150
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 160
+          },
+          {
+            "shape": "Smooth",
+            "value": 1.18,
+            "frame": 165
+          },
+          {
+            "shape": "Smooth",
+            "value": 1,
+            "frame": 175
+          }
+        ]
+      },
+      "sourceFrames": 180,
+      "nodes": {
+        "name": "TRANSFORM",
+        "graph": {
+          "outputId": "1d5c8c17-9f3e-4494-b4d0-7256cf1a9d3c",
+          "audioOutputId": null,
+          "nodes": [
+            {
+              "name": "ClipA",
+              "x": 0,
+              "y": 0,
+              "id": "856ea8bf-2f38-4f91-9f87-0a4655f0a4b8",
+              "type": "IMAGE",
+              "uri": "clip:A"
+            },
+            {
+              "inputId": "856ea8bf-2f38-4f91-9f87-0a4655f0a4b8",
+              "pivotUnit": 0,
+              "bindings": {
+                "0": "op('Python1')['chan3']",
+                "1": "op('Python1')['chan1']"
+              },
+              "scale": 1,
+              "pivotY": 0.5,
+              "pivotX": 0.5,
+              "type": "TRANSFORM",
+              "offsetX": 0,
+              "scaleX": 1,
+              "scaleY": 1,
+              "growPixels": 0,
+              "offsetY": 0,
+              "transformExtend": 0,
+              "bindingAdjustments": {
+                "0": [
+                  0.07000000029802322,
+                  1
+                ],
+                "1": [
+                  11,
+                  0
+                ]
+              },
+              "backgroundR": 0,
+              "id": "4ce21263-5e6e-47bb-9b03-d4884bac0d3f",
+              "translateUnit": 0,
+              "backgroundA": 0,
+              "transformOrder": 0,
+              "backgroundB": 0,
+              "rotation": 0,
+              "sampling": 1,
+              "backgroundG": 0,
+              "name": "Transform1",
+              "x": 245,
+              "y": 0
+            },
+            {
+              "inputId": "4ce21263-5e6e-47bb-9b03-d4884bac0d3f",
+              "name": "Output1",
+              "x": 525,
+              "y": 0,
+              "id": "1d5c8c17-9f3e-4494-b4d0-7256cf1a9d3c",
+              "type": "OUTPUT"
+            },
+            {
+              "pythonBake": {
+                "frames": 180,
+                "zFloat32": "789ce5d4b14ac35014c6f12c8e9d842a8838a50e3ad82e4ee6e02e38e82a8ee2280e6ac1d217707772b33e807372714c411004dd1c1c7c0bc1f3bf4289f57b829be1926f486fceefa39c2ccb323b7a7ce7e49dfe20f893b3f3b6b860a71fabb6bf52969e83e7e0b938fc7ab6f3cb332b8ab2f21c3c07cfc5ddf6d086279fb6b197579e83e7e0b978b1da46b7dfd6bd5aae3c07cfc1b3f1ddb11f7f06cef8f7c97bbccfef788ff7f91df7723fdfe15eeee73bccc13cccc51cccc35ccccdfc38989bf97128ebfd4d7fa0acb10365e57e65651e618d1d282b4759e94059e94059e94059e94059e94059e94059e94059e94059e940593d4b2b1d282b1d28ab6769f52cad7ea4d5b3b4d281b2d281b2e211d6d881b27287b2f24d618d1d086bec4058f3d77aaaacb10365e57e65651e618d1d282b4759e94059e94059e94059e94059e94059e94059e94059e94059e940593d4b2b1d282b1d28ab6769f52cad6dd8cf0deba493f87e9eb7a6bc9f95b505fbb969ed6d5d8f52decfffac09ef67696dc17e5edf5c3b9efdb70fea69cafb79f2f0b4fbc79af07e6efe8767d636ece786b577d15d4a7a3fcf5b13decf3f1de0701a",
+                "first": 0
+              },
+              "values": [
+                0.5,
+                1,
+                0,
+                0,
+                0,
+                0
+              ],
+              "name": "Python1",
+              "x": 0,
+              "y": 176,
+              "extraInputs": [
+                null,
+                null
+              ],
+              "id": "d46e2258-3e6a-431c-8380-3c13da67050b",
+              "text": "# @param frequency 0.6 0 8\n# @param gain 1 0 4\n# @param phase 0 0 1\ndef process(ctx):\n    a = (ctx.time * params[\"frequency\"] + params[\"phase\"]) * math.pi * 2\n    return [params[\"gain\"] * math.sin(a + i * math.pi \/ 3) for i in range(6)]\n",
+              "type": "MATH_PYTHON"
+            }
+          ],
+          "previewId": "1d5c8c17-9f3e-4494-b4d0-7256cf1a9d3c",
+          "version": 9
+        }
+      },
+      "name": "Color echo",
+      "id": "9b777e07-3985-4eaa-88f6-e6e15e3a0dc7",
+      "track": 2
+    }
+  ],
+  "format": "TouchSensor.Timeline",
+  "name": "Python · Pulse",
+  "width": 1280,
+  "fps": 30,
+  "videoTracks": 3,
+  "markers": [
+    {
+      "at": 15,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 30,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 45,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 60,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 75,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 90,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 105,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 120,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 135,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 150,
+      "name": "Pulse",
+      "beat": true
+    },
+    {
+      "at": 165,
+      "name": "Pulse",
+      "beat": true
+    }
+  ],
+  "scripts": [
+    {
+      "code": "# @param zoom 1.18 1 3\n# @param frames 10 2 60\nfor at in (timeline.beats or [timeline.start]):\n    timeline.key(\"zoom\", at, params[\"zoom\"])\n    stop = min(timeline.end - 1, at + int(params[\"frames\"]))\n    if stop > at:\n        timeline.key(\"zoom\", stop, 1)\n",
+      "name": "auto_zoom"
+    },
+    {
+      "code": "# @param strength 0.65 0 2\n# @param frames 9 1 60\nif not timeline.beats:\n    raise ValueError(\"Add beat markers first\")\nfor at in timeline.beats:\n    timeline.add_effect(\"Shake\", at, params[\"strength\"], int(params[\"frames\"]))\n",
+      "name": "beat_shake"
+    }
+  ],
+  "version": 1,
+  "height": 720
+}

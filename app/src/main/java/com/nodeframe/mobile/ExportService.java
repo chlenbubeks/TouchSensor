@@ -103,6 +103,10 @@ public final class ExportService extends Service {
         }
         long id = ++sequence;
         Request task = new Request(id, plan, program.freezeScreenGrabs(), document.resolveAudioRoute(), destination, options, project);
+        if(!ScriptBake.activeNodes(program).isEmpty()) {
+            task.graphJson=document.toJson();
+            task.target=target;
+        }
         return launch(context, task);
     }
 
@@ -132,7 +136,7 @@ public final class ExportService extends Service {
     static boolean canPause(){
         ExportService service=currentService.get();
         Request active=pending!=null?pending:service==null?null:service.request;
-        return active!=null&&active.delivery!=null&&active.delivery.checkpointed();
+        return active!=null&&active.preparing==null&&active.delivery!=null&&active.delivery.checkpointed();
     }
     static void pause(Context context){
         if(isRunning()&&canPause())context.startService(cancelIntent(context,status.jobId).setAction(ACTION_PAUSE));
@@ -225,13 +229,27 @@ public final class ExportService extends Service {
             keepWriteGrant(request.destination);
             acquireWakeLock();
             Request task = request;
+            if (task.graphJson!=null || ScriptBake.hasScripts(task.timeline)
+                    || (task.delivery!=null && !ScriptBake.activeNodes(task.program).isEmpty())) {
+                preparePython(task);
+            } else encode(task);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Foreground export could not start", error);
+            if (exporter != null) exporter.cancel();
+            if(request.delivery==null)discardDocument(this, request.destination);
+            finish(State.FAILED, tr("Could not start the background export", "Не удалось запустить экспорт в фоне"));
+        }
+        return START_NOT_STICKY;
+    }
+
+    private void encode(Request task) {
             if(task.delivery!=null){
                 delivery=new DeliveryEngine(this,task.delivery,task.progress,task.destination,task.resume,(state,message)->{
                     if(request==task)finish(state,message);
                 });
                 delivery.start();
                 publishProgress();
-                return START_NOT_STICKY;
+                return;
             }
             exporter = new VideoExporter(this);
             exporter.startProject(task.plan, task.program, task.destination, task.options, task.project,
@@ -245,13 +263,55 @@ public final class ExportService extends Service {
                 }
             });
             publishProgress();
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Foreground export could not start", error);
-            if (exporter != null) exporter.cancel();
-            if(request.delivery==null)discardDocument(this, request.destination);
-            finish(State.FAILED, tr("Could not start the background export", "Не удалось запустить экспорт в фоне"));
-        }
-        return START_NOT_STICKY;
+    }
+
+    private void preparePython(Request task) {
+        Python.Task work=task.preparing=new Python.Task();
+        status=task.snapshot(-1,State.RUNNING,tr("Preparing Python…","Просчёт Python…"));
+        publishNotification();
+        new Thread(()->{
+            try {
+                ScriptBake bake=new ScriptBake(this,task.project,work,(name,done,total)->main.post(()->{
+                    if(request!=task || work.cancelled || task.preparing!=work)return;
+                    status=task.snapshot((int)(100L*done/total),State.RUNNING,"Python · "+name+" · "+done+"/"+total);
+                    publishNotification();
+                }));
+                DeliveryPlan old=task.delivery;
+                String source;
+                if(task.timeline!=null) {
+                    Timeline frozen=new Timeline(task.timeline.data.toString());
+                    bake.timeline(frozen);
+                    task.timeline=frozen;
+                    source=frozen.data.toString();
+                } else {
+                    GraphDocument frozen=GraphDocument.fromJson(old==null?task.graphJson:old.source);
+                    String target=old==null?task.target:old.target;
+                    bake.graph(frozen,target);
+                    source=frozen.toJson();
+                    task.plan=frozen.resolve(target);
+                    task.program=TopProgram.compile(frozen,target).withStillsOf(task.program);
+                    task.audio=frozen.resolveAudioRoute();
+                }
+                DeliveryPlan prepared=old==null?null:new DeliveryPlan(old.mode,old.title,old.project,
+                        old.options,old.outputs,source,old.target,old.started);
+                work.check();
+                main.post(()->{
+                    if(request!=task||work.cancelled)return;
+                    task.preparing=null;
+                    task.delivery=prepared;
+                    status=task.snapshot(-1,State.RUNNING,null);
+                    try { encode(task); } catch (RuntimeException ex) { failPython(task,ex); }
+                });
+            } catch(Exception | OutOfMemoryError ex) {
+                main.post(()->{ if(request==task && !work.cancelled)failPython(task,ex); });
+            }
+        },"Python-export").start();
+    }
+
+    private void failPython(Request task,Throwable ex) {
+        if (task.delivery==null)discardDocument(this,task.destination);
+        String detail=ex.getMessage()==null?ex.toString():ex.getMessage();
+        finish(State.FAILED,"Python · "+detail.substring(0,Math.min(600,detail.length())));
     }
 
     private void promote() {
@@ -291,7 +351,11 @@ public final class ExportService extends Service {
             cancelling = true;
             main.removeCallbacks(updateProgress);
             status = request.snapshot(status.progress, State.RUNNING, null);
-            if(delivery!=null)delivery.stop(keep);
+            if(request.preparing!=null) {
+                request.preparing.cancel();
+                if(request.delivery==null)discardDocument(this,request.destination);
+                finish(State.CANCELLED,tr("Export canceled","Экспорт отменён"));
+            } else if(delivery!=null)delivery.stop(keep);
             else if (exporter == null) finish(State.CANCELLED, tr("Export canceled", "Экспорт отменён"));
             else exporter.cancel(() -> finish(State.CANCELLED, tr("Export canceled", "Экспорт отменён")));
             if (request != null) publishNotification();
@@ -428,6 +492,7 @@ public final class ExportService extends Service {
         if (currentService.get() == this) currentService.clear();
         main.removeCallbacks(updateProgress);
         if (request != null) {
+            if(request.preparing!=null)request.preparing.cancel();
             if(delivery!=null)delivery.stop(true);
             if (exporter != null) exporter.cancel();
             status = request.snapshot(status.progress, State.FAILED, tr("Export interrupted", "Экспорт прерван"));
@@ -452,9 +517,11 @@ public final class ExportService extends Service {
     private static final class Request {
         final long id;
         Timeline timeline;
-        final GraphDocument.RenderPlan plan;
-        final TopProgram program;
-        final GraphDocument.AudioRoute audio;
+        GraphDocument.RenderPlan plan;
+        TopProgram program;
+        GraphDocument.AudioRoute audio;
+        Python.Task preparing;
+        String graphJson, target;
         final Uri destination;
         final ExportSettings options;
         final ProjectSettings project;

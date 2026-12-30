@@ -1,17 +1,105 @@
 ---
 name: touchsensor
-description: Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
+description: Author and test MicroPython scripts for TouchSensor. Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.67 for AI agents and developers
+# TouchSensor 1.7 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
-**Quick links** · [Cut Edit](#cut-edit-in-167) · [Authoring for 1.67](#authoring-for-167) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--19-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
+**Quick links** · [Cut Edit](#cut-edit-in-167) · [Authoring for 1.7](#authoring-for-17) · [Engine](#rendering-engine-in-15) · [Timeline](#timeline-timing-in-141) · [Motion graphics](#motion-design-in-14) · [Node projects](#3-create-a-nodes-project-in-json) · [GLSL plugins](#4-create-a-json-and-glsl-plugin) · [Java nodes](#5-add-a-built-in-java-node) · [Node and parameter catalog](#8-node-and-parameter-catalog) · [TOP](#top--104-types) · [MATH](#math--20-types) · [AUDIO](#audio--8-types) · [GEO](#geo--31-types)
 
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
+
+### Python in 1.7
+
+Use `MATH_PYTHON` for per-frame control. For a one-off edit, deliver a `.py` file without a `process` function. Specify the target editor, input wiring, clip selection, required markers and an expected test result. Authorization is an explicit user choice. Never embed trust in JSON.
+
+[API](docs/Python.md) · [Phase](examples/python-phase.touchsensor.json) · [Pulse](examples/python-pulse.touchsensor.json) · [All 12 templates](app/src/main/assets/python/templates)
+
+#### Start with a working project
+
+Open **Projects → Examples → Python · Phase**. The Python node drives rotation of seven cubes. Open the inspector, tap **Python / Bake**, then **Test**. Move the frequency control and test again. **Live** replaces saved samples and evaluates the formula as the frame changes. **Bake** records six channels for the project duration. The project can then play without running the code.
+
+For a clip, open **Python · Pulse**, select the PULSE title and open **Nodes**. Edit its Python node, then apply the graph. For a macro, return to Timeline or Cut Edit and choose **⋯ → Scripting · Python**. In Nodes use **☰ → Scripting · Python**. Try **auto zoom** on a selected visual clip with beat markers. Test inspects a copy at the playhead. Apply commits the complete edit as one undo step. Play the result to see edits on other frames.
+
+#### Editor and files
+
+- Tap a script name to read it or the triangle to test it. Search names, star favorites and start a blank script with **New**.
+- **Save** stores the source in My scripts on this device. **Attach** stores a named copy in the project. Attaching another script with the same name replaces it. Opening an attachment does not run it.
+- **↓ .py** opens UTF-8 source. **↑ .py** saves the current text. Set desired initial control values in the declarations. **View** changes the preview split. A− and A+ change the font. The console shows output, errors and total call time including the service.
+- MicroPython 1.29.0 includes math and json. Filesystem, sockets, Android objects, pip, external imports and native extensions are unavailable. Use TOP and GLSL for pixel processing.
+- Review imported code before allowing it. Authorization follows the exact text until the app process ends. Edited code needs a fresh decision. The built-in default waveform is always available. Revoke removes the current authorization. A locked Live node sends zeros and blocks an export that needs its signal. A saved Bake plays without permission.
+
+#### Frame operator
+
+Add **+ → MATH → Python**. Return a finite number or a list or tuple of one to six finite numbers. Missing channels are zero. Each call starts with a clean script namespace. Keep results deterministic for jumps, reverse playback and exports.
+
+~~~python
+# @param amount 0.25 0 1
+# @param hz 0.5 0 3
+def process(ctx):
+    wave = math.sin(2 * math.pi * params["hz"] * ctx.time)
+    bass = max(ctx.audio["bass"], ctx.inputs[0]["bass"])
+    return [1 + params["amount"] * wave, 25 * wave, bass]
+~~~
+
+Bind Transform Scale to **python1.chan1** and Rotation to **python1.chan2**, using the actual node name. Connect Audio Analyze to the first port for chan3. Timeline supplies its own band mix.
+
+| Field | Meaning |
+| --- | --- |
+| ctx.frame, ctx.fps, ctx.time | Zero-based frame, project rate and frame divided by rate. Clip operators use local time with trim offset. Transitions start at zero. |
+| ctx.width, ctx.height | Project canvas in normal playback, card previews and baking. |
+| ctx.inputs | Three dictionaries. Each has chan1 through chan6 and aliases value, rms, peak, bass, mid and treble. Unconnected inputs supply zero. |
+| ctx.audio | Timeline bass, mid, treble and band1 through band4. Outside a timeline use the inputs. |
+| params, ctx.params | Up to six controls in declaration order. Each line specifies name, default, minimum and maximum. Use unique ASCII identifiers up to 32 characters. |
+
+A manual Bake replaces only this node's samples. The code and connections remain editable. Use Live or rebake after timing, input or parameter changes. The table holds its end values beyond its interval. Live device sources require manual real-time capture. Offline export first computes active Python dependencies on a private copy. Progress identifies the node and frame. Stop discards the working copy.
+
+#### Graph actions
+
+Run top-level code from the Nodes script menu. Use catalog type IDs and zero-based input and parameter slots. Read numeric sources by literal name, for example **op("lfo1")["chan1"]**. Reads refer to the snapshot taken on opening the editor.
+
+~~~python
+src = graph.create("NOISE")
+move = graph.create("TRANSFORM")
+osc = graph.create("LFO")
+osc.set(1, 0.8)
+move.scale = 1.1
+graph.connect(src, move)
+move.bind("rotation", osc, "chan1", 30, 0)
+graph.output(move)
+print("Rotation linked")
+~~~
+
+- **graph.nodes** lists id, name, type, x and y. **graph.selected** and **op(name)** provide node handles. **graph.create(kind, name="", x=None, y=None)** returns a handle. Omit the name and position for defaults.
+- **graph.connect(source, destination, port=0)** routes a compatible signal. **graph.output(node)** selects the visual result. No permission requests or device, screen, web, streaming or plugin creation are available to macros.
+- **node.set(slot, value)** writes a number. Transform also accepts scale, rotation, x, y, scaleX, scaleY, pivotX and pivotY. Blur accepts size. **node.bind(slot, source, channel="chan1", gain=1, offset=0)** attaches an expression. An existing binding drives the slot until unbound.
+
+#### Timeline and Cut Edit actions
+
+Select a clip before opening the editor. Times are absolute integer project frames. The original range is **[timeline.start, timeline.end)**. **timeline.beats** contains sorted unique beat frames in that range. Use the Beats tool to create markers first.
+
+~~~python
+for frame in timeline.beats:
+    if frame > timeline.start:
+        timeline.split(frame)
+    timeline.add_effect("Shake", frame, 0.6, 9)
+    timeline.add_effect("Flash", frame, 0.22, 4)
+~~~
+
+- **timeline.selected** is the original clip ID. **timeline.clips** entries have id, kind, track, start and end. **timeline.markers** entries have at, name and beat. **timeline.tracks** lists indices. Track 0 is V1 and −1 is A1.
+- **timeline.select(id)** and **timeline.track(index)** change the destination for subsequent edits. The lists still describe the original snapshot. A split keeps later commands pointed at the appropriate fragment.
+- **timeline.key(name, frame, value)** supports opacity, angle, zoom, scaleX, scaleY, x, y, anchorX, anchorY for pictures and gain for audio. **timeline.marker(frame, label)** adds a regular marker.
+- **timeline.add_effect(name, frame, strength, duration)** uses an Impact ID or English name. Strength spans 0–4 and duration spans 1–3600 frames. **timeline.transition(frames)** makes a dissolve into the selected second clip at an adjacent cut.
+
+#### Limits and troubleshooting
+
+The isolated service has a 4 MiB VM heap, 64 KiB UTF-8 script limit and 256 KiB input packet. Each frame call has a 120 ms execution budget. Actions have 2.2 seconds. A watchdog can restart the worker. Output text is capped at 16 KiB. A macro accepts up to 2,048 edits, 128 created nodes and 256 grouped effects. A project accepts up to 32 attached scripts. A graph accepts up to 600,000 total sampled frames and manual Bake checks the serialized graph size. Shorten the range if it is too large.
+
+The memory budget applies to Python objects. Video frames stay in the renderer. A failed action discards its edits. Check the selected line and Test after correcting the source. For a shared project include the baked samples or tell the recipient which Live nodes need review.
 
 ### Preview in 1.67
 
@@ -46,9 +134,9 @@ Open **Examples → Match Cut**. Pick a shot, then choose a file from Recent or 
 
 For a reusable Timeline JSON see [Match Cut](examples/match-cut.touchsensor.json). Keep unique clip IDs and supply `kind`, `track`, `start`, `frames`, `in`, `sourceFrames`, and `fx`. Use `"uri": ""` for video, image and audio slots. The project loader accepts missing URIs for those types. Only Android content URIs are valid nonempty media references. For a Nodes template omit `uri` on VIDEO, IMAGE or AUDIO_FILE nodes, keep their names and leave all connections intact. Never guess a gallery ID. Let the user pick actual media. A template with missing media is intended for editing. Fill the slots before export.
 
-### Authoring for 1.67
+### Authoring for 1.7
 
-The fastest safe workflow is to choose a project type, copy a matching example, modify the smallest possible set of fields and reopen the saved result. Use [the machine-readable catalog](docs/nodes.json) for all 162 node IDs, 980 fixed parameter slots (962 indexed and 18 named), channel names and choice values. [The Russian catalog](docs/nodes.ru.json) uses the same keys. For a `TRANSFORM` use the named fields under `named`. A `PLUGIN` gets its inputs and parameters from its embedded manifest. Read `common` separately. Never translate JSON keys or type IDs.
+The fastest safe workflow is to choose a project type, copy a matching example, modify the smallest possible set of fields and reopen the saved result. Use [the machine-readable catalog](docs/nodes.json) for all 163 node IDs, 986 fixed parameter slots (968 indexed and 18 named), channel names and choice values. [The Russian catalog](docs/nodes.ru.json) uses the same keys. For a `TRANSFORM` use the named fields under `named`. A `PLUGIN` gets its inputs and parameters from its embedded manifest. Read `common` separately. Never translate JSON keys or type IDs.
 
 | Goal | Start here | Inspect or change |
 | --- | --- | --- |
@@ -442,7 +530,7 @@ For a multitrack edit, use the standalone `TouchSensor.Timeline` root format, ve
 
 ### Montage in 0.9
 
-For sequences inside a graph, use [TOP_MONTAGE](#top_montage). [Prism Cut](examples/prism-cut.touchsensor.json) demonstrates generators and effects without external media. Open **Projects → Examples → Prism Cut**. For your own media, choose **Projects → New montage**. The editor has 162 node types including 104 TOPs.
+For sequences inside a graph, use [TOP_MONTAGE](#top_montage). [Prism Cut](examples/prism-cut.touchsensor.json) demonstrates generators and effects without external media. Open **Projects → Examples → Prism Cut**. For your own media, choose **Projects → New montage**. The editor has 163 node types including 104 TOPs.
 
 ### Interface and export folder in 0.8.9
 
@@ -2488,12 +2576,13 @@ Input 0 is an optional numeric signal. With no input, energy is 1. Otherwise `cl
 
 **Vortex**, **Fireworks**, **Snow** and **Fountain** replace only unbound values. A full reset also removes expressions. Store actual values in JSON. The project does not save the preset name.
 
-### MATH · 19 types
+### MATH · 20 types
 
 | Type ID | Name | Inputs and purpose | Output |
 | --- | --- | --- | --- |
 | [`MATH_PAD`](#math_pad) | XY Pad | No inputs | x, y |
 | [`MATH_GYRO`](#math_gyro) | Gyroscope | No inputs | pitch, roll, yaw, wx, wy, wz |
+| [`MATH_PYTHON`](#math_python) | Python | 0, 1, 2 · MATH / AUDIO | chan1–chan6 |
 | [`MATH_TABLE`](#math_table) | Table · CSV / JSON | 0 = row index (optional) | chan1–chan6 |
 | [`MATH_CONSTANT`](#math_constant) | Constant | No inputs | chan1–chan6 |
 | [`MATH_NULL`](#math_null) | Null | 0 = numeric signal | chan1–chan6 |
@@ -2534,6 +2623,21 @@ Drive 3D or effect parameters with pitch, roll and yaw in degrees. wx, wy, wz ar
 | `3` | Fixed pitch | `0` | `-180…180`, step `0.1` |
 | `4` | Fixed roll | `0` | `-90…90`, step `0.1` |
 | `5` | Fixed yaw | `0` | `-180…180`, step `0.1` |
+
+#### MATH_PYTHON
+
+Store UTF-8 source in `text`. Store up to six numbers in `values` in `# @param` declaration order. Connect up to three MATH or AUDIO inputs on ports 0–2. Preserve parameter order when revising bindings. Remove `pythonBake` when replacing source. The `scripts` attachment array belongs in `graph` or at Timeline root. Each entry has `name` and `code`. Let the app generate saved samples.
+
+The editor replaces these static placeholders with the declared names and ranges.
+
+| Index | Field | Default | Range |
+| --- | --- | --- | --- |
+| `0` | P1 | `1` | `0…4` |
+| `1` | P2 | `0` | `-2…2` |
+| `2` | P3 | `0` | `-2…2` |
+| `3` | P4 | `0` | `-2…2` |
+| `4` | P5 | `0` | `-2…2` |
+| `5` | P6 | `0` | `-2…2` |
 
 #### MATH_TABLE
 

@@ -1,4 +1,4 @@
-TouchSensor 1.61
+TouchSensor 1.7
 Copyright (c) 2026 chlenbubeks. TouchSensor's own code is available under the MIT license.
 
 This distribution contains software from the FFmpeg project, version 7.1.6.
@@ -23,3 +23,7 @@ authors under the Apache License, Version 2.0.
 https://www.apache.org/licenses/LICENSE-2.0
 
 The C++ runtime and compiler support files are covered by NDK-LLVM-NOTICE.txt.
+
+The isolated Python worker includes MicroPython 1.29.0, copyright Damien P. George
+and contributors, under the MIT license. See licenses/MicroPython.txt.
+https://github.com/micropython/micropython/releases/tag/v1.29.0

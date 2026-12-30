@@ -1,12 +1,24 @@
-# TouchSensor 1.67
+# TouchSensor 1.7
 
 **Русский** · [English](README.en.md)
 
 TouchSensor — Android-редактор для видеомонтажа и моушн-дизайна. В **Timeline** собирай многодорожечные проекты с титрами, анимацией и звуком. В **Nodes** соединяй ноды для работы с изображением, 3D-геометрией, аудио и числами. Оба типа проектов сохраняются в редактируемом JSON.
 
-**[Скачать APK 1.67 · 41,5 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.67/TouchSensor-1.67.apk)** · [Исходники ZIP · 38,9 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.67/TouchSensor-1.67-source.zip) · [Описание релиза](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.67) · [Архив из 45 версий](RELEASES.md)
+**[Скачать APK 1.7 · 42,5 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7.apk)** · [Исходники ZIP · 40,0 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-source.zip) · [Описание релиза](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.7) · [Архив из 46 версий](RELEASES.md)
 
-Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.67/SHA256SUMS.txt) · [Движок](ENGINE.md) · [Руководство на русском](SKILL.ru.md) · [SKILL.md](SKILL.md) · [Отчёт о проверках](docs/TouchSensor-1.67-Tests.md)
+Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/SHA256SUMS.txt) · [Движок](ENGINE.md) · [Руководство на русском](SKILL.ru.md) · [SKILL.md](SKILL.md) · [Отчёт о проверках](docs/TouchSensor-1.7-Tests.md)
+
+[Офлайн-справочник · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-Guide.html) · [Проверка на телефоне](tools/export-check/PHONE-CHECKS.md)
+
+## Python в 1.7
+
+Попробуй **Проекты → Примеры → Python · Phase** для графа или **Python · Pulse** для монтажа. Оба примера работают без внешних медиа. В Nodes открой **☰ → Скрипты · Python**, в Timeline и Cut Edit открой **⋯ → Скрипты · Python**.
+
+Встроенный MicroPython 1.29.0 позволяет связать движение и звук через MATH → Python или применить макрос к графу и клипам. В библиотеке 12 шаблонов. «Тест» работает на копии проекта. Для передачи анимации без запуска кода используй Bake. Проверяй импортированные скрипты перед запуском.
+
+[API и примеры](docs/Python.ru.md) · [Шаблоны](app/src/main/assets/python/templates) · [Сборка движка Python](third_party/micropython/README.md)
+
+[Скачать 12 шаблонов и примеры](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-Python.zip)
 
 ## Предпросмотр в 1.67
 
@@ -164,7 +176,7 @@ Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSenso
 
 У новых эффектов главные параметры доступны сразу. В **Все настройки ноды** есть остальные параметры. Изменение ползунка с активной кривой записывает ключ на текущем кадре. При вставке скопированного эффекта или сохранённого в 1.2 пресета ключи подстраиваются под длину нового клипа.
 
-В графе TouchSensor 162 типа нод, включая 104 TOP. Новые Region FX, Image Balance, Detail Repair, Hue Range, Lens Blur, Picture Frame, Frame Matte и Camera Move работают и в обычных графах Nodes.
+В графе TouchSensor 163 типа нод, включая 104 TOP. Новые Region FX, Image Balance, Detail Repair, Hue Range, Lens Blur, Picture Frame, Frame Matte и Camera Move работают и в обычных графах Nodes.
 
 ### Основы Timeline
 
@@ -202,12 +214,12 @@ Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSenso
 
 ## Возможности
 
-В редакторе 162 типа нод. В проекте можно одновременно настраивать две ноды, просматривать результат на карточках и в отдельном окне, перематывать таймлайн по кадрам и отменять изменения графа.
+В редакторе 163 типа нод. В проекте можно одновременно настраивать две ноды, просматривать результат на карточках и в отдельном окне, перематывать таймлайн по кадрам и отменять изменения графа.
 
 | Категория | Что в ней есть |
 | --- | --- |
 | TOP · 104 типа | Impact FX, Data View, Region FX, Image Balance, Detail Repair, Hue Range, Lens Blur, Picture Frame, Frame Matte, Camera Move, Montage, Particles, Render 3D, источники видео, изображений, камеры и экрана, фигуры и генераторы, трансформации, композиция, цветовые эффекты, маски, история кадров, GLSL-плагины и вывод. |
-| MATH · 19 типов | XY Pad, Table, Gyroscope, константа, сквозной канал, арифметика, преобразование диапазона, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, Animation, Beat и Step Sequencer. |
+| MATH · 20 типов | Python, XY Pad, Table, Gyroscope, константа, сквозной канал, арифметика, преобразование диапазона, LFO, Clamp, Quantize, Logic, Compare, Trig, Mix, Random, Timeline, Animation, Beat и Step Sequencer. |
 | AUDIO · 8 типов | Audio Band, файл, микрофон, анализ, сквозной канал, счётчик, LFO и вывод звуковой дорожки. |
 | GEO · 31 тип | GLB, Field, примитивы, переключение и копирование сцен, отражение и выравнивание, правка сетки и деформации. |
 

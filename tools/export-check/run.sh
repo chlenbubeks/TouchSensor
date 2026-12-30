@@ -33,6 +33,9 @@ java -Dtouchsensor.probeQueue=true -Dtouchsensor.probeCover=true -cp "$out/queue
 
 # Keep the Java2D Canvas implementation isolated from the other test doubles.
 javac -cp "$out/check:$cp" -d "$out/motion" motion/android/*/*.java motion/*.java
+export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}"
+PY_WORK="$out/native-python" bash ../python/build.sh host
+java -Djava.awt.headless=true -Xmx512m -Djava.library.path="$out/native-python" -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.ScriptingCheck
 java -Djava.awt.headless=true -Xmx256m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.EditTimingCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.ImpactCheck
 java -Djava.awt.headless=true -Xmx512m -cp "$out/motion:$out/check:$cp" com.nodeframe.mobile.ImpactSpeed --concurrent

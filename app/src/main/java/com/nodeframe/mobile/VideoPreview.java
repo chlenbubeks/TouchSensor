@@ -1036,6 +1036,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                     if (programMovies!=null) programMovies.streaming(streaming);
                     total = programSession.duration(program);
                     long time = !projectTimed && total > 0 ? requested % total : requested;
+                    programSession.scriptCanvas(projectWidth,projectHeight);
                     frame = programSession.render(program, output[0], output[1], time, projectFrame, projectRate);
                 } else {
                     if (frameReader == null) {

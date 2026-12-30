@@ -6,6 +6,12 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.7 coverage
+
+The Python checks also need Linux with GCC, GNU make, Python 3, tar, xz, sha256sum and a JDK containing the JNI headers. The wrapper builds the bundled MicroPython source into a temporary directory. No Python packages or separate interpreter installation on the phone are required.
+
+`ScriptingCheck` executes all twelve templates through the host JNI build. It checks failure recovery, access decisions, multi-command rollback, editor snapshots, graph and clip bake, reverse seeks, audio mapping, cancel and saved projects. Java2D supplies the motion graphics surfaces. See [the runtime guide](../../third_party/micropython/README.md) for Android ABI rebuilds. Android Binder isolation, keyboard behavior and real codec output need device testing.
+
 ## Version 1.67 coverage
 
 `PreviewRunCheck` covers monitor sizes, memory limits, random cache spans, replay from disk, JPEG seek, low storage and isolation from the MP4 renderer. The JPEG test uses ImageIO on the host. `PreviewScheduleCheck` runs the compiled preview scheduler with a deterministic main queue, worker queue and simulated lifecycle. The harness is isolated from the other Android doubles. See PHONE-CHECKS.md for real device playback and audio checks.
@@ -48,7 +54,7 @@ RIDGE_OUT="$PWD/build/landscapes" bash tools/export-check/run.sh
 
 | Tests | What they verify |
 | --- | --- |
-| CatalogCheck, GuideCheck | English and Russian JSON catalogs, 162 node IDs, 980 fixed slots including 18 named Transform fields, defaults, at least eight projects per guide and two example renders per language. |
+| CatalogCheck, GuideCheck | English and Russian JSON catalogs, 163 node IDs, 986 fixed slots including 18 named Transform fields, defaults, at least eight projects per guide and two example renders per language. |
 | CutEditCheck, ImpactCheck | Portrait layout arithmetic, fixed cursor, loop boundaries, beat cuts, ripple edits, repeated and reversed frames, ten speed curves, crop anchors, 24 impact styles, transparency, cue timing and frame comparisons across cuts. |
 | ControlCheck, EnvelopeCheck, StudioCheck, BandCheck | Channel routing, wire history, recorded gestures, interpolation outside a punch, tempo sections, speed integration and source alignment, clip splits, linked effects, mixer groups, stereo, envelopes and multiple sample formats. |
 | ArchiveCheck, Geometry16Check | Actual ZIP streams, duplicate references, LUT and plugin round trips, storage ownership, corrupt input and rollback. Binary GLB, materials, texture mapping, named objects and fields. |

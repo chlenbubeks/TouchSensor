@@ -1107,6 +1107,15 @@ final class TimelineTools {
             int index = i;
             if (node.type == GraphDocument.Type.TRANSFORM && i >= 8) break;
             String key = node.id + "." + i;
+            if(node.type==GraphDocument.Type.MATH_PYTHON){
+                if(node.take!=null){a.hint("Bake  ·  "+node.take.frames);break;}
+                java.util.List<Python.Param> defs=Python.params(node.text);
+                if(i>=defs.size())break;
+                var def=defs.get(i);
+                if(node.binding(i)!=null)a.hint(def.key()+" · "+node.binding(i));
+                else param(effect,key,def.key(),def.min(),def.max(),step.value(i),refresh);
+                continue;
+            }
             GraphDocument.Parameter p =
                     node.type == GraphDocument.Type.TRANSFORM ? null : node.parameters().get(i);
             String label =

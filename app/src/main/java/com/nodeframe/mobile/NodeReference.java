@@ -138,6 +138,7 @@ final class NodeReference {
             case MATH_LOGIC, MATH_COMPARE -> "Logic_CHOP";
             case MATH_TRIG -> "Function_CHOP";
             case MATH_RANDOM -> "Noise_CHOP";
+            case MATH_PYTHON -> "Script_CHOP";
             case MATH_TABLE, TOP_TABLE -> "Table_DAT";
             case GEO_GLB -> "File_In_SOP";
             case GEO_FIELD -> "Point_SOP";

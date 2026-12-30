@@ -284,6 +284,8 @@ final class NodeHelp {
                     "Смешивает два числовых сигнала. Третий вход может управлять долей смешивания.");
             case MATH_RANDOM -> tr("Generates a seeded random signal that repeats at the same project time.",
                     "Генерирует случайный сигнал с заданным seed. На том же времени проекта значения повторяются.");
+            case MATH_PYTHON -> tr("Run process(ctx) on three inputs and return up to six channels. Bake once to play back without running code.",
+                    "Функция process(ctx) обрабатывает три входа и возвращает до шести каналов. «Запечь» сохраняет значения для просмотра без запуска кода.");
             case MATH_TABLE -> tr("Import CSV or JSON. The selected column and next five feed chan1 to chan6. Connect a number to select the row.",
                     "Импорт CSV или JSON. Выбранный и пять следующих столбцов задают chan1–chan6. Число на входе задаёт строку.");
             case TOP_TABLE -> tr("Draw a table as text, numbers or a chart. Connect a Table node to share its data and clock.",

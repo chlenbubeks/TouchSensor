@@ -665,6 +665,7 @@ final class TimelineRenderer implements AutoCloseable {
             Bitmap normal)
             throws IOException {
         TimelineGraph graph = graphFor(spec);
+        if(lastProject!=null)graph.session.scriptCanvas(lastProject.data.optInt("width"),lastProject.data.optInt("height"));
         Bitmap out =
                 fit(
                         graph.render(src, b, p, offset, fps, bands, null),

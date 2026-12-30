@@ -244,6 +244,7 @@ public final class TimelineActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if(scripts!=null)scripts.dismiss();
         if(deliveryPanel!=null)deliveryPanel.close();
         destroyed = true;
         if (strip != null) strip.film.close();
@@ -1588,6 +1589,7 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (scripts!=null && scripts.result(code,result,data)) return;
         if(code==DeliveryPanel.FOLDER){
             if(deliveryPanel!=null)deliveryPanel.picked(result==RESULT_OK&&data!=null?data.getData():null,data==null?0:data.getFlags());
             return;
@@ -2190,8 +2192,26 @@ public final class TimelineActivity extends Activity {
         }
     }
 
+    ScriptWindow scripts;
+
+    private void openScripts(){
+        pause();
+        closePanel();
+        int rev=revision;
+        scripts=new ScriptWindow(this,new ScriptWork(this,null,project,project.settings(),frame,selected,
+                null,selected,null,false,0,0,monitor.picture,(g,updated,id)->{
+            if(rev!=revision||isFinishing()||isDestroyed())return;
+            project=updated;
+            selected=id;
+            changed();
+        }));
+        scripts.setOnDismissListener(d->scripts=null);
+        scripts.show();
+    }
+
     void settings() {
         panel("Timeline");
+        action(tr("Scripting · Python","Скрипты · Python"),true,this::openScripts);
         action(tr("Check template media","Проверить медиа шаблона"),()->reviewSources(true));
         action(tr("Rotate","Поворот")+" · "+(cut.active?"Timeline":"Cut Edit"), true,this::rotateWorkspace);
         if(rotation.canDetectOrientation()){
