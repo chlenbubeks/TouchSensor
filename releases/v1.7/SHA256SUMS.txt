@@ -1,0 +1,8 @@
+51e1e3adec7730f447a2ee327be903833ef4ee22942bf5d6613dd7e09f87d1cc  TouchSensor-1.7-Guide.html
+b3d9b8b8df108856f253154bb2b4babeaaf690cff44739a832eec1c01e0d1f83  TouchSensor-1.7-Phone-checks.md
+9da17100d80141fb69d1c1f5ded9ef0f86888ce3cbb3739689f8577821dc8845  TouchSensor-1.7-Python.zip
+b6ab712b3b9513a1c54857f98a063dc8883fe6a013d92fa9948bf02e15e752d8  TouchSensor-1.7-SKILL.md
+0eb0a8760ceee413424d7380f5bc3190e1292bbf260d186b3e9b4564b8796c8f  TouchSensor-1.7-SKILL.ru.md
+5849c2de14ba793a765f2c93afeb356a658417c807a1fc18ffa0a07254124a13  TouchSensor-1.7-Tests.md
+8b2fe1d235d2c33ecfa7a3507b775837f0e73867238c7803eb52133d9d0106be  TouchSensor-1.7-source.zip
+4fb240eae4a5922171f4e9cad889f2361ffb2b0e700b6afd9edf7eae85e425c5  TouchSensor-1.7.apk

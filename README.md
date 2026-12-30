@@ -1,11 +1,12 @@
 # Файлы релизов TouchSensor
 
-В архиве 45 оригинальных APK. Исходники в ZIP доступны для 37 версий, руководства SKILL.md — для 36.
+В архиве 46 оригинальных APK. Исходники в ZIP доступны для 38 версий, руководства SKILL.md — для 37.
 
-The archive includes 45 original APKs, source ZIPs for 37 versions and SKILL.md guides for 36 versions.
+The archive includes 46 original APKs, source ZIPs for 38 versions and SKILL.md guides for 37 versions.
 
 [Исходники текущей версии](https://github.com/chlenbubeks/TouchSensor/tree/main) · [Каталог версий](https://github.com/chlenbubeks/TouchSensor/blob/main/RELEASES.md)
 
+- [TouchSensor 1.7](releases/v1.7/)
 - [TouchSensor 1.67](releases/v1.67/)
 - [TouchSensor 1.66](releases/v1.66/)
 - [TouchSensor 1.65](releases/v1.65/)
