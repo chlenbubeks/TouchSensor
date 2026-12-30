@@ -1,4 +1,4 @@
-# TouchSensor 1.7 · Hands-on guide
+# TouchSensor 1.71 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 
@@ -92,3 +92,7 @@ When using the external example bundle, extract the outer ZIP once. Open each `.
 - Tables use UTF-8. Stay within 1 MiB, 128 columns and 100,000 cells. CSV needs a header row. A JSON array such as `[{"x":0.2,"label":"A"},{"x":0.7,"label":"B"}]` also works.
 - Recorded curves and fixed angles travel between phones. Camera, screen and microphone input require local permissions. Use local files to make a repeatable, portable project.
 
+## Plain video in 1.71
+
+- On Android 9 or newer, open **Settings → Rendering engine**. Auto enables **Direct video · preview and export** by default. Leave **Parallel video export** on for regular MP4 delivery. With compatible hardware, Timeline and Cut Edit send SDR AVC and HEVC Main frames through the GPU to the viewer or encoder. Trimming, speed, framing and project FPS still apply. Transitions and overlays use the full compositor.
+- When one unmodified clip matches the codec, dimensions, duration and exact presentation clock, **Reuse unchanged video · original bitrate** lets the exporter keep its original compressed pictures. Audio follows the project mix. Entering a bitrate disables reuse. Open export details to check the active route. If colors or rotation look wrong, turn direct video off and repeat the same project.

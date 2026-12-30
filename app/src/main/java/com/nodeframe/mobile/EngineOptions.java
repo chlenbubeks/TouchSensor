@@ -38,6 +38,11 @@ final class EngineOptions {
 
     final int mode, decoder, cache;
     final boolean surfaces;
+    static volatile boolean directVideo;
+    static boolean direct() {
+        EngineOptions p=effective();
+        return directVideo && p.mode==AUTO && p.decoder!=SOFTWARE && android.os.Build.VERSION.SDK_INT>=28;
+    }
     static volatile String gpu = "";
     static final AtomicLong gradeFrames = new AtomicLong();
     static final AtomicLong directFrames = new AtomicLong(), gpuPasses = new AtomicLong(), nativePasses = new AtomicLong(),
@@ -54,6 +59,7 @@ final class EngineOptions {
         SharedPreferences prefs = context.getSharedPreferences("projects", Context.MODE_PRIVATE);
         EngineOptions next = new EngineOptions(prefs.getInt("pipeline", AUTO),
                 prefs.getInt("decoder", AUTO), prefs.getInt("framesMB", 3), prefs.getBoolean("directSurfaces", false));
+        directVideo=prefs.getBoolean("videoSurfaces",true);
         current = next;
         Frames.setCapacity(Math.min((long) CACHE_MB[next.cache] << 20, Runtime.getRuntime().maxMemory() / 6));
     }

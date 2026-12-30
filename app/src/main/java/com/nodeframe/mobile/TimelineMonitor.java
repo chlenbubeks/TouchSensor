@@ -18,6 +18,7 @@ final class TimelineMonitor extends View {
     final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final GestureDetector taps;
     Bitmap picture, audition;
+    boolean direct;
     TimelineRegion region;
     CutFocus focus;
     MotionGizmo gizmo;
@@ -31,7 +32,6 @@ final class TimelineMonitor extends View {
     TimelineMonitor(TimelineActivity a) {
         super(a);
         host = a;
-        setBackgroundColor(0xff07090c);
         taps =
                 new GestureDetector(
                         a,
@@ -65,6 +65,8 @@ final class TimelineMonitor extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (direct && audition==null && mode==0 && gizmo==null && focus==null && region==null && warp==null) return;
+        canvas.drawColor(0xff07090c);
         int w = getWidth(), h = getHeight();
         if (host.project.clips.length() == 0) {
             float cy = h * .5f;

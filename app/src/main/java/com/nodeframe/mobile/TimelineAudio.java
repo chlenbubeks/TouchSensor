@@ -57,8 +57,18 @@ final class TimelineAudio {
         }
 
         Sound(File src, BooleanSupplier stop) throws IOException {
+            this(src,stop,true);
+        }
+
+        Sound(File src, BooleanSupplier stop,boolean analyze) throws IOException {
             file = src;
             count = (int) Math.min(Integer.MAX_VALUE, src.length() / STRIDE);
+            // Export-only mixers with no visual or ducking dependency need PCM alone.
+            if(!analyze){
+                levels=new float[0][];
+                edges=new short[0];
+                return;
+            }
             levels = new float[4][1 + (count - 1) / STEP];
             edges = new short[levels[0].length];
             byte[] bytes = new byte[STEP * STRIDE];
@@ -153,9 +163,13 @@ final class TimelineAudio {
     }
 
     void load(JSONObject c, BooleanSupplier stop) throws IOException {
+        load(c,stop,true);
+    }
+
+    void load(JSONObject c, BooleanSupplier stop,boolean analyze) throws IOException {
         String uri = c.optString("uri");
         Sound cached = sounds.get(uri);
-        if (cached!=null && cached.file.isFile() && cached.file.length()==(long)cached.count*STRIDE) return;
+        if (cached!=null && (!analyze || cached.levels.length>0) && cached.file.isFile() && cached.file.length()==(long)cached.count*STRIDE) return;
         if (!"content".equals(Uri.parse(uri).getScheme()))
             throw new IOException("Select audio with the file picker");
         File file = cacheFile(uri);
@@ -182,7 +196,7 @@ final class TimelineAudio {
                 if (tmp.exists()) tmp.delete();
             }
         }
-        sounds.put(uri, new Sound(file, stop));
+        sounds.put(uri, new Sound(file,stop,analyze));
     }
 
     private static void decode(Context ctx, Uri source, File file, BooleanSupplier stop)
@@ -275,7 +289,7 @@ final class TimelineAudio {
             JSONObject c = activeSounds == null ? project.clips.optJSONObject(i) : activeSounds.get(i);
             if (activeSounds == null && (track(c) >= 0 || !active(c, at) || !project.enabled(track(c)))) continue;
             Sound a = get(c);
-            if (a == null) continue;
+            if (a == null || a.levels.length==0) continue;
             int point = source(c, at);
             float gain=f(c,"gain",1)*MixBus.gain(root,MixBus.group(root,c));
             if(gain<=0)continue;
@@ -352,7 +366,14 @@ final class TimelineAudio {
                 long offset = pos(c.optInt("in")) + (rev ? until - (p + d + num) : p + d - from);
                 if (offset >= s.count || offset < 0 || num < 1) continue;
                 int n = (int) Math.min(num, s.count - offset);
-                r.seek(offset * STRIDE);
+                r.seek(offset*STRIDE);
+                if(clips.size()==1 && !rev && n==count && d==0 && left==1 && right==1
+                        && (group!=MixBus.MUSIC || duck.voices.isEmpty())){
+                    // Byte-for-byte stereo for unity gain. Keep partial, padded, reversed and
+                    // mixed blocks in the floating-point pipeline.
+                    r.readFully(output,0,count*STRIDE);
+                    return count;
+                }
                 r.readFully(part, 0, n * STRIDE);
 
                 for (int i = 0; i < n; i++) {

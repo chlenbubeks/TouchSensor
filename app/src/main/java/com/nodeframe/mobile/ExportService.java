@@ -365,7 +365,7 @@ public final class ExportService extends Service {
     private void publishProgress() {
         if (request == null || cancelling || (exporter == null&&delivery==null)) return;
         ExportProgress.Snapshot frames = request.progress.snapshot();
-        String detail=delivery==null?null:delivery.detail();
+        String detail=delivery==null?exporter.detail():delivery.detail();
         int progress = delivery==null?exporter.getProgress(frames):delivery.percent(frames);
         long remaining = request.estimatedTime(frames, SystemClock.elapsedRealtime());
         if (status.progress != progress || status.frame != frames.frame || status.totalFrames != frames.totalFrames

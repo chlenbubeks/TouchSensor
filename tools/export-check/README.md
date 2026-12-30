@@ -6,6 +6,12 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.71 coverage
+
+WindowCheck compares 74,736 requests against the indexed selector, including VFR, resampling, repeated times, jumps, EOS and ties. It checks missing pictures, cuts, transitions and reuse guards. The simulated codec and texture boundaries count packets and full RGBA transfers. WindowFeed drives the application loader through a mixed timeline with backpressure and checks all output timestamps. PlainMonitor counts bitmap allocations for 120 opaque 1080p frames. WindowAudio checks all bytes of a minute of stereo PCM and reports host preparation time.
+
+Run python3 tools/export-check/window-gl.py on a Linux system with Mesa EGL and OES external image support for the separate real shader test. The Android test APK has an optional movie mode for physical hardware. It uses a temporary AVC fixture to check compressed reuse when applicable, frame-rate conversion and a short overlay. Device tests require Auto and working hardware acceleration.
+
 ## Version 1.7 coverage
 
 The Python checks also need Linux with GCC, GNU make, Python 3, tar, xz, sha256sum and a JDK containing the JNI headers. The wrapper builds the bundled MicroPython source into a temporary directory. No Python packages or separate interpreter installation on the phone are required.

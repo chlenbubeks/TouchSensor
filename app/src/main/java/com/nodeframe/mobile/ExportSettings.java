@@ -32,7 +32,7 @@ public final class ExportSettings {
     public final long stillDurationMs;
     public final boolean optimized;
     public final boolean suspendNodePreviews;
-    public final boolean turbo;
+    public final boolean turbo, copySource;
 
     public ExportSettings(int width, int height, int frameRate, Codec codec,
                           int bitrateBitsPerSecond, boolean includeAudio, long stillDurationMs) {
@@ -48,6 +48,14 @@ public final class ExportSettings {
     public ExportSettings(int width, int height, int frameRate, Codec codec, int bitrateBitsPerSecond,
                           boolean includeAudio, long stillDurationMs, boolean optimized, boolean suspendNodePreviews,
                           boolean turbo) {
+        this(width,height,frameRate,codec,bitrateBitsPerSecond,includeAudio,stillDurationMs,optimized,
+                suspendNodePreviews,turbo,bitrateBitsPerSecond==0);
+    }
+
+    ExportSettings(int width,int height,int frameRate,Codec codec,int bitrateBitsPerSecond,
+            boolean includeAudio,long stillDurationMs,boolean optimized,boolean suspendNodePreviews,
+            boolean turbo,boolean copySource) {
+        this.copySource=copySource;
         if ((width != 0 || height != 0)
                 && (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0)) {
             throw new IllegalArgumentException(tr("Width and height must be positive even numbers", "Ширина и высота должны быть положительными чётными числами"));

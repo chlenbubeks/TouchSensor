@@ -1,14 +1,22 @@
-# TouchSensor 1.7
+# TouchSensor 1.71
 
 **Русский** · [English](README.en.md)
 
 TouchSensor — Android-редактор для видеомонтажа и моушн-дизайна. В **Timeline** собирай многодорожечные проекты с титрами, анимацией и звуком. В **Nodes** соединяй ноды для работы с изображением, 3D-геометрией, аудио и числами. Оба типа проектов сохраняются в редактируемом JSON.
 
-**[Скачать APK 1.7 · 42,5 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7.apk)** · [Исходники ZIP · 40,0 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-source.zip) · [Описание релиза](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.7) · [Архив из 46 версий](RELEASES.md)
+**[Скачать APK 1.71 · 42,5 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71.apk)** · [Исходники ZIP · 40,0 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-source.zip) · [Описание релиза](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.71) · [Архив из 47 версий](RELEASES.md)
 
-Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/SHA256SUMS.txt) · [Движок](ENGINE.md) · [Руководство на русском](SKILL.ru.md) · [SKILL.md](SKILL.md) · [Отчёт о проверках](docs/TouchSensor-1.7-Tests.md)
+Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/SHA256SUMS.txt) · [Движок](ENGINE.md) · [Руководство на русском](SKILL.ru.md) · [SKILL.md](SKILL.md) · [Отчёт о проверках](docs/TouchSensor-1.71-Tests.md)
 
-[Офлайн-справочник · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-Guide.html) · [Проверка на телефоне](tools/export-check/PHONE-CHECKS.md)
+[Офлайн-справочник · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-Guide.html) · [Проверка на телефоне](tools/export-check/PHONE-CHECKS.md)
+
+## Видео без эффектов в 1.71
+
+На Android 9 и новее открой **Настройки → Движок рендера**. В режиме **Авто** включён пункт **Прямое видео · просмотр и экспорт**. Для обычного MP4 оставь включённым **Параллельный экспорт**. На совместимом оборудовании Timeline и Cut Edit передают кадры SDR AVC и HEVC Main из декодера через GPU прямо в окно просмотра или кодировщик. Монтаж сохраняет обрезку, скорость, выбранный формат и частоту кадров. На переходах и наложениях работает полный рендер.
+
+Если единственный клип не изменён и точно совпадает с проектом по кодеку, размеру, длительности и сетке кадров, опция **Без перекодирования · исходный битрейт** позволяет перенести исходное видео в MP4. Звук берётся из проекта. Ручной ввод битрейта отключает копирование. Открой детали экспорта, чтобы увидеть текущий режим. В случае неверной ориентации или цвета отключи прямое видео и повтори проверку на том же проекте.
+
+В тесте на компьютере все 90 кадров сохранили свои временные метки. На восьми кадрах с верхним слоем включилась полная композиция. Скорость на конкретном телефоне зависит от декодера и исходного видео.
 
 ## Python в 1.7
 

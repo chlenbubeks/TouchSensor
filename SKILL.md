@@ -3,7 +3,7 @@ name: touchsensor
 description: Author and test MicroPython scripts for TouchSensor. Create and validate TouchSensor Nodes and Timeline JSON projects, write GLSL plugins, extend the Android editor with Java nodes, and check compatibility and builds.
 ---
 
-# TouchSensor 1.7 for AI agents and developers
+# TouchSensor 1.71 for AI agents and developers
 
 TouchSensor is an Android editor for images, video, audio and numeric signals. You can build projects in the visual editor or write them as JSON in a text editor. Use this guide to choose a workflow, locate a working example and verify your changes.
 
@@ -12,6 +12,12 @@ TouchSensor is an Android editor for images, video, audio and numeric signals. Y
 The editor defaults to English. To switch to Russian, go to **Settings → App settings → Language** and select Russian. This guide uses the English UI. Keep type IDs, port identifiers, JSON keys and expression tokens stable across languages. Resolve labels at display time with `AppLanguage.tr(english, russian)`. Use `AppLanguage.locale()` to format dates and numbers for display.
 
 Tap **?** beside a node in the **+** menu to expand its description without losing your search. **Delete** is the first button below the node name in the inspector. When adding a type, describe its purpose in both languages in `NodeHelp`.
+
+### Plain video in 1.71
+
+On Android 9 or newer, open **Settings → Rendering engine**. Auto enables **Direct video · preview and export** by default. Leave **Parallel video export** on for regular MP4 delivery. With compatible hardware, Timeline and Cut Edit send SDR AVC and HEVC Main frames through the GPU to the viewer or encoder. Trimming, speed, framing and project FPS still apply. Transitions and overlays use the full compositor.
+
+When one unmodified clip matches the codec, dimensions, duration and exact presentation clock, **Reuse unchanged video · original bitrate** lets the exporter keep its original compressed pictures. Audio follows the project mix. Entering a bitrate disables reuse. Open export details to check the active route. If colors or rotation look wrong, turn direct video off and repeat the same project.
 
 ### Python in 1.7
 

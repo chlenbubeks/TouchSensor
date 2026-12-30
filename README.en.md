@@ -1,14 +1,22 @@
-# TouchSensor 1.7
+# TouchSensor 1.71
 
 [Русский](README.md) · **English**
 
 TouchSensor is an Android editor for video and motion design. Use **Timeline** to cut video, animate titles and arrange audio across tracks. Use **Nodes** to process images, 3D geometry, audio and numbers in a visual graph. Both project types save as editable JSON.
 
-**[Download APK 1.7 · 42.5 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7.apk)** · [Source ZIP · 40.0 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.7) · [All 46 versions](RELEASES.md)
+**[Download APK 1.71 · 42.5 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71.apk)** · [Source ZIP · 40.0 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.71) · [All 47 versions](RELEASES.md)
 
-Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report (RU)](docs/TouchSensor-1.7-Tests.md)
+Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report (RU)](docs/TouchSensor-1.71-Tests.md)
 
-[Offline guide · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.7/TouchSensor-1.7-Guide.html) · [Phone checklist (RU)](tools/export-check/PHONE-CHECKS.md)
+[Offline guide · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-Guide.html) · [Phone checklist (RU)](tools/export-check/PHONE-CHECKS.md)
+
+## Plain video in 1.71
+
+On Android 9 or newer, open **Settings → Rendering engine**. Auto enables **Direct video · preview and export** by default. Leave **Parallel video export** on for regular MP4 delivery. With compatible hardware, Timeline and Cut Edit send SDR AVC and HEVC Main frames through the GPU to the viewer or encoder. Trimming, speed, framing and project FPS still apply. Transitions and overlays use the full compositor.
+
+When one unmodified clip matches the codec, dimensions, duration and exact presentation clock, **Reuse unchanged video · original bitrate** lets the exporter keep its original compressed pictures. Audio follows the project mix. Entering a bitrate disables reuse. Open export details to check the active route. If colors or rotation look wrong, turn direct video off and repeat the same project.
+
+In a host test, all 90 frame timestamps matched. Eight frames with an overlay used the full compositor. Actual performance depends on the Android device and source video.
 
 ## Python in 1.7
 

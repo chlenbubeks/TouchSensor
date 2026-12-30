@@ -55,7 +55,7 @@ final class SurfaceExport {
     private static int field(MediaFormat fmt, String key, int absent) {
         return fmt.containsKey(key) ? fmt.getInteger(key) : absent;
     }
-    private static boolean sameSdrFrame(MediaFormat fmt, ProjectSettings project) {
+    private static boolean sameSdrFrame(MediaFormat fmt, ProjectSettings project, String targetCodec) {
         String codec = fmt.getString(MediaFormat.KEY_MIME);
         return ("video/avc".equals(codec) || "video/hevc".equals(codec))
                 && field(fmt, MediaFormat.KEY_WIDTH, 0) == project.width
@@ -65,32 +65,46 @@ final class SurfaceExport {
                 && field(fmt, "crop-left", 0) == 0 && field(fmt, "crop-top", 0) == 0
                 && field(fmt, "crop-right", project.width - 1) == project.width - 1
                 && field(fmt, "crop-bottom", project.height - 1) == project.height - 1
-                && field(fmt, MediaFormat.KEY_COLOR_STANDARD, 0) == MediaFormat.COLOR_STANDARD_BT709
-                && field(fmt, MediaFormat.KEY_COLOR_TRANSFER, 0) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO
+                && (targetCodec!=null ? targetCodec.equals(codec) && VideoStreamReader.supports(fmt)
+                    : field(fmt, MediaFormat.KEY_COLOR_STANDARD, 0) == MediaFormat.COLOR_STANDARD_BT709
+                && field(fmt, MediaFormat.KEY_COLOR_TRANSFER, 0) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
                 && !fmt.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
                 && fmt.containsKey(MediaFormat.KEY_DURATION)
                 && fmt.getLong(MediaFormat.KEY_DURATION) > 0
-                && Math.abs(fmt.getLong(MediaFormat.KEY_DURATION) - project.timelineMicros()) <= 2;
+                && Math.abs(fmt.getLong(MediaFormat.KEY_DURATION) - project.timelineMicros()) <= (targetCodec==null ? 2 : 1000);
     }
 
     static boolean matches(Context context, GraphDocument.RenderPlan plan, ProjectSettings project,
                            BooleanSupplier cancelled) {
-        if (!supports(plan) || project == null || project.durationFrames() > MAX_SAMPLES
+        return supports(plan) && inspect(context,plan.uri,null,project,cancelled);
+    }
+
+    static boolean copyable(Context context,String uri,ExportSettings settings,ProjectSettings project,
+                            BooleanSupplier cancelled){
+        return uri!=null && settings.copySource && settings.useOptimizedProcessing()
+                && inspect(context,uri,settings.codec.mimeType,project,cancelled);
+    }
+
+    private static boolean inspect(Context context,String uri,String target,ProjectSettings project,
+                                   BooleanSupplier cancelled) {
+        if (project == null || project.durationFrames() > MAX_SAMPLES
                 || project.frameRate > 240 || cancelled.getAsBoolean()) return false;
         MediaExtractor extractor = null;
         try {
             extractor = new MediaExtractor();
-            extractor.setDataSource(context, Uri.parse(plan.uri), null);
+            extractor.setDataSource(context, Uri.parse(uri), null);
             int track = -1;
             for (int i = 0; i < extractor.getTrackCount(); i++) {
                 MediaFormat format = extractor.getTrackFormat(i);
                 String mime = format.getString(MediaFormat.KEY_MIME);
                 if (mime == null || !mime.startsWith("video/")) continue;
-                if (track >= 0 || !sameSdrFrame(format, project)) return false;
+                if (track >= 0 || !sameSdrFrame(format, project,target)) return false;
                 track = i;
             }
             if (track < 0) return false;
             extractor.selectTrack(track);
+            if(target!=null && (extractor.getSampleTime()!=0 ||
+                    (extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC)==0))return false;
             Clock clock = new Clock(project.frameRate, (int)project.durationFrames());
             long start = System.nanoTime();
             do {

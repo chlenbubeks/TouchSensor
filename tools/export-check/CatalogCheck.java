@@ -125,7 +125,7 @@ public final class CatalogCheck {
                                         "app",
                                         "TouchSensor",
                                         "version",
-                                        "1.7",
+                                        "1.71",
                                         "language",
                                         ru ? "ru" : "en",
                                         "common",

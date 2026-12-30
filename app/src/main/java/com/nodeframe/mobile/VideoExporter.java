@@ -79,7 +79,7 @@ public final class VideoExporter {
                       ExportProgress exportProgress, Timeline timeline, Listener listener) {
         ExportSettings settings = new ExportSettings(project.width, project.height, project.frameRate,
                 options.codec, options.bitrateBitsPerSecond, options.includeAudio, options.stillDurationMs,
-                options.optimized, options.suspendNodePreviews, options.turbo);
+                options.optimized, options.suspendNodePreviews, options.turbo,options.copySource);
         start(plan, program, destination, settings, project, audio, exportProgress, timeline, listener);
     }
 
@@ -176,7 +176,6 @@ public final class VideoExporter {
             Transformer.Builder builder = new Transformer.Builder(context)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
                     .setVideoMimeType(settings.codec.mimeType)
-                    .setEncoderFactory(encoderFactory)
                     .setPortraitEncodingEnabled(settings.hasCustomSize() && settings.width < settings.height)
                     .setUsePlatformDiagnostics(false)
                     .addListener(new Transformer.Listener() {
@@ -207,11 +206,26 @@ public final class VideoExporter {
                                 fail(job, exportError(settings, exception));
                         }
                     });
+            if(job.advanced==null || !job.advanced.copyingVideo()) builder.setEncoderFactory(encoderFactory);
             if (job.advanced != null) {
                 if (job.advanced.usesSurface()) {
-                    builder.setVideoFrameProcessorFactory(new androidx.media3.effect.DefaultVideoFrameProcessor.Factory.Builder()
+                    var processors=new androidx.media3.effect.DefaultVideoFrameProcessor.Factory.Builder()
                             .setSdrWorkingColorSpace(androidx.media3.effect.DefaultVideoFrameProcessor.WORKING_COLOR_SPACE_ORIGINAL)
-                            .build());
+                            .build();
+                    if(job.advanced.windowInput()){
+                        // Android normally has a MediaCodec producer setting buffer geometry.
+                        // Here EGL is the producer. Size the SurfaceTexture before connecting it.
+                        builder.setVideoFrameProcessorFactory((ctx,debug,color,auto,executor,listener)->{
+                            var processor=processors.create(ctx,debug,color,auto,executor,listener);
+                            try{
+                                processor.setInputDefaultBufferSize(settings.width,settings.height);
+                                return processor;
+                            }catch(RuntimeException failure){
+                                processor.release();
+                                throw failure;
+                            }
+                        });
+                    }else builder.setVideoFrameProcessorFactory(processors);
                 }
                 builder.setAssetLoaderFactory(job.advanced.assetLoaderFactory());
                 job.transformer = builder.build();
@@ -327,6 +341,10 @@ public final class VideoExporter {
         return active != null;
     }
 
+    String detail(){
+        return active==null || active.advanced==null || active.transformer==null ? null : active.advanced.detail();
+    }
+
     public int getProgress() {
         if (active == null) {
             return -1;
@@ -340,7 +358,7 @@ public final class VideoExporter {
         if (frames.frame > 0 && frames.totalFrames > 0) {
             return (int) Math.min(99, frames.frame * 100d / frames.totalFrames);
         }
-        if (active.advanced != null) {
+        if (active.advanced != null && (!active.advanced.copyingVideo() || active.transformer==null)) {
             return active.advanced.getProgress();
         }
         if (active.transformer == null) {
@@ -448,13 +466,16 @@ public final class VideoExporter {
             if (output == null) {
                 throw new IOException("Destination is unavailable");
             }
-            byte[] buffer = new byte[64 * 1024];
-            long copiedBytes = 0;
+            byte[] buffer = new byte[256 * 1024];
+            long copiedBytes = 0, nextNotice = 0;
             int read;
             while (!job.cancelled && (read = input.read(buffer)) != -1) {
                 output.write(buffer, 0, read);
                 copiedBytes += read;
-                job.exportProgress.copying(copiedBytes, totalBytes);
+                if(copiedBytes>=nextNotice || copiedBytes==totalBytes){
+                    job.exportProgress.copying(copiedBytes,totalBytes);
+                    nextNotice=copiedBytes+(1L<<20);
+                }
             }
         }
         if (!job.cancelled) Log.i(TAG, "savedBytes=" + totalBytes

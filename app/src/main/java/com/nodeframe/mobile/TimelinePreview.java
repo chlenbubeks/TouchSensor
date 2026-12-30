@@ -22,7 +22,7 @@ final class TimelinePreview {
     private PreviewSheet sheet;
     private final Runnable step = this::prepareOne;
     private boolean queued, working, streaming;
-    boolean automatic, waiting;
+    boolean automatic, waiting, preparedPlayback;
     int choice, diskMB;
     private int waitingAt;
     private long lastInput, lastReport;
@@ -219,6 +219,7 @@ final class TimelinePreview {
             if (waiting && a.hasWindowFocus()) {
                 waiting = false;
                 update();
+                preparedPlayback=true;
                 a.toggle();
             }
             return;
@@ -294,6 +295,10 @@ final class TimelinePreview {
     }
 
     /** Worker only. The ordinary live viewer takes over whenever the spool misses. */
+    Bitmap resident(PreviewProfile key,int frame){
+        return current(key) && store.profile==key ? store.resident(frame) : null;
+    }
+
     Bitmap read(PreviewProfile key, int frame) {
         if (!current(key) || store.profile != key) return null;
         PreviewStore.Problem before = store.problem;

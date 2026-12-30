@@ -263,7 +263,7 @@ final class TimelineRenderer implements AutoCloseable {
         prepare(t);
         preferScreen = true;
         try {
-            return render(t, at, w, h);
+            return monitorFrame(t,at,w,h);
         } finally {
             preferScreen = false;
         }
@@ -281,7 +281,7 @@ final class TimelineRenderer implements AutoCloseable {
         }
         long bytes = 4L * w * h;
         long capacity = EngineOptions.Frames.budget() / bytes;
-        if (capacity == 0 || export) return render(t, at, w, h);
+        if (capacity == 0 || export) return monitorFrame(t,at,w,h);
         int key = at >= heldFrom && at < heldUntil ? heldFrom : at;
         Bitmap cached = screens.get("monitor", key, w, h);
         if (cached != null) {
@@ -292,7 +292,7 @@ final class TimelineRenderer implements AutoCloseable {
         // than the budget. While looping retain the first window, with no duplicate decoded copy.
         preferScreen = loop != null && loop.contains(at);
         try {
-            Bitmap picture = render(t, at, w, h);
+            Bitmap picture = monitorFrame(t,at,w,h);
             if (sounds == audio.loadedSources() && (!preferScreen || at - loop.first() < capacity)) {
                 int n = schedule.run(at, Math.min(MAX, at + t.fps * 4));
                 heldFrom = at;
@@ -303,6 +303,28 @@ final class TimelineRenderer implements AutoCloseable {
         } finally {
             preferScreen = false;
         }
+    }
+
+    private Bitmap monitorFrame(Timeline t,int at,int w,int h)throws IOException {
+        // These two clients borrow immutable pictures. Never hand one to the encoder,
+        // a tracking tool or a downstream effect that mutates/recycles its input.
+        if(!export && schedule!=null){
+            JSONObject c=VideoLane.alone(schedule,at);
+            if(c!=null && !c.has("bands") && directLayer(c,at,w,h,t.fps,null)){
+                Bitmap raw=rawFrame(c,at,t.fps,w,h,t.data.optInt("proxy"),null);
+                if(!raw.hasAlpha()){
+                    if(raw.getWidth()==w && raw.getHeight()==h)return raw;
+                    Bitmap result=blank(w,h);
+                    result.eraseColor(Color.BLACK);
+                    int clock=local(c,at)+c.optInt("timeOffset");
+                    place(raw,result,c.optBoolean("fit"),value(c,"cropX",.5f,clock,null),
+                            value(c,"cropY",.5f,clock,null));
+                    result.setHasAlpha(false);
+                    return result;
+                }
+            }
+        }
+        return render(t,at,w,h);
     }
 
     private Bitmap renderUntil(Timeline t, int at, int w, int h, boolean transparent,
@@ -404,7 +426,15 @@ final class TimelineRenderer implements AutoCloseable {
         return result;
     }
 
-    private static boolean directLayer(JSONObject c, int at, int w, int h, int fps, float[] levels) {
+    VideoLane videoLane(Timeline t,int at,int w,int h) {
+        prepare(t);
+        JSONObject c=VideoLane.alone(schedule,at);
+        if(c==null)return null;
+        float[] bands=c.has("bands")?audio.bands(t,at,schedule.audio):null;
+        return VideoLane.frame(c,at,w,h,t.fps,bands);
+    }
+
+    static boolean directLayer(JSONObject c, int at, int w, int h, int fps, float[] levels) {
         String kind = c.optString("kind");
         if (!("video".equals(kind) || "image".equals(kind) || "solid".equals(kind))
                 || c.has("nodes") || c.has("colorGrade") || c.has("masks")

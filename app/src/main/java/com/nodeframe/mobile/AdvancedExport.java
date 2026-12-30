@@ -92,23 +92,51 @@ final class AdvancedExport implements AutoCloseable {
 
     private GraphDocument.RenderPlan candidate;
     private volatile GraphDocument.RenderPlan surface;
+    private volatile boolean window;
+    private String graphMovie;
+    private volatile String copy;
     private final AtomicBoolean pendingThumbnail = new AtomicBoolean();
     private long lastThumbnailNs = Long.MIN_VALUE;
 
-    String renderStats() { return surface == null ? renderStats : " path=android-surface"; }
+    private volatile boolean gpuActive;
+    private volatile boolean retried;
+    boolean copyingVideo(){return copy!=null;}
+    boolean windowInput(){return window;}
+
+    String detail(){
+        if(copy!=null)return tr("Original video · no re-encode","Исходное видео · без перекодирования");
+        if(surface!=null)return tr("GPU · Nodes","GPU · ноды");
+        if(window && gpuActive)return tr("GPU · direct video","GPU · прямое видео");
+        if(retried)return tr("Compatibility renderer · retry","Совместимый рендер · повтор");
+        return window ? tr("Compositor","Композиция") : null;
+    }
+
+    String renderStats() { return copy!=null ? " path=original-packets" : surface == null ? renderStats : " path=android-surface"; }
 
     void considerSurface(GraphDocument.RenderPlan plan) {
         EngineOptions options = EngineOptions.current;
+        if (project!=null && animated && settings.useOptimizedProcessing() && EngineOptions.direct()) {
+            if(cut==null && VideoLane.plainGraph(plan) && plan.uri.equals(program.firstVideo)){
+                graphMovie=plan.uri;
+                window=true;
+            } else if (cut!=null && settings.turbo) {
+                window=cut.ordered().stream().anyMatch(c->cut.enabled(Timeline.track(c)) && VideoLane.plain(c));
+            }
+        }
         if (options.surfaces && options.mode == EngineOptions.AUTO && options.decoder != EngineOptions.SOFTWARE
                 && settings.useOptimizedProcessing() && cut == null && project != null && animated
                 && SurfaceExport.supports(plan) && plan.uri.equals(program.firstVideo)) candidate = plan;
     }
 
-    boolean usesSurface() { return surface != null; }
+    boolean usesSurface() { return surface != null || window || copy!=null; }
 
     synchronized boolean retryWithBitmaps() {
-        if (surface == null || closed.get()) return false;
+        if (!usesSurface() || closed.get()) return false;
         surface = null;
+        copy=null;
+        window=false;
+        renderStats="";
+        retried=true;
         progress = 0;
         exportProgress.restartRendering();
         return true;
@@ -187,7 +215,14 @@ final class AdvancedExport implements AutoCloseable {
                 }
                 if (cut == null) session = new TopProgram.Session(context, true, indexedVideo, optimized);
                 prepareTimeline();
-                if (candidate != null && SurfaceExport.matches(context, candidate, project, closed::get)) {
+                if (window && settings.copySource) {
+                    String original=cut==null?graphMovie:VideoLane.original(cut);
+                    if(SurfaceExport.copyable(context,original,settings,project,closed::get)){
+                        copy=original;
+                        window=false;
+                    }
+                }
+                if (copy==null && !window && candidate != null && SurfaceExport.matches(context, candidate, project, closed::get)) {
                     surface = candidate;
                 }
                 totalFrames = project == null ? Math.max(1, Math.round(frameRate * (durationUs / 1_000_000f)))
@@ -224,8 +259,12 @@ final class AdvancedExport implements AutoCloseable {
             sceneHeight = height = project.height;
             if (cut != null) {
                 TimelineAudio sound = new TimelineAudio(context);
-                for (org.json.JSONObject c : cut.ordered()) {
-                    if (Timeline.track(c) < 0 && cut.enabled(Timeline.track(c))) sound.load(c, closed::get);
+                boolean analyze=VideoLane.needsAnalysis(cut);
+                if(settings.includeAudio || analyze){
+                    for (org.json.JSONObject c : cut.ordered()) {
+                        if (Timeline.track(c) < 0 && cut.enabled(Timeline.track(c)))
+                            sound.load(c,closed::get,analyze);
+                    }
                 }
                 editorRenderer = new TimelineRenderer(context, sound, true, closed::get);
                 editorRenderer.prepare(cut);
@@ -368,8 +407,21 @@ final class AdvancedExport implements AutoCloseable {
     }
 
     Composition composition() {
+        if(copy!=null){
+            // Retain the source packets only. Sound still follows the project's independent mix.
+            EditedMediaItem source=new EditedMediaItem.Builder(MediaItem.fromUri(copy))
+                    .setRemoveAudio(true).setDurationUs(durationUs).build();
+            EditedMediaItemSequence movie=new EditedMediaItemSequence.Builder(source).build();
+            Composition.Builder builder=projectAudio==null ? new Composition.Builder(movie)
+                    : new Composition.Builder(movie,audioSequence(projectAudio,durationUs));
+            exportProgress.phase(ExportProgress.Phase.ENCODING);
+            return builder.setTransmuxVideo(true).build();
+        }
+        boolean gl=window;
         GraphDocument.RenderPlan route = surface;
-        MediaItem item = route != null ? MediaItem.fromUri(route.uri) : new MediaItem.Builder().setUri(FRAME_SOURCE)
+        MediaItem item = route != null ? MediaItem.fromUri(route.uri)
+                : gl ? new MediaItem.Builder().setUri(FRAME_SOURCE).setMimeType(settings.codec.mimeType).build()
+                : new MediaItem.Builder().setUri(FRAME_SOURCE)
                 .setImageDurationMs(Math.max(1L, (durationUs + 999L) / 1_000L))
                 .setMimeType(MimeTypes.IMAGE_RAW).build();
         EditedMediaItem.Builder frames = new EditedMediaItem.Builder(item)
@@ -383,7 +435,7 @@ final class AdvancedExport implements AutoCloseable {
             private long framesConsumed;
 
             @Override public Matrix getMatrix(long timestampUs) {
-                if (!closed.get() && timestampUs > lastTimestampUs) {
+                if (!gl && !closed.get() && timestampUs > lastTimestampUs) {
                     lastTimestampUs = timestampUs;
                     if (route != null) {
                         onSurfaceFrame(Math.min(totalFrames, ++framesConsumed), timestampUs);
@@ -527,6 +579,9 @@ final class AdvancedExport implements AutoCloseable {
 
     private final class FrameLoader implements AssetLoader {
         private final Listener listener;
+        private final boolean gl=window;
+        private volatile boolean detached;
+        private boolean stopped(){return detached || closed.get() || gl&&!window;}
         private long renderNs;
         private long previewNs;
         private long retries;
@@ -556,24 +611,86 @@ final class AdvancedExport implements AutoCloseable {
         }
 
         @Override public void release() {
-            close();
+            detached=true;
+            // Keep the session and the mixed audio alive until retry or final job cleanup.
+            if(!gl)close();
+        }
+
+        private void feedWindow(SampleConsumer consumer) throws IOException,InterruptedException {
+            long start=System.nanoTime();
+            int fps=project.frameRate;
+            Semaphore ready=new Semaphore(0);
+            consumer.setOnInputSurfaceReadyListener(ready::release);
+            for(int i=0;!ready.tryAcquire(20,TimeUnit.MILLISECONDS);i++){
+                if(stopped())return;
+                if(i>=300)throw new IOException("Video pipeline did not connect");
+            }
+            if(stopped())return;
+            try(WindowBridge bridge=new WindowBridge(context,consumer.getInputSurface(),this::stopped)){
+                bridge.start();
+                for(long first=0;first<totalFrames&&!stopped();){
+                    int run=cut==null?1:editorRenderer.runLength(cut,(int)first,
+                            (int)Math.min(totalFrames,first+fps));
+                    long timestamp=first*1_000_000L/fps;
+                    VideoLane lane=cut==null?new VideoLane(graphMovie,timestamp/1000*1000,false,.5f,.5f)
+                            :editorRenderer.videoLane(cut,(int)first,width,height);
+                    gpuActive=bridge.prepare(lane,width,height,cut==null);
+                    if(!gpuActive){
+                        if(cut==null)throw new IOException("Movie surface unavailable");
+                        // Transitions, titles, effects and overlaps use the complete compositor.
+                        Bitmap b=frame(timestamp,first);
+                        try {bridge.image(b);} finally {b.recycle();}
+                    }
+                    for(long end=first+run;first<end;first++){
+                        long pts=first*1_000_000L/fps;
+                        long limit=System.nanoTime()+6_000_000_000L;
+                        while(!stopped() && (consumer.getPendingVideoFrameCount()>=3 ||
+                                !consumer.registerVideoFrame(pts))){
+                            if(System.nanoTime()>limit)throw new IOException("Encoder input stalled");
+                            Thread.sleep(1);
+                        }
+                        if(stopped())return;
+                        exportProgress.rendering(first+1,totalFrames);
+                        bridge.present(pts,exportProgress,first+1,totalFrames);
+                        progress=(int)Math.min(99,(first+1)*100d/totalFrames);
+                    }
+                }
+                if(stopped())return;
+                renderStats=" path=video-window directFrames="+bridge.direct+" bitmapUploads="+bridge.uploads
+                        +" submitMs="+(System.nanoTime()-start)/1_000_000;
+                exportProgress.phase(ExportProgress.Phase.ENCODING);
+                consumer.signalEndOfVideoInput();
+            }
         }
 
         private void queueFrames() {
             try {
+                // A decoded movie track uses registered Surface frames. In Media3 1.6
+                // VIDEO_RAW selects texture IDs instead, which would bypass Surface registration.
                 Format format = new Format.Builder().setWidth(width).setHeight(height)
-                        .setFrameRate(frameRate).setSampleMimeType(MimeTypes.IMAGE_RAW)
-                        .setColorInfo(ColorInfo.SRGB_BT709_FULL).build();
+                        .setFrameRate(frameRate).setSampleMimeType(gl ? settings.codec.mimeType : MimeTypes.IMAGE_RAW)
+                        .setColorInfo(gl ? ColorInfo.SDR_BT709_LIMITED : ColorInfo.SRGB_BT709_FULL).build();
                 listener.onTrackAdded(format, SUPPORTED_OUTPUT_TYPE_DECODED);
                 SampleConsumer consumer = null;
-                while (!closed.get() && consumer == null) {
+                while (!stopped() && consumer == null) {
                     consumer = listener.onOutputFormat(format);
                     if (consumer == null) {
                         Thread.sleep(waitMs);
                     }
                 }
-                if (consumer == null || closed.get()) {
+                if (consumer == null || stopped()) {
                     return;
+                }
+                if(gl){feedWindow(consumer);return;}
+                if(retried && cut!=null){
+                    // Rewind stateful effects and reader clocks on their own worker. Keep the
+                    // immutable document and the already verified PCM cache for the retry.
+                    TimelineAudio sound=editorRenderer.audio;
+                    editorRenderer.close();
+                    editorRenderer=new TimelineRenderer(context,sound,true,closed::get);
+                    editorRenderer.prepare(cut);
+                    if(!settings.turbo)editorRenderer.video.streaming(false);
+                    exportProgress.restartRendering();
                 }
                 long started = System.nanoTime();
                 if (cut != null) {
@@ -602,7 +719,7 @@ final class AdvancedExport implements AutoCloseable {
                 } else {
                     if (!queueFrame(consumer, 0, 1, 0)) return;
                 }
-                if (!closed.get()) {
+                if (!stopped()) {
                     if (animated) progress = 99;
                     long elapsed = System.nanoTime() - started;
                     // Report once per completed job. Do not retain source paths or per-frame events.
@@ -615,11 +732,11 @@ final class AdvancedExport implements AutoCloseable {
                     consumer.signalEndOfVideoInput();
                 }
             } catch (ExportException error) {
-                if (!closed.get()) {
+                if (!stopped()) {
                     listener.onError(error);
                 }
             } catch (IOException | InterruptedException | RuntimeException | OutOfMemoryError error) {
-                if (!closed.get()) {
+                if (!stopped()) {
                     listener.onError(ExportException.createForAssetLoader(error, ExportException.ERROR_CODE_IO_UNSPECIFIED));
                 }
             }

@@ -1,4 +1,16 @@
-# TouchSensor 1.65 rendering engine
+# TouchSensor 1.71 rendering engine
+
+## Ordinary playback and MP4 in 1.71
+
+The Auto engine with Android decoding enables direct video on API 28 and newer. The switch is independent of the experimental node effects path. Device support, a single local content video, SDR, square pixels and valid timestamps are required. The normal Timeline MP4 path uses the parallel setting. A plain Movie File In graph can use optimized export. HDR, PNG and checkpoint delivery keep their own output pipelines.
+
+WindowDecoder streams access units, keeps one future output and compares timestamps against the submitted packets. It selects the closest presentation time on the existing millisecond clock, choosing the later picture on ties. Seeking back or across a gap of over one second starts from the previous sync sample. Only a new winning picture is latched. Missing samples, unsupported profiles and clock inconsistencies cause a fallback. A compositing reader can use the same clock with a bitmap target and defer building the full sample table. The ordinary paused retriever skips the initial index scan.
+
+VideoLane checks the immutable schedule for each frame, including both sides of a transition. WindowBridge applies orientation and project framing in GL. A TextureView beneath the existing monitor handles live playback. Prepared playback keeps its spool. Ordinary playback checks resident pictures before the GPU and retains the disk spool for fallback. Interactive editing and scopes keep a bitmap monitor. Matching opaque preview pictures can be borrowed read-only. Consumer-owned output images are always separate.
+
+The Media3 loader registers every project PTS and limits pending input. The EGL window connects after the processor has its buffer geometry and surface ready. An overlay or effect can upload a full composited picture at the same clock. Occasional small progress thumbnails are read back. A failed surface export can retry once with a reset compositor and the retained audio mix. For compressed reuse, the exporter separately verifies timestamps, dimensions, sample aspect, rotation, codec, duration and first sync sample. A manual Timeline bitrate disables reuse. Node projects require automatic bitrate. A silent export of plain clips can skip audio decoding. An unmodified unity stereo block is copied directly, preserving all PCM values.
+
+Logcat under TouchSensorExport reports the encoder, frames and mux time. Look for path=original-packets or path=video-window with directFrames and bitmapUploads. Check the encoder field when confirming passthrough. Compare complete jobs with identical source, resolution, project FPS, sound, output folder and thermal state.
 
 ## Playback and export in 1.64
 

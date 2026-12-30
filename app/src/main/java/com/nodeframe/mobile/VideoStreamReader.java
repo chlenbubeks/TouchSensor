@@ -43,7 +43,7 @@ final class VideoStreamReader implements AutoCloseable {
                 || profile == MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedHigh;
     }
 
-    private static boolean sdr(MediaFormat f) {
+    static boolean sdr(MediaFormat f) {
         int transfer = field(f, MediaFormat.KEY_COLOR_TRANSFER, 0);
         int standard = field(f, MediaFormat.KEY_COLOR_STANDARD, 0);
         return (transfer == 0 || transfer == MediaFormat.COLOR_TRANSFER_SDR_VIDEO)

@@ -1875,7 +1875,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         dismissSettings();
         LinearLayout content = dialogContent(tr("Rendering engine", "Движок рендера"));
         EngineOptions current = EngineOptions.current;
-        int[] next = {current.mode, current.decoder, current.cache, current.surfaces ? 1 : 0};
+        int[] next = {current.mode, current.decoder, current.cache, current.surfaces ? 1 : 0, EngineOptions.directVideo ? 1 : 0};
         addChoiceProperty(content, tr("Effects", "Эффекты"), new String[]{
                 tr("Auto · Vulkan + CPU", "Авто · Vulkan + CPU"),
                 tr("High precision · Vulkan FP16", "Высокая точность · Vulkan FP16"),
@@ -1887,7 +1887,11 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
                 tr("Android only", "Только Android"), "FFmpeg 7.1.6"}, current.decoder, v -> next[1] = v);
         addRow(content, label(tr("FFmpeg reads local clips including ProRes, DNxHD and FFV1. Auto prefers Android for video and FFmpeg for stereo Timeline audio.",
                 "FFmpeg читает локальные файлы, включая ProRes, DNxHD и FFV1. В авторежиме для видео первым используется Android, для стереозвука Timeline — FFmpeg."), 12, false), 5, -2);
-        setting(content, tr("Direct GPU export · beta", "Прямой экспорт через GPU · бета"),
+        setting(content, tr("Direct video · preview and export", "Прямое видео · просмотр и экспорт"),
+                EngineOptions.directVideo, (v, checked) -> next[4] = checked ? 1 : 0);
+        addRow(content, label(tr("Auto keeps plain SDR video on the GPU. Disable if your decoder shows incorrect colors or orientation.",
+                "В авторежиме обычные SDR-клипы остаются на GPU. Отключи при ошибках цвета или поворота."), 12, false), 4, -2);
+        setting(content, tr("GPU export for node effects · beta", "GPU-экспорт эффектов нод · бета"),
                 current.surfaces, (view, checked) -> next[3] = checked ? 1 : 0);
         addRow(content, label(tr("Auto + optimized export only. One SDR video with matching timing and size can pass through Android surfaces. Color rounding may differ.",
                 "Для авторежима и оптимизированного экспорта. Один SDR-ролик с тем же размером и таймингом можно передать через Android Surface. Округление цветов может отличаться."), 12, false), 4, -2);
@@ -1898,7 +1902,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         addRow(content, label(tr("The cache uses at most one sixth of the app heap. Changes restart the editor.",
                 "Кэш занимает до одной шестой лимита памяти приложения. Настройки применятся с перезапуском редактора."), 12, false), 5, -2);
         addRow(content, button(tr("Apply", "Применить"), true, false, () -> {
-            if (current.mode == next[0] && current.decoder == next[1] && current.cache == next[2] && current.surfaces == (next[3] != 0)) {
+            if (current.mode == next[0] && current.decoder == next[1] && current.cache == next[2] && current.surfaces == (next[3] != 0) && EngineOptions.directVideo == (next[4] != 0)) {
                 dismissSettings();
                 return;
             }
@@ -1909,7 +1913,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             }
             flushLiveChanges();
             preferences.edit().putInt("pipeline", next[0]).putInt("decoder", next[1])
-                    .putInt("framesMB", next[2]).putBoolean("directSurfaces", next[3] != 0).apply();
+                    .putInt("framesMB", next[2]).putBoolean("directSurfaces", next[3] != 0).putBoolean("videoSurfaces",next[4]!=0).apply();
             EngineOptions.load(this);
             dismissSettings();
             recreate();

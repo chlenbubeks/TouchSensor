@@ -30,7 +30,7 @@ for(const [name,value] of Object.entries(packed.files)){
   const file=path.join(root,name.startsWith('SKILL')?'':name.includes('.touchsensor.')?'examples':'docs',name);
   assert.ok(fs.readFileSync(file).equals(Buffer.from(value,'base64')),name);
 }
-assert.equal(packed.version,'1.7');
+assert.equal(packed.version,'1.71');
 assert.equal(Object.keys(packed.files).length,15);
 assert.ok(packed.files['pulse-cut.touchsensor.zip']);
 assert.ok(fs.readFileSync(path.join(root,'docs/north-ridge.png')).equals(Buffer.from(packed.poster,'base64')));

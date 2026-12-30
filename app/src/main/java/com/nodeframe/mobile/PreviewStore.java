@@ -188,6 +188,12 @@ final class PreviewStore implements AutoCloseable {
         }
     }
 
+    Bitmap resident(int at) {
+        Map.Entry<Integer,Picture> entry=pictures.floorEntry(at);
+        if(entry==null || at>=entry.getValue().until())return null;
+        return memory.get("review",entry.getKey(),profile.width(),profile.height());
+    }
+
     Bitmap get(int at) {
         Map.Entry<Integer, Picture> entry = pictures.floorEntry(at);
         if (entry == null || at >= entry.getValue().until()) return null;

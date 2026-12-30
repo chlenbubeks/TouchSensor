@@ -8,6 +8,8 @@ import java.util.Map;
 
 public final class MediaExtractor {
     int pos;
+    public static long[] times;
+    public static int advances;
 
     public void setDataSource(Context c, Uri u, Map<String, String> headers) {}
 
@@ -22,6 +24,7 @@ public final class MediaExtractor {
     public void selectTrack(int index) {}
 
     public long getSampleTime() {
+        if (times!=null) return pos<times.length ? times[pos] : -1;
         return pos * 1000000L / MediaMetadataRetriever.fps;
     }
 
@@ -30,6 +33,11 @@ public final class MediaExtractor {
     }
 
     public void seekTo(long pts, int mode) {
+        if(times!=null){
+            pos=0;
+            while(pos+15<times.length && times[pos+15]<=pts)pos+=15;
+            return;
+        }
         pos = (int) ((pts * MediaMetadataRetriever.fps + 999999L) / 1000000L) / 15 * 15;
     }
 
@@ -38,6 +46,7 @@ public final class MediaExtractor {
     }
 
     public boolean advance() {
+        advances++;
         return ++pos < MediaMetadataRetriever.frames;
     }
 

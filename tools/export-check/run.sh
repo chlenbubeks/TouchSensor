@@ -25,6 +25,10 @@ done
 # Test the streaming loop with deterministic packet and GL doubles, separate from other fixtures.
 javac -cp "$out/check:$cp" -d "$out/stream" stream/android/media/*.java stream/*.java
 java -Xmx512m -cp "$out/stream:$out/check:$cp" com.nodeframe.mobile.StreamCheck
+java -Xmx512m -cp "$out/stream:$out/check:$cp" com.nodeframe.mobile.WindowCheck
+java -Xmx512m -Djava.io.tmpdir="$out" -cp "$out/stream:$out/check:$cp" com.nodeframe.mobile.GraphVideoProbe
+java -Xmx512m -Djava.io.tmpdir="$out" -cp "$out/stream:$out/check:$cp" com.nodeframe.mobile.WindowAudio
+java -Xmx512m -Djava.io.tmpdir="$out" -cp "$out/stream:$out/check:$cp" com.nodeframe.mobile.PlainMonitor
 java -Xms128m -Xmx128m -cp "$out/check:$cp" com.nodeframe.mobile.DecodeAudit > "$out/small.tsv"
 awk -F '\t' '$1=="4K" && $9==30 && $11==30 {pass=1} END{exit !pass}' "$out/small.tsv"
 mapfile -t queue < <(find queue -name '*.java' -print)

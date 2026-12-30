@@ -74,6 +74,8 @@ public final class TimelineActivity extends Activity {
     TimelineAudio sound;
     TimelineRenderer renderer;
     TimelineMonitor monitor;
+    ViewerSurface viewer;
+    boolean copyOriginal=true;
     TimelineTools tools;
     final EditLab lab=new EditLab(this);
     final ClipSpeedPanel clipSpeed = new ClipSpeedPanel(this);
@@ -145,6 +147,7 @@ public final class TimelineActivity extends Activity {
             hevc = saved.getBoolean("hevc");
             noAudio = saved.getBoolean("silent");
             exportBitrate = saved.getInt("mbps", 12);
+            copyOriginal=saved.getBoolean("copyVideo",true);
         }
         frame = Math.min(frame, project.duration() - 1);
         sound = new TimelineAudio(this);
@@ -203,6 +206,7 @@ public final class TimelineActivity extends Activity {
         b.putBoolean("hevc", hevc);
         b.putBoolean("silent", noAudio);
         b.putInt("mbps", exportBitrate);
+        b.putBoolean("copyVideo",copyOriginal);
     }
 
     @Override
@@ -253,6 +257,7 @@ public final class TimelineActivity extends Activity {
         io.shutdownNow();
         worker.execute(
                 () -> {
+                    if (viewer != null) viewer.closeBridge();
                     if (preview != null) preview.close();
                     if (renderer != null) renderer.close();
                 });
@@ -486,7 +491,8 @@ public final class TimelineActivity extends Activity {
         stack = layout(false);
         weight(body, stack);
         monitor = new TimelineMonitor(this);
-        stack.addView(monitor, new LinearLayout.LayoutParams(-1, 0, 1));
+        viewer=new ViewerSurface(this,monitor);
+        stack.addView(viewer.layer, new LinearLayout.LayoutParams(-1, 0, 1));
         divider = grip(false);
         stack.addView(divider, -1, dp(10));
         dock = layout(true);
@@ -1134,10 +1140,12 @@ public final class TimelineActivity extends Activity {
     void pause() {
         if (preview != null) preview.interrupt();
         boolean restorePreview = playing;
+        if(preview!=null)preview.preparedPlayback=false;
         // A paused monitor may never request another frame (fixed quality, background or
         // export panel). Release the codec on its owner without waiting on the UI thread.
         if (playing && !destroyed) {
             worker.execute(() -> {
+                viewer.closeBridge();
                 if (renderer != null) renderer.video.streaming(false);
             });
         }
@@ -1270,22 +1278,33 @@ public final class TimelineActivity extends Activity {
         CutFocus aim=monitor.focus;
         WarpEditor warp = monitor.warp;
         String solo=warp==null?"":warp.solo();
+        Surface sink=playRequest && normalMonitor && editing==null && aim==null && warp==null
+                && monitor.audition==null ? viewer.output(quality,displayEdge) : null;
+        boolean preferGpu=sink!=null && !preview.preparedPlayback && project.data.optInt("proxy")==0;
         worker.execute(
                 () -> {
                     long renderStart=System.nanoTime();
                     Bitmap result = null;
                     String issue = "";
-                    boolean cached = false;
+                    boolean cached = false, direct=false, disk=!preferGpu;
                     try {
                         Timeline snapshot = previewDocument(model, rev);
                         int[] size = auto ? frozenSettings.previewSize(displayEdge)
                                 : new int[] {quality.width(), quality.height()};
                         if (normalMonitor && editing == null && aim == null && warp == null
                                 && (playRequest || !auto || previewWidth == 640)) {
-                            result = preview.read(quality, at);
-                            cached = result != null;
+                            // Keep prepared playback and RAM hits instant. During ordinary
+                            // playback let the decoder stream before reading full JPEGs from disk.
+                            result=preferGpu?preview.resident(quality,at):preview.read(quality,at);
+                            if(result==null && sink!=null)
+                                direct=viewer.drawMovie(sink,renderer,snapshot,at,size[0],size[1]);
+                            if(result==null && !direct && preferGpu){
+                                disk=true;
+                                result=preview.read(quality,at);
+                            }
+                            cached=result!=null;
                         }
-                        if (result == null) {
+                        if (result == null && !direct) {
                             renderer.video.streaming(playRequest && renderer.options.mode!=EngineOptions.COMPATIBLE);
                             JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
                             JSONObject isolated=solo.isEmpty()?null:snapshot.byId(solo);
@@ -1316,7 +1335,7 @@ public final class TimelineActivity extends Activity {
                     }
                     long nanos=System.nanoTime()-renderStart;
                     Bitmap rendered = result;
-                    boolean reused = cached;
+                    boolean reused = cached, sent=direct, prefetch=disk;
                     CutFraming framing=aim!=null&&aim.crop&&renderer!=null?renderer.lastFraming:null;
                     String error = issue;
                     main.post(
@@ -1337,12 +1356,15 @@ public final class TimelineActivity extends Activity {
                                         aim.overflowX=Math.max(0,framing.width()/rendered.getWidth()-1);
                                         aim.overflowY=Math.max(0,framing.height()/rendered.getHeight()-1);
                                     }
-                                    monitor.picture = rendered;
-                                    cut.picture(rendered, at);
+                                    monitor.direct = sent && viewer.current(sink);
+                                    if (!sent) {
+                                        monitor.picture = rendered;
+                                        cut.picture(rendered, at);
+                                    } else if (!monitor.direct) repeat=true;
                                     if (gallery != null && !playing && at == frame)
                                         gallery.observe(rendered, at);
                                     monitor.invalidate();
-                                    if (reused && playing && playRequest && !repeat)
+                                    if (reused && prefetch && playing && playRequest && !repeat)
                                         preview.prefetch(quality, at, loop, playGeneration);
                                 }
                                 if (repeat || !preview.current(quality)) request();
@@ -2339,8 +2361,16 @@ public final class TimelineActivity extends Activity {
                                     int rate = Integer.parseInt(v);
                                     if (rate < 1 || rate > 500) throw invalid();
                                     exportBitrate = rate;
+                                    copyOriginal=false;
                                     exportMenu();
                                 }));
+        if (EngineOptions.direct() && parallel) {
+            action((copyOriginal ? "✓ " : "") + tr("Reuse unchanged video · original bitrate",
+                    "Без перекодирования · исходный битрейт"),copyOriginal,()->{
+                copyOriginal=!copyOriginal;
+                exportMenu();
+            });
+        }
         action(
                 (noAudio ? "" : "✓ ") + tr("Audio tracks", "Аудиодорожки"),
                 !noAudio,
@@ -2452,7 +2482,7 @@ public final class TimelineActivity extends Activity {
                         5000,
                         true,
                         true,
-                        parallel);
+                        parallel,parallel && copyOriginal);
     }
 
     void showExport() {
@@ -2500,7 +2530,9 @@ public final class TimelineActivity extends Activity {
                         }
                         if (exportPreview != null && s.preview != null)
                             exportPreview.setImageBitmap(s.preview);
-                        progress.setText(
+                        if(s.phase==ExportProgress.Phase.ENCODING && s.frame==0 && s.message!=null)
+                            progress.setText(String.format(Locale.ROOT,"%d%%   ·   %s",Math.max(0,s.progress),s.message));
+                        else progress.setText(
                                 String.format(
                                         Locale.ROOT,
                                         "%d%%   ·   %d / %d%s   › %s",
