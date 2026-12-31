@@ -240,6 +240,7 @@ final class CutWorkspace {
     }
 
     void set(boolean portrait) {
+        RenderTrace.event(portrait?"cut.enter":"timeline.enter");
         if (active == portrait || a.destroyed) return;
         a.pause();
         if (a.full) a.fullscreen();
@@ -383,6 +384,7 @@ final class CutWorkspace {
     }
 
     void setLoop(CutLoop next) {
+        RenderTrace.event(next==null?"loop.clear":"loop.set");
         boolean playing = a.playing;
         a.pause();
         loop = next;

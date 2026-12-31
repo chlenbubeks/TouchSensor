@@ -67,10 +67,12 @@ final class ViewerSurface implements TextureView.SurfaceTextureListener {
                         ()->host.destroyed||target!=sink);
                 bridge.start();
             }
+            bridge.videoPolicy=renderer.video;
             if(!bridge.prepare(lane,w,h,false))return false;
             bridge.present(0,null,0,0);
             return current(sink);
         }catch(Exception unavailable){
+            RenderTrace.error("viewer.directFallback",unavailable);
             failed=sink;
             closeBridge();
             return false;
@@ -78,6 +80,7 @@ final class ViewerSurface implements TextureView.SurfaceTextureListener {
     }
 
     void closeBridge(){
+        updated=0;
         if(bridge!=null)bridge.close();
         bridge=null;
     }
@@ -87,7 +90,12 @@ final class ViewerSurface implements TextureView.SurfaceTextureListener {
         target=new Surface(tex);
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture tex,int w,int h){bw=0;}
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture tex){}
+    private volatile long updated;
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture tex){
+        if (!RenderTrace.recording() || !host.playing) { updated=0; return; }
+        RenderTrace.metric("play.textureInterval",updated,host.frame);
+        updated=RenderTrace.tick();
+    }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture tex){
         Surface old=target;
         target=null;

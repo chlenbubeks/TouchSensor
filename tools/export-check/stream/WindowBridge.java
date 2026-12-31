@@ -11,6 +11,7 @@ final class WindowBridge implements AutoCloseable {
     static final ArrayList<Long> output=new ArrayList<>();
     static final ArrayList<Boolean> video=new ArrayList<>();
     long direct,uploads;
+    IndexedExportVideo videoPolicy;
     boolean source;
     WindowBridge(Context app,Surface surface,BooleanSupplier stop){}
     void start(){output.clear();video.clear();}

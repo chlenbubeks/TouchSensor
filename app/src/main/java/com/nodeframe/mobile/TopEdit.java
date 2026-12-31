@@ -46,6 +46,16 @@ final class TopEdit {
         void draw(int[] pixels, int start, int y);
     }
 
+    Bitmap filtered(int operation, Plane src, Plane extra, float... params) {
+        if (!NativeRaster.canFilter(w * h)) return null;
+        int[] out = new int[w * h];
+        if (!NativeRaster.filter(operation, src.pixels, out, w, h,
+                extra == null ? null : extra.pixels, params)) return null;
+        Bitmap result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        result.setPixels(out, 0, w, 0, 0, w, h);
+        return result;
+    }
+
     Bitmap rows(boolean copy, Row draw) {
         int chunk = Math.min(h, Math.max(1, 65536 / w));
         int[] buf = new int[chunk * w];
@@ -166,6 +176,9 @@ final class TopEdit {
     // Two separable box passes in a bounded working buffer. Divide RGB by the window's
     // total alpha so translucent images do not pick up a dark edge from empty space.
     static void sweep(int[] in, int[] out, int n, int lines, int dx, int dy, int r) {
+        if ((dx == 1 && dy == n || dy == 1 && dx == lines) &&
+                NativeRaster.filter(NativeRaster.SWEEP, in, out, n, lines, null,
+                        dx == 1 ? 0 : 1, r)) return;
         int k = 2 * r + 1;
         for (int j = 0; j < lines; j++) {
             int base = j * dy, a = 0, rr = 0, g = 0, b = 0;
@@ -300,7 +313,7 @@ final class TopEdit {
         if (mode == 3) {
             float band = edge * v(5) * .5f, fade = Math.max(1, v(6) * edge);
             Plane soft = blur(amount);
-            return rows(
+            return ImpactRows.render(this,
                     true,
                     (row, i, y) -> {
                         for (int x = 0; x < w; x++) {
@@ -328,7 +341,18 @@ final class TopEdit {
             }
         }
         Plane in = new Plane(src);
-        return rows(
+        if (NativeRaster.canFilter(w * h)) {
+            float[] params = new float[4 + 2 * n];
+            params[0] = mode;
+            params[1] = cx;
+            params[2] = cy;
+            params[3] = n;
+            System.arraycopy(a, 0, params, 4, n);
+            System.arraycopy(b, 0, params, 4 + n, n);
+            Bitmap fast = filtered(NativeRaster.MOTION, in, null, params);
+            if (fast != null) return fast;
+        }
+        return ImpactRows.render(this,
                 false,
                 (row, j, y) -> {
                     for (int x = 0; x < w; x++) {
@@ -392,7 +416,9 @@ final class TopEdit {
         float dy = fill ? clamp(shiftY + jitterY, -my, my) : shiftY + jitterY;
         if (dx == 0 && dy == 0 && scale == 1 && sn == 0) return src;
         Plane in = new Plane(src);
-        return rows(
+        Bitmap fast = filtered(NativeRaster.CAMERA, in, null, cs, sn, scale, dx, dy, fill ? 1 : 0);
+        if (fast != null) return fast;
+        return ImpactRows.render(this,
                 false,
                 (buf, j, y) -> {
                     float u = halfX + (dx - cs * halfX - sn * (y - halfY)) / scale;
@@ -414,7 +440,7 @@ final class TopEdit {
                 fade = Math.max(1, v(3) * height),
                 amount = v(4);
         float padX = Math.max(0, (w - h * ratio) * .5f), padY = Math.max(0, (h - w / ratio) * .5f);
-        return rows(
+        return ImpactRows.render(this,
                 true,
                 (buf, j, y) -> {
                     float ny = Math.min(y + .5f, h - y - .5f);

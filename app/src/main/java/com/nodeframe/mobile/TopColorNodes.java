@@ -37,6 +37,14 @@ final class TopColorNodes {
             }
             if (red == 4 && green == 5 && blue == 6 && alpha == 7) return secondary;
         }
+        // Split-color looks only switch inputs, retaining each channel's bit position.
+        if ((red == 0 || red == 4) && (green == 1 || green == 5)
+                && (blue == 2 || blue == 6) && (alpha == 3 || alpha == 7)) {
+            int mask = (red == 4 ? 0xff0000 : 0) | (green == 5 ? 0xff00 : 0)
+                    | (blue == 6 ? 0xff : 0) | (alpha == 7 ? 0xff000000 : 0);
+            return transform(first, secondary, width, height,
+                    (left, right) -> (left & ~mask) | (right & mask));
+        }
         return transform(first, secondary, width, height, (left, right) ->
                 argb(channel(alpha, left, right), channel(red, left, right),
                         channel(green, left, right), channel(blue, left, right)));

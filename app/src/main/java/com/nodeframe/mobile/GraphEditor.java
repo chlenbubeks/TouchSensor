@@ -785,10 +785,12 @@ public final class GraphEditor extends View {
         String targetId = target.node.id;
         String reason = document.connectionError(source, targetId, target.index);
         if (reason != null) {
+            RenderTrace.event("graph.connect.invalid");
             listener.onConnectionRejected(reason);
             return false;
         }
         if (document.connect(source, targetId, target.index)) {
+            if(RenderTrace.recording())RenderTrace.event("graph.connect "+target.node.type.name()+" port="+target.index);
             listener.onGraphChanged();
         }
         updateSelection(targetId);

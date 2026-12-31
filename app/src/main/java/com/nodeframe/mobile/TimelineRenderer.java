@@ -46,6 +46,16 @@ final class TimelineRenderer implements AutoCloseable {
 
     TimelineRenderer(
             Context context, TimelineAudio sound, boolean export, BooleanSupplier stopped) {
+        this(context,sound,export,stopped,true);
+    }
+
+    // The private benchmark scene never writes proxies or prunes the editor's cache.
+    static TimelineRenderer benchmark(Context context, boolean video, BooleanSupplier stop) {
+        return new TimelineRenderer(context,new TimelineAudio(context),!video,stop,false);
+    }
+
+    private TimelineRenderer(Context context,TimelineAudio sound,boolean export,BooleanSupplier stopped,
+                             boolean maintainProxies) {
         app = context.getApplicationContext();
         audio = sound;
         this.export = export;
@@ -53,7 +63,7 @@ final class TimelineRenderer implements AutoCloseable {
         video = new IndexedExportVideo(app, stopped);
         video.streaming(export && options.mode != EngineOptions.COMPATIBLE);
         proxyDir = new File(app.getCacheDir(), "timeline-proxies");
-        if (!export) {
+        if (!export && maintainProxies) {
             proxyDir.mkdirs();
             prune();
         }
@@ -93,8 +103,22 @@ final class TimelineRenderer implements AutoCloseable {
         return frameFit(c,rawFrame(c,at,t.fps,w,h,0,bands),w,h,CutCue.clock(c,at),bands);
     }
 
+    // Written and sampled on the render worker, independently of debug recording.
+    long videoLoadNanos;
+
     private Bitmap rawFrame(
             JSONObject c, int frame, int fps, int w, int h, int proxy, float[] bands)
+            throws IOException {
+        boolean measure = !export && "video".equals(c.optString("kind"));
+        long loaded = measure ? System.nanoTime() : RenderTrace.tick();
+        try { return loadPicture(c,frame,fps,w,h,proxy,bands); }
+        finally {
+            if (measure) videoLoadNanos += System.nanoTime() - loaded;
+            RenderTrace.span("source",loaded);
+        }
+    }
+
+    private Bitmap loadPicture(JSONObject c,int frame,int fps,int w,int h,int proxy,float[] bands)
             throws IOException {
         String path = c.optString("uri"), kind = c.optString("kind");
         if (MotionClip.graphic(c))
@@ -132,6 +156,8 @@ final class TimelineRenderer implements AutoCloseable {
         long us = (long) sample * 1_000_000 / fps;
         String cachePath=profile + path;
         Bitmap raw = image ? stills.get(key) : seekCache.get(cachePath, us, edge, edge);
+        RenderTrace.flag(image?"image":"video");
+        if(raw!=null)RenderTrace.flag("sourceCache");
         File file = null;
         if (proxy > 0 && raw == null) {
             file =
@@ -141,6 +167,7 @@ final class TimelineRenderer implements AutoCloseable {
                                             key.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                                     + ".jpg");
             if (file.isFile()) raw = BitmapFactory.decodeFile(file.toString());
+            if(raw!=null)RenderTrace.flag("proxy");
         }
         if (raw == null) {
             if (image) raw = cover ? VideoPreview.decodeCoverImage(app, Uri.parse(path), w, h, false)
@@ -155,6 +182,7 @@ final class TimelineRenderer implements AutoCloseable {
                         movie = new MovieSource(app, Uri.parse(path), options.decoder);
                         fallback.put(path, movie);
                     }
+                    RenderTrace.flag("fallback");
                     raw = movie.at(us, cover ? movie.coverEdge(w, h, false) : edge);
                 }
                 if (raw != null && !preferScreen) seekCache.put(cachePath, us, edge, edge, raw);
@@ -286,6 +314,8 @@ final class TimelineRenderer implements AutoCloseable {
         Bitmap cached = screens.get("monitor", key, w, h);
         if (cached != null) {
             previewHits++;
+            RenderTrace.cacheHit();
+            RenderTrace.flag("monitorCache");
             return cached;
         }
         // Don't let sequential misses evict an entire loop just because it is one frame longer
@@ -312,19 +342,36 @@ final class TimelineRenderer implements AutoCloseable {
             JSONObject c=VideoLane.alone(schedule,at);
             if(c!=null && !c.has("bands") && directLayer(c,at,w,h,t.fps,null)){
                 Bitmap raw=rawFrame(c,at,t.fps,w,h,t.data.optInt("proxy"),null);
-                if(!raw.hasAlpha()){
-                    if(raw.getWidth()==w && raw.getHeight()==h)return raw;
-                    Bitmap result=blank(w,h);
-                    result.eraseColor(Color.BLACK);
-                    int clock=local(c,at)+c.optInt("timeOffset");
-                    place(raw,result,c.optBoolean("fit"),value(c,"cropX",.5f,clock,null),
-                            value(c,"cropY",.5f,clock,null));
-                    result.setHasAlpha(false);
-                    return result;
-                }
+                if (!raw.hasAlpha() && raw.getWidth()==w && raw.getHeight()==h) return raw;
+                Bitmap result=blank(w,h);
+                result.eraseColor(Color.BLACK);
+                long fitAt=RenderTrace.tick();
+                drawPlain(c, raw, result, at, w, h, null);
+                RenderTrace.span("place",fitAt);
+                result.setHasAlpha(false);
+                return result;
             }
         }
         return render(t,at,w,h);
+    }
+
+    // Android retriever frames can advertise alpha even on opaque video. Use the
+    // compositor's identical placement here without requesting the same frame twice.
+    private void drawPlain(JSONObject c, Bitmap raw, Bitmap result, int at, int w, int h, float[] levels) {
+        if (raw.getWidth() == w && raw.getHeight() == h) {
+            paint.setAlpha(255);
+            new Canvas(result).drawBitmap(raw, 0, 0, paint);
+        } else {
+            int clock = local(c, at) + c.optInt("timeOffset");
+            if (!raw.hasAlpha()) {
+                place(raw, result, c.optBoolean("fit"), value(c,"cropX",.5f,clock,levels),
+                        value(c,"cropY",.5f,clock,levels));
+            } else {
+                // Preserve Skia's two-stage premultiplied rounding for translucent edges.
+                Bitmap fitted = frameFit(c,raw,w,h,clock,levels);
+                new Canvas(result).drawBitmap(fitted, 0, 0, paint);
+            }
+        }
     }
 
     private Bitmap renderUntil(Timeline t, int at, int w, int h, boolean transparent,
@@ -332,7 +379,9 @@ final class TimelineRenderer implements AutoCloseable {
         beginPicture(t);
         TimelineFrames plan = stopBefore == null ? schedule : null;
         if (plan != null) plan.seek(at);
+        long audioAt=RenderTrace.tick();
         float[] levels = audio.bands(t, at, plan == null ? null : plan.audio);
+        RenderTrace.span("audioBands",audioAt);
         Bitmap result = blank(w, h);
         if (!transparent) result.eraseColor(Color.BLACK);
         // Drawing source-over on an opaque canvas cannot open transparent holes. Only an
@@ -348,6 +397,7 @@ final class TimelineRenderer implements AutoCloseable {
             if (c == stopBefore) return result;
             if (track(c) < 0 || !active(c, at) || !t.enabled(track(c)) || layers.hidden(c))
                 continue;
+            if(RenderTrace.recording()) RenderTrace.flag("V"+track(c));
             JSONObject next = i + 1 < sorted.size() ? sorted.get(i + 1) : null,
                     prev = i > 0 ? sorted.get(i - 1) : null;
             JSONObject a = null, b = null;
@@ -362,27 +412,20 @@ final class TimelineRenderer implements AutoCloseable {
                 // The plain layer is already in final coordinates. Its crop can be drawn
                 // straight onto the composition, without a full-size staging bitmap.
                 Bitmap raw = rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"), levels);
-                if (raw.getWidth() == w && raw.getHeight() == h) {
-                    paint.setAlpha(255);
-                    new Canvas(result).drawBitmap(raw, 0, 0, paint);
-                } else {
-                    int clock = local(c, at) + c.optInt("timeOffset");
-                    if (!raw.hasAlpha()) {
-                        place(raw, result, c.optBoolean("fit"), value(c,"cropX",.5f,clock,levels),
-                                value(c,"cropY",.5f,clock,levels));
-                    } else {
-                        // Preserve Skia's two-stage premultiplied rounding for translucent edges.
-                        Bitmap fitted = frameFit(c,raw,w,h,clock,levels);
-                        new Canvas(result).drawBitmap(fitted, 0, 0, paint);
-                    }
-                }
+                long placement=RenderTrace.tick();
+                drawPlain(c, raw, result, at, w, h, levels);
+                RenderTrace.span("place",placement);
                 continue;
             }
+            long graphicStart=RenderTrace.tick();
             if (a == null
                     && MotionClip.graphic(c)
                     && !LayerMotion.extra(c)
                     && !MotionLayers.enabled(c)
-                    && MotionRig.drawGraphic(c, result, at, t.fps, levels)) continue;
+                    && MotionRig.drawGraphic(c, result, at, t.fps, levels)) {
+                RenderTrace.effect("graphic",graphicStart);
+                continue;
+            }
             Bitmap layer;
             if (a != null) {
                 JSONObject trans = b.optJSONObject("transition");
@@ -390,6 +433,7 @@ final class TimelineRenderer implements AutoCloseable {
                 float p = clamp((at - start(b) + n / 2) / (float) Math.max(1, n - 1));
                 Bitmap l = clip(t, a, at, result, w, h, levels),
                         r = clip(t, b, at, result, w, h, levels);
+                long transitionAt=RenderTrace.tick();
                 if (trans.has("graph"))
                     layer = effect(trans, l, r, p, at - start(b) + n / 2, t.fps, levels);
                 else
@@ -400,6 +444,8 @@ final class TimelineRenderer implements AutoCloseable {
                                     Montage.Transition.valueOf(trans.optString("type")),
                                     p,
                                     .05f);
+                if (transitionAt!=0 && !trans.has("graph"))
+                    RenderTrace.effect("transition."+Montage.Transition.valueOf(trans.optString("type")).name(),transitionAt);
             } else layer = clip(t, c, at, result, w, h, levels);
             if ("adjust".equals(c.optString("kind"))) {
                 if (layer != result) {
@@ -412,7 +458,9 @@ final class TimelineRenderer implements AutoCloseable {
             } else if (MotionLayers.enabled(c)) {
                 JSONObject source = layers.mask(c);
                 Bitmap matte = source == null ? null : clip(t, source, at, result, w, h, levels);
+                long blendAt=RenderTrace.tick();
                 layers.blend(c, result, layer, matte);
+                RenderTrace.effect("layerBlend",blendAt);
             } else {
                 paint.setAlpha(255);
                 new Canvas(result).drawBitmap(layer, 0, 0, paint);
@@ -532,7 +580,7 @@ final class TimelineRenderer implements AutoCloseable {
         return effectRange(c.optJSONArray("fx"), 0, count, cur, clock, t.fps, bands);
     }
 
-    private Bitmap effectRange(JSONArray fx, int start, int count, Bitmap cur, int clock, int fps,
+    Bitmap effectRange(JSONArray fx, int start, int count, Bitmap cur, int clock, int fps,
                                float[] bands) throws IOException {
         int stop = fx == null ? 0 : Math.min(count, fx.length());
         if (stop <= start) return cur;
@@ -553,8 +601,11 @@ final class TimelineRenderer implements AutoCloseable {
                 }
                 TimelineGraph.Impact pulse = impact(current);
                 if (pulse != null) {
+                    long pulseAt=RenderTrace.tick();
                     Bitmap out = pulse.render(current, cur, clock, fps, bands);
                     Bitmap mixed = mix(cur, out, strength);
+                    if(pulseAt!=0 && out!=cur)RenderTrace.effect(pulse.traceName(),pulseAt);
+                    else if(out==cur)RenderTrace.flag("impactIdle");
                     if (mixed != cur) lastImpact = new WeakReference<>(mixed);
                     cur = mixed;
                     j++;
@@ -582,12 +633,15 @@ final class TimelineRenderer implements AutoCloseable {
                         }
                     }
                     if (ok) {
+                        long batchAt=RenderTrace.tick();
                         Bitmap combined = chain.run(cur);
                         if (combined != null) {
+                            if(batchAt!=0)RenderTrace.effect(TraceLabels.batch("GPU",steps),batchAt);
                             j = end;
                             cur = combined;
                             continue;
                         }
+                        RenderTrace.span("gpuFallback",batchAt);
                         // Skip repeated uploads of a transparent or incompatible source.
                         batch = false;
                     }
@@ -605,14 +659,17 @@ final class TimelineRenderer implements AutoCloseable {
                 && 4L*w*h <= EngineOptions.Frames.budget()/2 && schedule.plate(c);
         if (keep) {
             Bitmap plate = plates.get("layer",schedule.index(c),w,h);
-            if (plate != null) return plate;
+            if (plate != null) { RenderTrace.flag("plateCache"); return plate; }
         }
         int offset = local(c, at), clock = offset + c.optInt("timeOffset");
         Bitmap raw = adjust ? back : rawFrame(c, at, t.fps, w, h, t.data.optInt("proxy"), bands);
+        long fitting=RenderTrace.tick();
         Bitmap base = frameFit(c,raw,w,h,clock,bands);
+        RenderTrace.span("fit",fitting);
         Bitmap cur = frameStack(t, c, raw, base, clock, bands, Integer.MAX_VALUE);
         JSONObject grade = c.optJSONObject("colorGrade");
         if (grade != null && grade.length() > 0) {
+            long gradeAt=RenderTrace.tick();
             String key = grade.toString();
             TimelineGrade transform = grades.get(key);
             if (transform == null) {
@@ -632,10 +689,12 @@ final class TimelineRenderer implements AutoCloseable {
                 grades.put(key, transform);
             }
             cur = transform.apply(cur);
+            RenderTrace.effect(grade.has("lut")?"grade.LUT":"grade",gradeAt);
         }
         float[] mask = polygon(c, clock);
         if (mask != null) {
             Path path = new Path();
+            long maskAt=RenderTrace.tick();
             path.moveTo(mask[0] * w, mask[1] * h);
             for (int i = 2; i < mask.length; i += 2) path.lineTo(mask[i] * w, mask[i + 1] * h);
             path.close();
@@ -647,8 +706,13 @@ final class TimelineRenderer implements AutoCloseable {
             cv.drawColor(0, PorterDuff.Mode.CLEAR);
             cv.drawBitmap(cur, 0, 0, null);
             cur = out;
+            RenderTrace.effect("mask",maskAt);
         }
-        if(LayerMotion.extra(c))return LayerMotion.render(t,c,cur,back,offset,bands,paint);
+        if(LayerMotion.extra(c)){
+            long motionAt=RenderTrace.tick();
+            try { return LayerMotion.render(t,c,cur,back,offset,bands,paint); }
+            finally { RenderTrace.effect("layerMotion",motionAt); }
+        }
         Bitmap out = MotionRig.render(c, cur, back, adjust, offset, t.fps, bands, paint);
         if (keep) plates.put("layer",schedule.index(c),w,h,out);
         return out;
@@ -694,6 +758,7 @@ final class TimelineRenderer implements AutoCloseable {
             float power,
             Bitmap normal)
             throws IOException {
+        long effectAt=RenderTrace.tick();
         TimelineGraph graph = graphFor(spec);
         if(lastProject!=null)graph.session.scriptCanvas(lastProject.data.optInt("width"),lastProject.data.optInt("height"));
         Bitmap out =
@@ -702,7 +767,9 @@ final class TimelineRenderer implements AutoCloseable {
                         src.getWidth(),
                         src.getHeight(),
                         false);
-        return mix(normal, out, power);
+        Bitmap blended=mix(normal, out, power);
+        if(effectAt!=0) RenderTrace.effect((b==null?"":"transition.")+TraceLabels.graph(graph.program),effectAt);
+        return blended;
     }
 
     private static Bitmap mix(Bitmap normal, Bitmap out, float power) {

@@ -44,6 +44,9 @@
         <activity android:name=".DeviceGallery" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".TemplateTrim" android:exported="false" android:screenOrientation="behind"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".BenchmarkActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="sensorLandscape" />
         <activity android:name=".TimelineActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustResize" />

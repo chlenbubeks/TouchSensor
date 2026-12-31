@@ -1,14 +1,26 @@
-# TouchSensor 1.71
+# TouchSensor 1.71.5
 
 [Русский](README.md) · **English**
 
 TouchSensor is an Android editor for video and motion design. Use **Timeline** to cut video, animate titles and arrange audio across tracks. Use **Nodes** to process images, 3D geometry, audio and numbers in a visual graph. Both project types save as editable JSON.
 
-**[Download APK 1.71 · 42.5 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71.apk)** · [Source ZIP · 40.0 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.71) · [All 47 versions](RELEASES.md)
+**[Download APK 1.71.5 · 42.4 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5.apk)** · [Source ZIP · 41.1 MB](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5-source.zip) · [Release notes](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.71.5) · [All 48 versions](RELEASES.md)
 
-Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report (RU)](docs/TouchSensor-1.71-Tests.md)
+Android 7.0+ · Performance APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/SHA256SUMS.txt) · [Engine](ENGINE.md) · [SKILL.md](SKILL.md) · [Русский](SKILL.ru.md) · [Test report](docs/TouchSensor-1.71.5-Tests.md)
 
-[Offline guide · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-Guide.html) · [Phone checklist (RU)](tools/export-check/PHONE-CHECKS.md)
+[Offline guide · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5-Guide.html) · [Phone checklist (RU)](tools/export-check/PHONE-CHECKS.md)
+
+## New in 1.71.5
+
+- Adaptive preview keeps the hardware decoder open across quality changes. For HEVC sources without a declared profile the engine checks the sequence headers.
+- Preview and export share native processing for blur, color balance, Bloom and several Impact FX operations.
+- Under **Settings → Debug menu → Benchmark**, choose a video, compare the original with a temporary local copy and measure MP4 encoding. The built-in All FX benchmark covers 495 scenes.
+
+### Six AI skills
+
+[Choose a skill and try an example](skills/README.md) · [Download all six skills](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5-skills.zip)
+
+Build a node graph, cut a timeline to exact frames, write a GLSL plugin or Python script, diagnose a rendering delay or extend the Android app. The pack includes a 163-type operator catalog, ready-to-open projects and offline utilities.
 
 ## Plain video in 1.71
 
@@ -352,6 +364,8 @@ Windows PowerShell
 ```powershell
 .\gradlew.bat assembleDebug lintDebug
 ```
+
+Run `./gradlew :app:assemblePerformance` for `app/build/outputs/apk/performance/app-performance.apk`. Android debugging is disabled in this variant and the in-app diagnostic menu stays available. The APK uses the local debug certificate. Updating an existing install requires the same signer. Back up projects and media before uninstalling.
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A physical phone is needed to verify device-specific camera, capture, and overlay behavior.
 

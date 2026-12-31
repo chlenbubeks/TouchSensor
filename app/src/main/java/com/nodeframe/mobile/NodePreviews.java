@@ -492,6 +492,8 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
         if (previous != null && !moving(plan) && (plan.program == null || !plan.program.screenGrab)) {
             return previous.frame;
         }
+        RenderTrace.Frame trace=RenderTrace.begin("card",projectFrame,width,height,projectRate);
+        String path="bitmap";
         try {
             Bitmap input;
             Bitmap bitmap;
@@ -525,6 +527,10 @@ public final class NodePreviews implements GraphEditor.PreviewProvider {
             }
         } catch (Exception | OutOfMemoryError ignored) {
             // The floating preview reports the errors for a node when it is inspected.
+            path="error";
+            RenderTrace.error("node.card",ignored);
+        } finally {
+            RenderTrace.end(trace,path);
         }
         return previous == null ? null : previous.frame;
     }

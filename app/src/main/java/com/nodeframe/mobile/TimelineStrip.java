@@ -617,8 +617,10 @@ final class TimelineStrip extends View {
                 if (downX<gutter) at=originFrame;
                 if (at!=host.frame) host.seek(at);
                 clampView();
-            } else if (action == 1) host.seek(at(px));
-            else if (action == 0) {
+            } else if (action == 1) {
+                int next = Math.max(0, Math.min(at(px), host.previewLength() - 1));
+                if (host.frame != next) host.seek(next);
+            } else if (action == 0) {
                 scroll = originX - dx;
                 top = originY - dy;
                 clampView();

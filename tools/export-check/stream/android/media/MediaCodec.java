@@ -5,7 +5,9 @@ import java.util.ArrayDeque;
 
 /** Test double. Buffers packets in presentation order and simulates a dropped output on request. */
 public final class MediaCodec {
+    public String getName() {return "host.decoder";}
     public static int starts, stops, uploads, releases, outputs, seeks;
+    public static MediaFormat output;
     public static long missing = -1;
 
     public static class BufferInfo {
@@ -67,7 +69,7 @@ public final class MediaCodec {
     }
 
     public MediaFormat getOutputFormat() {
-        return new MediaFormat();
+        return output == null ? new MediaFormat() : output;
     }
 
     public void releaseOutputBuffer(int index, boolean render) {

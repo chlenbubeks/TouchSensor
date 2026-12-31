@@ -36,6 +36,11 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
     private final Map<String, Reader> readers = new LinkedHashMap<>(4, .75f, true);
     private final Set<String> inPicture = new HashSet<>();
     private final Set<String> fallback = new HashSet<>();
+    private final Set<String> unsupportedColor = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    void rejectColor(String source) { unsupportedColor.add(source); }
+    boolean colorRejected(String source) { return unsupportedColor.contains(source); }
+
     private ExecutorService decoder;
     private boolean stopped;
     private boolean streaming;
@@ -109,7 +114,9 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                     if (idle == null) return null;
                     readers.remove(idle).close();
                 }
+                long init=RenderTrace.tick();
                 reader = new Reader(context, Uri.parse(source), cancelled);
+                RenderTrace.span("openSource",init);
                 readers.put(source, reader);
             }
             inPicture.add(source);
@@ -125,6 +132,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             return reader.take(timeMs * 1_000L, edge, streaming);
         } catch (IOException | RuntimeException unsupported) {
             Reader reader = readers.remove(source);
+            RenderTrace.error("indexed.fallback",unsupported);
             if (reader != null) reader.close();
             if (cancelled.getAsBoolean()) throw new CancellationException();
             fallback.add(source);
@@ -140,12 +148,23 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         readers.clear();
         inPicture.clear();
         fallback.clear();
+        unsupportedColor.clear();
+    }
+
+    private volatile String streamIssue="", streamInfo="";
+
+    private void noteStreamIssue(Throwable failure) {
+        streamIssue=" streamIssue="+BenchRunner.failure(failure);
+        if(failure instanceof VideoStreamReader.UnsupportedOutput rejected)
+            streamIssue+=" colorReject="+rejected.reason;
     }
 
     String stats() {
         int scaled = 0;
         for (Reader reader : readers.values()) if (reader.maxForwardStep == 0) scaled++;
-        return " streamFrames="
+        String size=readers.size()==1?" sourceSize="+readers.values().iterator().next().orientedWidth+
+                "x"+readers.values().iterator().next().orientedHeight:"";
+        return size+streamInfo+streamIssue+" streamFrames="
                 + streamed.get()
                 + " streamFallbacks="
                 + streamFallbacks.get()
@@ -190,7 +209,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         private WindowDecoder sequential;
         private StreamTexture texture;
         private long presentedTime=-1,returnedTime=-1;
-        private int decoderEdge;
+        private long texturePts = -1;
         private final int orientedWidth;
         private final int orientedHeight;
         private int maxForwardStep;
@@ -207,8 +226,91 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         private int returnedIndex = -1, returnedEdge;
         private Bitmap delivered;
 
+        // The decoder thread can fill one more window while the render thread takes
+        // pictures from the current one. Both windows belong to this reader. Never hold
+        // the reader monitor during speculative retriever IO. Before accessing metadata
+        // on demand or releasing it we take or discard the outstanding job under its
+        // own lock. No waiting for executor dispatch, even after shutdownNow().
+        private Batch nextBatch;
+
+        private final class Batch implements Runnable {
+            final int start, count;
+            private Bitmap[] images;
+            private boolean claimed;
+            Batch(int start, int count) {
+                this.start = start;
+                this.count = count;
+            }
+
+            @Override public synchronized void run() {
+                if (claimed) return;
+                claimed = true;
+                if (cancelled.getAsBoolean()) return;
+                try {
+                    images = readBatch(start, count);
+                } catch (IOException | RuntimeException | OutOfMemoryError optional) {
+                    // Retry this timestamp on demand before switching to scaled seeks.
+                }
+            }
+
+            synchronized Bitmap[] take(int target) {
+                if (target < start || target >= start + count) {
+                    discard();
+                    return null;
+                }
+                if (!claimed) run(); // executor is busy with another clip
+                Bitmap[] result = images;
+                images = null;
+                return result;
+            }
+
+            synchronized void discard() {
+                claimed = true;
+                if (images != null) for (Bitmap b : images) if (b != null) b.recycle();
+                images = null;
+            }
+        }
+
+        private Bitmap[] readBatch(int first, int count) throws IOException {
+            List<Bitmap> frames = metadata.getFramesAtIndex(first, count);
+            if (frames.size() == count) return frames.toArray(new Bitmap[0]);
+            for (Bitmap b : frames) if (b != null) b.recycle();
+            throw new IOException("Short indexed frame batch");
+        }
+
+        private void stage(ExecutorService pool, int target) {
+            if (nextBatch != null || previous < 0 || !running) return;
+            int step = target - previous;
+            if (step == 0 || Math.abs(step) > 4) return;
+            // Account for BOTH windows. Keep a hard cap across large sources even on
+            // high-RAM phones. Don't speculate if one raw picture exhausts the budget.
+            long bytes = 4L * orientedWidth * orientedHeight;
+            long slots = Math.min(64L << 20, Runtime.getRuntime().maxMemory() / 6) / bytes;
+            int count = (int) Math.min(sequentialLimit, slots / 2);
+            if (count < 2) return;
+            int first = target;
+            if (window != null) {
+                int remaining = 0;
+                for (Bitmap b : window) if (b != null) remaining++;
+                if (remaining + count > slots) return;
+                first = step > 0 ? Math.max(target, windowStart + window.length)
+                                 : Math.min(target, windowStart - 1);
+            }
+            if (step < 0) {
+                count = Math.min(count, first + 1);
+                first -= count - 1;
+            } else count = Math.min(count, timestamps.length - first);
+            if (count <= 0) return;
+            nextBatch = new Batch(first, count);
+            pool.execute(nextBatch);
+        }
+
         void ahead(ExecutorService pool, long timeUs, int edge, BooleanSupplier cancelled) {
             if (pending || deliveredAt(timeUs) && returnedEdge == edge) return;
+            if (timestamps != null && !eligible && maxForwardStep > 1 && sequentialLimit > 1) {
+                stage(pool, closestIndex(timestamps, timeUs));
+                return;
+            }
             pending = true;
             long expected = ticket;
             pool.execute(
@@ -236,11 +338,13 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             if (deliveredAt(timeUs)
                     && edge == returnedEdge
                     && delivered != null
-                    && !delivered.isRecycled()) return delivered;
+                    && !delivered.isRecycled()) { RenderTrace.flag("decodedReuse"); return delivered; }
             delivered = null;
+            long locking=RenderTrace.tick();
             synchronized (this) {
                 ticket++;
                 if (closed) throw new IOException("Reader released");
+                RenderTrace.span("readerWait",locking);
                 running = sequential;
                 if (!running && (live != null || this.sequential!=null)) releaseStream();
                 if (sequential && maxForwardStep > 1) {
@@ -266,6 +370,11 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
         }
 
         private void resetWindow() {
+            if (nextBatch != null) {
+                nextBatch.discard();
+                nextBatch = null;
+                decoded = -1;
+            }
             if (window != null) for (Bitmap b : window) if (b != null) b.recycle();
             window = null;
         }
@@ -312,6 +421,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             if(texture!=null)texture.close();
             texture=null;
             presentedTime=-1;
+            texturePts=-1;
             if (live != null) live.close();
             live = null;
         }
@@ -341,6 +451,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 releaseStream();
                 eligible = false;
                 streamFallbacks.incrementAndGet();
+                noteStreamIssue(unsupported);
                 return null;
             }
         }
@@ -352,13 +463,13 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             if(!running){
                 if(lastFrame!=null && lastEdge==edge && presentedTime==timeUs && !lastFrame.isRecycled())
                     return lastFrame;
+                RenderTrace.flag("androidSeek");
                 Bitmap result=metadata.getScaledFrameAtTime(timeUs,MediaMetadataRetriever.OPTION_CLOSEST,edge,edge);
                 if(result==null)throw new IOException("No seek picture");
                 lastEdge=edge;
                 presentedTime=timeUs;
                 return lastFrame=result;
             }
-            if(edge!=decoderEdge && sequential!=null)releaseStream();
             float scale=edge/(float)Math.max(orientedWidth,orientedHeight);
             int w=Math.max(1,Math.round(orientedWidth*scale)),h=Math.max(1,Math.round(orientedHeight*scale));
             if(4L*w*h>Math.min(34L<<20,Runtime.getRuntime().maxMemory()/8))
@@ -366,37 +477,56 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             if(sequential==null){
                 texture=new StreamTexture();
                 sequential=new WindowDecoder(uri.toString());
-                sequential.open(context,texture.start(w,h,rotation));
+                try {sequential.open(context,texture.start(w,h,rotation));}
+                finally {streamInfo=sequential.sourceInfo;}
                 if(sequential.rotation!=rotation)throw new IOException("Conflicting rotation");
-                decoderEdge=edge;
             }else if(timeUs<presentedTime && sampleCount>0){
                 throw new IOException("Use indexed reverse window");
             }
             long pts=sequential.select(timeUs,cancelled);
             presentedTime=timeUs;
-            if(pts<0){
-                if(lastFrame==null||lastFrame.isRecycled()||lastEdge!=edge)
-                    throw new IOException("Decoded image unavailable");
+            if(pts<0 && lastFrame!=null && !lastFrame.isRecycled() && lastEdge==edge)
                 return lastFrame;
+            // Decoding is independent of the playback viewport. A repeated PTS at a
+            // different quality can be read from the same full-resolution OES texture.
+            long transfer=RenderTrace.tick();
+            Bitmap picture;
+            if(pts>=0) {
+                picture=texture.read(pts,w,h,cancelled);
+                texturePts=pts;
+            } else {
+                if(texturePts<0) throw new IOException("Decoded image unavailable");
+                picture=texture.draw(texturePts,w,h,false);
+                RenderTrace.flag("textureReuse");
             }
-            Bitmap picture=texture.read(pts,w,h,cancelled);
+            RenderTrace.span("textureReadback",transfer);
             streamed.incrementAndGet();
             lastEdge=edge;
             return lastFrame=picture;
         }
 
         Bitmap frame(long timeUs, int edge) throws IOException {
-            if(timestamps==null){
-                try{
-                    return sequentialPicture(timeUs,edge);
-                }catch(IOException|RuntimeException|LinkageError|OutOfMemoryError unavailable){
-                    releaseStream();
-                    if(cancelled.getAsBoolean())throw new CancellationException();
-                    if(sampleCount==0)throw new IOException("No index available",unavailable);
-                    streamFallbacks.incrementAndGet();
-                    timestamps=index(context,uri,sampleCount,cancelled);
-                    eligible=false;
+            if (timestamps == null) {
+                if (running && colorRejected(uri.toString())) {
+                    RenderTrace.flag("knownColorFallback");
+                } else {
+                    try {
+                        return sequentialPicture(timeUs,edge);
+                    } catch (IOException | RuntimeException | LinkageError | OutOfMemoryError unavailable) {
+                        noteStreamIssue(unavailable);
+                        if (unavailable instanceof VideoStreamReader.UnsupportedOutput)
+                            rejectColor(uri.toString());
+                        if (!cancelled.getAsBoolean()) RenderTrace.error("stream.indexFallback",unavailable);
+                    }
                 }
+                releaseStream();
+                if (cancelled.getAsBoolean()) throw new CancellationException();
+                if (sampleCount==0) throw new IOException("No index available");
+                streamFallbacks.incrementAndGet();
+                long rebuild=RenderTrace.tick();
+                timestamps=index(context,uri,sampleCount,cancelled);
+                RenderTrace.span("buildIndex",rebuild);
+                eligible=false;
             }
             int target = closestIndex(timestamps, timeUs);
             if (lastIndex == target
@@ -408,6 +538,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
             if (cancelled.getAsBoolean()) throw new CancellationException();
             if (picture == null && maxForwardStep > 0) {
                 try {
+                    RenderTrace.flag("byIndex");
                     picture = indexedFrame(target, edge);
                 } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
                     // This decoder cannot deliver full-size indexed frames. Keep the
@@ -417,6 +548,7 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 }
             }
             if (picture == null) {
+                RenderTrace.flag("androidSeek");
                 picture =
                         metadata.getScaledFrameAtTime(
                                 timestamps[target],
@@ -448,6 +580,23 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 selected = window[target - windowStart];
                 window[target - windowStart] = null;
             }
+            if (selected == null && nextBatch != null) {
+                Batch job = nextBatch;
+                nextBatch = null;
+                long wait = RenderTrace.tick();
+                Bitmap[] ready = job.take(target);
+                RenderTrace.span("batchWait", wait);
+                decoded = -1;
+                if (ready != null) {
+                    resetWindow();
+                    window = ready;
+                    windowStart = job.start;
+                    decoded = windowStart + ready.length - 1;
+                    selected = window[target - windowStart];
+                    window[target - windowStart] = null;
+                    RenderTrace.flag("batchHit");
+                } else RenderTrace.flag("batchMiss");
+            }
             if (selected == null) {
                 resetWindow();
                 int start =
@@ -462,18 +611,21 @@ final class IndexedExportVideo implements TopProgram.VideoFrameProvider, AutoClo
                 if (count > 1 && step < 0) start = Math.max(0, target - count + 1);
                 if (count > 1 && step > 0)
                     finish = Math.min(timestamps.length - 1, target + count - 1);
-                List<Bitmap> batch = metadata.getFramesAtIndex(start, finish - start + 1);
+                long read = RenderTrace.tick();
+                window = readBatch(start, finish - start + 1);
+                RenderTrace.span("batchRead", read);
                 decoded = finish;
-                if (batch.size() == finish - start + 1) {
-                    window = batch.toArray(new Bitmap[0]);
-                    windowStart = start;
-                    selected = window[target - start];
-                    window[target - start] = null;
-                    for (int i = 0; i < target - start && step >= 0; i++) {
-                        if (window[i] != null) window[i].recycle();
-                        window[i] = null;
-                    }
-                } else for (Bitmap b : batch) if (b != null) b.recycle();
+                windowStart = start;
+                selected = window[target - start];
+                window[target - start] = null;
+            }
+            // Reclaim skipped pictures on fast/strided playback.
+            if (step != 0) {
+                int delta = step > 0 ? -1 : 1;
+                for (int i = target - windowStart + delta; i >= 0 && i < window.length; i += delta) {
+                    if (window[i] != null) window[i].recycle();
+                    window[i] = null;
+                }
             }
             if (selected == null) throw new IOException("Could not decode the indexed frame");
             if (selected.getWidth() != orientedWidth || selected.getHeight() != orientedHeight) {

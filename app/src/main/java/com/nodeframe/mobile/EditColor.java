@@ -74,7 +74,18 @@ final class EditColor {
                             + low * 90 * (1 - y) * (1 - y) * (.5f + 2 * y)
                             + high * 90 * y * y * (2.5f - 2 * y);
         }
-        return f.rows(
+        if (NativeRaster.canFilter(f.w * f.h)) {
+            int[] img = TopRaster.pixels(f.src);
+            float[] coefficients = java.util.Arrays.copyOf(tone, 261);
+            coefficients[256] = rm;
+            coefficients[257] = gm;
+            coefficients[258] = bm;
+            coefficients[259] = contrast;
+            coefficients[260] = vibrance;
+            if (NativeRaster.filter(NativeRaster.BALANCE, img, img, f.w, f.h, null, coefficients))
+                return TopRaster.bitmap(img, f.w, f.h);
+        }
+        return ImpactRows.render(f,
                 true,
                 (row, j, y) -> {
                     for (int x = 0; x < f.w; x++) {
@@ -109,7 +120,7 @@ final class EditColor {
                 inside = f.v(4, 0, 2),
                 outside = f.v(5, 0, 2),
                 threshold = f.v(6);
-        return f.rows(
+        return ImpactRows.render(f,
                 true,
                 (row, j, y) -> {
                     for (int x = 0; x < f.w; x++) {
@@ -155,6 +166,18 @@ final class EditColor {
         int[] up = new int[f.w], down = new int[f.w], mid = new int[f.w];
         int[] weights = new int[256];
         for (int i = 0; i < 256; i++) weights[i] = Math.round(128 * ramp(1 - i / threshold));
+        if (NativeRaster.canFilter(f.w * f.h)) {
+            float[] params = new float[6 + 256];
+            params[0] = lum;
+            params[1] = chrom;
+            params[2] = clarity;
+            params[3] = step;
+            params[4] = base == null ? 0 : base.width;
+            params[5] = base == null ? 0 : base.height;
+            for (int i = 0; i < weights.length; i++) params[6 + i] = weights[i];
+            Bitmap fast = f.filtered(NativeRaster.CLEANUP, new Plane(f.src), base, params);
+            if (fast != null) return fast;
+        }
         return f.rows(
                 true,
                 (row, j, y) -> {

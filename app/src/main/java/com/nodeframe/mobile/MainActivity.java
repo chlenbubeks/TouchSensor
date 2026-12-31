@@ -86,6 +86,12 @@ import java.util.function.Consumer;
 import java.util.function.BiConsumer;
 
 public final class MainActivity extends Activity implements GraphEditor.Listener {
+    private final DebugTools.Gesture debugGesture=new DebugTools.Gesture();
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
+        debugGesture.observe(event);
+        return super.dispatchTouchEvent(event);
+    }
+
     private static final int PICK_MEDIA = 20;
     private static final int EMPTY_VIDEO=50, EMPTY_PHOTO=51, EMPTY_SOUND=52;
     private volatile int mediaReview;
@@ -700,6 +706,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showOutput(boolean visible, boolean animate) {
+        RenderTrace.event(visible?"graph.output.show":"graph.output.hide");
         if (!visible && recorder.isRunning() && !finishingRecording) {
             toast(tr("The output window is recording", "Окно вывода используется для записи"));
             return;
@@ -804,6 +811,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         format.setPadding(dp(11), 0, dp(11), dp(8));
         addRow(menu, format, 3, -2);
         menuItem(menu, StudioIcon.Kind.HOME, tr("Home", "Стартовое меню"), this::showHome);
+        menuItem(menu,StudioIcon.Kind.INFO,DebugMenu.title(),()->DebugMenu.open(this,light));
         menuItem(menu, StudioIcon.Kind.PLUGINS, tr("Scripting · Python","Скрипты · Python"), ()->openScripts(null));
         menuItem(menu, StudioIcon.Kind.SLIDERS, tr("Project settings", "Настройки проекта"), this::showProjectSettings);
         menuItem(menu,StudioIcon.Kind.IMPORT,tr("Template media","Медиа шаблона"),()->findUnavailableProjectMedia(true));
@@ -827,6 +835,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showHome() {
+        RenderTrace.event("home.open");
         if (recorder.isRunning()) {
             toast(tr("Stop recording the output first", "Сначала завершите запись вывода"));
             return;
@@ -925,6 +934,9 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             addHomeEntry(options, StudioIcon.Kind.SPARK, tr("Rendering engine", "Движок рендера"),
                     tr("Vulkan, video decoder and frame cache", "Vulkan, декодер видео и кэш кадров"),
                     false, this::showEngineSettings, null, null);
+            addHomeEntry(options,StudioIcon.Kind.INFO,DebugMenu.title(),
+                    tr("Frame times, effects and activity log","Время кадра, эффекты и журнал действий"),
+                    false,()->DebugMenu.open(this,light),null,null);
             addFolderSetting(options);
             addHomeEntry(options, StudioIcon.Kind.FOLDER, tr("Archive storage", "Медиа из архивов"),
                     tr("Review local copies and free unused space", "Проверить локальные копии и освободить место"),
@@ -1323,11 +1335,13 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void openTimeline(String id) {
+        RenderTrace.event("timeline.open");
         dismissSettings();
         startActivityForResult(new Intent(this, TimelineActivity.class).putExtra("timeline", id), TIMELINE_EDITOR);
     }
 
     private void newTimeline(Timeline project) {
+        RenderTrace.event("timeline.create");
         String id = TimelineStore.uid();
         try {
             new TimelineStore(this).save(id, project.data.toString());
@@ -1702,6 +1716,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void openCurrentProject() {
+        RenderTrace.event("graph.open");
         ProjectStore.Project project = projectStore.current();
         if (!project.id.equals(openProjectId)) {
             if (ScreenSessionService.isRunning()) ScreenSessionService.stop(this);
@@ -1825,6 +1840,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private Dialog preferencesPanel;
 
     private void showPreferences() {
+        RenderTrace.event("settings.app");
         dismissSettings();
         LinearLayout content = dialogContent(tr("Settings", "Настройки"));
         addFolderSetting(content);
@@ -1845,6 +1861,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         });
         addRow(content, button(tr("Rendering engine", "Движок рендера"), false, false,
                 this::showEngineSettings), 8, dp(43));
+        addRow(content,button(DebugMenu.title(),false,false,()->DebugMenu.open(this,light)),8,dp(43));
         addRow(content, button(tr("Preview settings", "Настройки предпросмотра"), false, false,
                 this::showPreviewSettings), 8, dp(43));
         setting(content, tr("Interface animations", "Анимации интерфейса"), motion, (button, checked) -> {
@@ -1872,6 +1889,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showEngineSettings() {
+        RenderTrace.event("settings.engine");
         dismissSettings();
         LinearLayout content = dialogContent(tr("Rendering engine", "Движок рендера"));
         EngineOptions current = EngineOptions.current;
@@ -2025,6 +2043,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showPreviewSettings() {
+        RenderTrace.event("settings.preview");
         dismissSettings();
         LinearLayout content = dialogContent(tr("Preview", "Предпросмотр"));
         addRow(content, label(tr("Output window", "Окно вывода"), 13, true), 12, -2);
@@ -2172,6 +2191,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showNodeMenu() {
+        RenderTrace.event("graph.nodeBrowser");
         dismissSettings();
         LinearLayout content = dialogContent(tr("Nodes", "Ноды"), this::dismissSettings);
         View header = content.getChildAt(0);
@@ -2446,6 +2466,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private GraphDocument.Node insertNode(GraphDocument.Type type, NodePlugin plugin) {
+        if(RenderTrace.recording())RenderTrace.event("graph.add "+type.name());
         flushLiveChanges();
         GraphDocument.Node anchor = type.isEffect() ? document.find(editor.getSelectedNodeId()) : null;
         float x = editor.centerWorldX() - GraphEditor.NODE_WIDTH / 2f;
@@ -2598,6 +2619,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     private void recordGraph(String mergeKey) { recordGraph(mergeKey, null); }
 
     private void recordGraph(String mergeKey, ProjectSettings previousSettings) {
+        if(RenderTrace.recording() && mergeKey==null) DebugTools.action("graph.commit nodes="+document.nodes().size());
         history.record(document.toJson(), mergeKey, previousSettings, projectSettings);
         updateHistoryButtons();
         projectStore.save(openProjectId, document, editor.getSelectedNodeId());
@@ -2606,6 +2628,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void restoreHistory(boolean redo) {
+        RenderTrace.event(redo?"graph.redo":"graph.undo");
         flushLiveChanges();
         history.finishEdit();
         ProjectSettings targetSettings = history.settingsForStep(redo, projectSettings);
@@ -2729,6 +2752,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showInspector(GraphDocument.Node node, int panel) {
+        if(RenderTrace.recording() && node!=null) RenderTrace.event("graph.inspect "+node.type.name()+" inspector="+panel);
         closeInspector(panel);
         String title = node.plugin() == null ? node.type.displayName() : node.plugin().displayName();
         boolean geometry = node.type.category() == GraphDocument.Category.GEO;
@@ -2737,6 +2761,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
             if (isNetworkNode(node.type)) stopNetworkNode(node.id);
             if (node.type == GraphDocument.Type.TOP_SCREEN_GRAB) ScreenSessionService.cancelFrameGrab(this, node.id);
             closeInspector(panel);
+            if(RenderTrace.recording()) RenderTrace.event("graph.remove "+node.type.name());
             document.remove(node.id);
             editor.selectNode(null);
             onGraphChanged();
@@ -3056,6 +3081,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
         for (int port = 0; port < node.inputCount(); port++) {
             int slot = port;
             TextView disconnect = button("", false, false, () -> {
+                if(RenderTrace.recording()) RenderTrace.event("graph.disconnect "+node.type.name()+" port="+slot);
                 if (document.disconnect(node.id, slot)) onGraphChanged();
             });
             disconnect.setMaxLines(2);
@@ -3085,6 +3111,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
 
         addRow(content, button(tr("Duplicate node", "Дублировать ноду"), false, false, () -> {
             flushLiveChanges();
+            if(RenderTrace.recording()) RenderTrace.event("graph.duplicate "+node.type.name());
             GraphDocument.Node copy = document.duplicate(node.id, node.x,
                     freeNodeY(node.x, node.y + GraphEditor.NODE_HEIGHT + 30));
             if (copy == null) return;
@@ -4324,6 +4351,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void updateParameter(GraphDocument.Node node, int index, float value) {
+        if(RenderTrace.recording())RenderTrace.event("graph.parameter "+node.type.name()+" slot="+index);
         if (node.type == GraphDocument.Type.TRANSFORM) {
             switch (index) {
                 case 0: node.scale = value; break;
@@ -4918,6 +4946,8 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if(DebugMenu.result(this,code,result,data))return;
+        if(RenderTrace.recording()) RenderTrace.event("picker.result code="+code+" ok="+(result==RESULT_OK));
         if (scripts!=null && scripts.result(code,result,data)) return;
         hideSystemBars();
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
@@ -5324,6 +5354,7 @@ public final class MainActivity extends Activity implements GraphEditor.Listener
     }
 
     private void showExportOptions(boolean recording) {
+        RenderTrace.event(recording?"graph.record.menu":"graph.export.menu");
         dismissSettings();
         String key = recording ? "recording_" : "export_";
         ExportSettings last = loadExportSettings(key);

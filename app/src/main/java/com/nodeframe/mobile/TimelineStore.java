@@ -98,6 +98,7 @@ final class TimelineStore {
     }
 
     void delete(String id) {
+        RenderTrace.event("timeline.delete");
         for (File f : history(id)) new AtomicFile(f).delete();
         dir(id).delete();
     }
@@ -111,6 +112,7 @@ final class TimelineStore {
     }
 
     void saveScene(String name, Timeline scene) throws IOException {
+        RenderTrace.event("timeline.saveScene");
         JSONObject all = sceneLibrary();
         if (scene == null) all.remove(name);
         else put(all, name, scene.data);
@@ -126,6 +128,7 @@ final class TimelineStore {
     }
 
     void saveMotion(String name, JSONObject sample) throws IOException {
+        RenderTrace.event("timeline.saveMotion");
         JSONObject all = motionPresets();
         if (sample == null) all.remove(name);
         else put(all, name, sample);
@@ -141,6 +144,7 @@ final class TimelineStore {
     }
 
     void saveGraphic(String name, JSONObject clip) throws IOException {
+        RenderTrace.event("timeline.saveGraphic");
         JSONObject library = graphics();
         if (clip == null) library.remove(name);
         else put(library, name, clip);
@@ -156,6 +160,7 @@ final class TimelineStore {
     }
 
     void saveEffect(String name, JSONObject fx) throws IOException {
+        RenderTrace.event("timeline.saveEffect");
         JSONObject library = effects();
         put(library, name, fx);
         write(new File(root, "effects.json"), library.toString());

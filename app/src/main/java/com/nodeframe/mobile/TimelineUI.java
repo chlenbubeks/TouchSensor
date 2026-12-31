@@ -76,7 +76,7 @@ final class TimelineUI {
         v.setContentDescription(name);
         if (Build.VERSION.SDK_INT >= 26) v.setTooltipText(name);
         drawIcon(a, v, k, color, bg, size);
-        v.setOnClickListener(q -> run.run());
+        v.setOnClickListener(q -> { if(RenderTrace.recording())RenderTrace.event("timeline.icon "+k.name()); run.run(); });
         return v;
     }
 
@@ -109,7 +109,7 @@ final class TimelineUI {
         t.setTag(icon);
         StudioSurfaces.describe(t,name);
         t.setBackground(ripple(a, 0, 10));
-        t.setOnClickListener(v -> r.run());
+        t.setOnClickListener(v -> { if(RenderTrace.recording())RenderTrace.event("timeline.tool "+icon.name()); r.run(); });
         line.addView(t, -2, a.dp(41));
         return t;
     }
@@ -307,6 +307,7 @@ final class TimelineUI {
         void choose(IntConsumer select, int i) {
             dismiss();
             try {
+                if(RenderTrace.recording())RenderTrace.event("timeline.option "+i);
                 select.accept(i);
             } catch (RuntimeException e) {
                 a.fail(e);

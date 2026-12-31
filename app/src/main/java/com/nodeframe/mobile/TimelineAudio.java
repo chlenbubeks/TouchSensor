@@ -173,6 +173,8 @@ final class TimelineAudio {
         if (!"content".equals(Uri.parse(uri).getScheme()))
             throw new IOException("Select audio with the file picker");
         File file = cacheFile(uri);
+        long loading=RenderTrace.tick();
+        String source="disk";
         if (!file.isFile() || file.length() < STRIDE || file.length() % STRIDE != 0) {
             File tmp = File.createTempFile("mix-", ".part", app.getCacheDir());
             try {
@@ -181,12 +183,14 @@ final class TimelineAudio {
                     if (stop.getAsBoolean()) throw new InterruptedIOException();
                     try (SoftwareAudio audio = SoftwareAudio.open(app, Uri.parse(uri))) {
                         if (audio != null) decoded = audio.decode(tmp, stop);
+                        if(decoded)source="ffmpeg";
                     }
                 }
                 if (!decoded) {
                     if (profile == EngineOptions.SOFTWARE) throw new IOException(AppLanguage.tr(
                             "FFmpeg cannot decode this audio", "FFmpeg не удалось прочитать аудиодорожку"));
                     decode(app, Uri.parse(uri), tmp, stop);
+                    source="android";
                 }
                 if (stop.getAsBoolean()) throw new InterruptedIOException();
                 if (tmp.length() < STRIDE || tmp.length() % STRIDE != 0
@@ -197,6 +201,8 @@ final class TimelineAudio {
             }
         }
         sounds.put(uri, new Sound(file,stop,analyze));
+        if(loading!=0)RenderTrace.event("audio.load "+source+" analyze="+analyze+
+                " ms="+RenderTrace.ms(System.nanoTime()-loading));
     }
 
     private static void decode(Context ctx, Uri source, File file, BooleanSupplier stop)
@@ -456,6 +462,7 @@ final class TimelineAudio {
                             .build();
             try {
                 player.play();
+                if(RenderTrace.recording())RenderTrace.event("audio.play #"+at+" tracks="+mix.clips.size());
                 clock.attach(player);
                 byte[] bytes = new byte[BLOCK * STRIDE];
                 long end = loop == null ? mix.samples : mix.pos(loop.end());

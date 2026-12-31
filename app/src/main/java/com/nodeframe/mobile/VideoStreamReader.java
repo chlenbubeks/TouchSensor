@@ -34,7 +34,8 @@ final class VideoStreamReader implements AutoCloseable {
             return false;
         int profile = field(f, MediaFormat.KEY_PROFILE, 0);
         if ("video/hevc".equals(mime))
-            return profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain;
+            return profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain
+                    || (profile == 0 && HevcFormat.main8(f));
         return profile == 0
                 || profile == MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline
                 || profile == MediaCodecInfo.CodecProfileLevel.AVCProfileConstrainedBaseline
@@ -56,6 +57,68 @@ final class VideoStreamReader implements AutoCloseable {
                 && field(f, "bit-depth", 8) == 8;
     }
 
+    // Only called after supports() vetted the compressed input. Some surface decoders
+    // publish unset depth and empty HDR keys with every output format, even for SDR.
+    // Static metadata is a 25-byte HDMI type-1 descriptor. A zeroed descriptor carries
+    // no mastering information. Keep all other payloads and malformed formats off SDR.
+    private static String hdrField(MediaFormat format, String key, boolean allowZeroDescriptor) {
+        if (!format.containsKey(key)) return "absent";
+        try {
+            ByteBuffer bytes = format.getByteBuffer(key);
+            if (bytes == null || !bytes.hasRemaining()) return "empty";
+            if (allowZeroDescriptor && bytes.remaining() == 25) {
+                for (int i = bytes.position(); i < bytes.limit(); i++)
+                    if (bytes.get(i) != 0) return "present";
+                return "zero";
+            }
+            return "present";
+        } catch (RuntimeException malformed) {
+            return "invalid";
+        }
+    }
+
+    private static boolean hasMetadata(String field) {
+        return field.equals("present") || field.equals("invalid");
+    }
+
+    static final class UnsupportedOutput extends IOException {
+        final String reason;
+        UnsupportedOutput(String reason) {
+            super("Unsupported output color: " + reason);
+            this.reason=reason;
+        }
+    }
+
+    static void checkOutput(MediaFormat f) throws IOException {
+        int transfer, standard, depth, color;
+        try {
+            transfer = field(f, MediaFormat.KEY_COLOR_TRANSFER, 0);
+            standard = field(f, MediaFormat.KEY_COLOR_STANDARD, 0);
+            depth = field(f, "bit-depth", 0);
+            color = field(f, MediaFormat.KEY_COLOR_FORMAT, 0);
+        } catch (RuntimeException malformed) {
+            RenderTrace.event("decoder.output reject=invalidFields");
+            throw new UnsupportedOutput("invalidFields");
+        }
+        String hdr = hdrField(f, MediaFormat.KEY_HDR_STATIC_INFO, true);
+        String plus = hdrField(f, "hdr10-plus-info", false);
+        String reason;
+        if (transfer != 0 && transfer != MediaFormat.COLOR_TRANSFER_SDR_VIDEO) reason = "transfer";
+        else if (standard != 0 && standard != MediaFormat.COLOR_STANDARD_BT709
+                && standard != MediaFormat.COLOR_STANDARD_BT601_NTSC
+                && standard != MediaFormat.COLOR_STANDARD_BT601_PAL) reason = "standard";
+        else if (depth != 0 && depth != 8) reason = "depth";
+        else if (color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010) reason = "p010";
+        else if (hasMetadata(hdr)) reason = "staticHDR";
+        else if (hasMetadata(plus)) reason = "dynamicHDR";
+        else reason = null;
+        if (RenderTrace.recording())
+            RenderTrace.event("decoder.output " + (reason == null ? "ok" : "reject=" + reason)
+                    + " transfer=" + transfer + " standard=" + standard + " depth=" + depth
+                    + " color=" + color + " hdr=" + hdr + " hdr10plus=" + plus);
+        if (reason != null) throw new UnsupportedOutput(reason);
+    }
+
     private static int field(MediaFormat f, String key, int def) {
         return f.containsKey(key) ? f.getInteger(key) : def;
     }
@@ -72,12 +135,14 @@ final class VideoStreamReader implements AutoCloseable {
                 throw new IOException("No hardware decoder");
             codec.configure(f, target.start(w, h, rotation), null, 0);
             codec.start();
+            if(RenderTrace.recording()) RenderTrace.event("stream.open "+codec.getName()+" "+w+"x"+h);
             return;
         }
         throw new IOException("Unsupported video track");
     }
 
     Bitmap read(long pts, int w, int h, BooleanSupplier cancelled) throws IOException {
+        long readStart=RenderTrace.tick();
         if (last < 0 || pts <= last || pts - last > 1_000_000L) {
             if (last >= 0) codec.flush();
             if (last >= 0 || pts != 0) input.seekTo(pts, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
@@ -88,8 +153,7 @@ final class VideoStreamReader implements AutoCloseable {
             feed();
             int index = codec.dequeueOutputBuffer(info, 2000);
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                if (!sdr(codec.getOutputFormat()))
-                    throw new IOException("Video output changed color format");
+                checkOutput(codec.getOutputFormat());
                 continue;
             }
             if (index < 0) continue;
@@ -99,7 +163,10 @@ final class VideoStreamReader implements AutoCloseable {
             codec.releaseOutputBuffer(index, selected);
             if (selected) {
                 last = pts;
-                return target.read(pts, w, h, cancelled);
+                RenderTrace.span("decodeWait",readStart);
+                long copy=RenderTrace.tick();
+                try { return target.read(pts,w,h,cancelled); }
+                finally { RenderTrace.span("textureReadback",copy); }
             }
             if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                     || (picture && info.presentationTimeUs > pts)) break;

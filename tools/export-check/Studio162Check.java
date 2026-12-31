@@ -91,6 +91,11 @@ public final class Studio162Check {
                                 "fit " + w + " " + h + " " + tab + " " + ratio);
                     }
         var pace = new PreviewPace();
+        pace.reset(640);
+        for (int i=0;i<23;i++) pace.rendered(640,30,634_370_000L,632_730_000L);
+        ok(pace.edge(640,true)==640,"a seek must not shrink the next frame");
+        pace.rendered(640,14,3_857_910_000L,498_140_000L);
+        ok(pace.edge(640,true)==320 && pace.edge(640,false)==640,"slow composite should adapt immediately");
         pace.reset(1080);
         for (int i = 0; i < 30; i++) pace.rendered(1080, 60, 50_000_000);
         ok(pace.edge(1080, true) == 320 && pace.edge(1080, false) == 1080, "full quality paused");

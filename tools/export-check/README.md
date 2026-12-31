@@ -6,6 +6,20 @@ The harness loads the Android application's compiled Java classes. Test doubles 
 
 Treat times as comparisons of CPU algorithms on the same host. The core checks use substitutes for Android graphics, EGL, codecs, media decoding, audio playback and MP4 storage. The graphics doubles only implement the operations needed by these fixtures. Check transparency and codec compatibility on hardware before publishing a release.
 
+## Version 1.71.3 coverage
+
+BenchCheck runs all CPU-testable scene paths through the host graphics doubles with a 256 MiB heap. It also checks the textured model, frame statistics, error isolation, recovery journal, thermal guard and cancellation. The separate Android test APK includes an opt-in TimelineDeviceCheck mode named benchmark for the six hardware paths. These comprise the two clips, a layered video, the GLB through the Android provider and two GLSL programs. The debug menu in the main APK needs no test APK. Recreate the fixtures with Python 3 and FFmpeg with libx264 and libx265 via python3 tools/export-check/bench-assets.py.
+
+## Version 1.71.2 coverage
+
+BatchCheck holds an indexed request open and verifies that the current block remains readable. It also covers failed speculation, jumps, pause and EOF. DecoderColorCheck injects AVC and HEVC format changes, real and empty HDR fields, P010 and invalid values. Studio162Check includes source-limited playback and a multi-second composite. TraceCheck separates Play segments and editor cancellation.
+
+The host suite builds libtsraster with g++ and JDK headers. RasterEffectCheck compares Java and native output on 175 render cases, including concurrent work, odd sizes, partial transparency and resampling. RasterChainMeasure takes one output filename for raw ARGB frames and prints an optional six-effect CPU benchmark. Run it with the same classpath as RasterEffectCheck and use a fresh path for each version. Compare files byte for byte. This benchmark excludes codec, GL, audio, UI and muxing.
+
+## Version 1.71.1 coverage
+
+TraceCheck exercises opt-in recording, concurrent workers, stop/resume, redaction, lifetime limits, approximate latency, p95 and clipboard bounds. TraceCompositorCheck compares all 60 rendered frames of a Timeline fixture with logging off and on. WindowFeed and PlainMonitor check the renderer and decoder instrumentation with deterministic doubles. See the physical-phone checklist for Android clipboard, file destination, SoC, thermal and playback checks.
+
 ## Version 1.71 coverage
 
 WindowCheck compares 74,736 requests against the indexed selector, including VFR, resampling, repeated times, jumps, EOS and ties. It checks missing pictures, cuts, transitions and reuse guards. The simulated codec and texture boundaries count packets and full RGBA transfers. WindowFeed drives the application loader through a mixed timeline with backpressure and checks all output timestamps. PlainMonitor counts bitmap allocations for 120 opaque 1080p frames. WindowAudio checks all bytes of a minute of stereo PCM and reports host preparation time.

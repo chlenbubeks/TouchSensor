@@ -83,10 +83,12 @@ public final class ProjectStore {
     }
 
     public Project create(String name) {
+        RenderTrace.event("project.create");
         return create(name, ProjectSettings.DEFAULT);
     }
 
     public Project create(String name, ProjectSettings settings) {
+        RenderTrace.event("project.create");
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
             String title = trimmed(name);
@@ -98,6 +100,7 @@ public final class ProjectStore {
     }
 
     public Project duplicate(String id) {
+        RenderTrace.event("project.duplicate");
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
             int index = catalog.indexOf(id);
@@ -109,6 +112,7 @@ public final class ProjectStore {
     }
 
     public boolean delete(String id) {
+        RenderTrace.event("project.delete");
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
             int index = catalog.indexOf(id);
@@ -135,6 +139,7 @@ public final class ProjectStore {
     }
 
     public boolean select(String id) {
+        RenderTrace.event("project.select");
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
             int index = catalog.indexOf(id);
@@ -150,6 +155,7 @@ public final class ProjectStore {
     }
 
     public boolean rename(String id, String name) {
+        RenderTrace.event("project.rename");
         String title = trimmed(name);
         if (title == null) {
             return false;
@@ -171,6 +177,7 @@ public final class ProjectStore {
     }
 
     public boolean saveSettings(String id, ProjectSettings settings) {
+        RenderTrace.event("project.saveSettings");
         Objects.requireNonNull(settings);
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
@@ -187,6 +194,7 @@ public final class ProjectStore {
     }
 
     public String exportProject(String id) {
+        RenderTrace.event("project.exportProject");
         Project project;
         synchronized (LOCK) {
             Catalog catalog = readCatalog();
@@ -198,6 +206,7 @@ public final class ProjectStore {
     }
 
     public Project importProject(String json) {
+        RenderTrace.event("project.importProject");
         TextProject file = TextProject.read(json);
         synchronized (LOCK) {
             Catalog catalog = readCatalog();

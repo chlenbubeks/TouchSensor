@@ -22,6 +22,7 @@ final class WindowDecoder implements AutoCloseable {
     private MediaCodec codec;
     final String uri;
     int width,height,rotation;
+    String sourceInfo="";
     long durationUs;
     private long displayed=-1, lastRequest=-1, decoded=-1, pendingPts;
     private int pending=-1;
@@ -39,6 +40,7 @@ final class WindowDecoder implements AutoCloseable {
     }
 
     void open(Context context,Surface surface)throws IOException{
+        long init=RenderTrace.tick();
         input.setDataSource(context,Uri.parse(uri),null);
         int track=-1;
         for(int i=0;i<input.getTrackCount();i++){
@@ -49,6 +51,12 @@ final class WindowDecoder implements AutoCloseable {
         }
         if(track<0)throw new IOException("Missing video");
         MediaFormat format=input.getTrackFormat(track);
+        String mime=format.getString(MediaFormat.KEY_MIME);
+        sourceInfo=" inputCodec="+("video/avc".equals(mime)?"AVC":"video/hevc".equals(mime)?"HEVC":"other");
+        try {
+            int rate=field(format,MediaFormat.KEY_FRAME_RATE,0);
+            if(rate>0)sourceInfo+=" inputFps="+rate;
+        }catch(RuntimeException ignored){ /* Some extractors supply a fractional rate. */ }
         if(!VideoStreamReader.supports(format))throw new IOException("Unsupported SDR format");
         rotation=field(format,MediaFormat.KEY_ROTATION,0);
         if(rotation!=0&&rotation!=90&&rotation!=180&&rotation!=270)throw new IOException("Angle");
@@ -69,6 +77,9 @@ final class WindowDecoder implements AutoCloseable {
             throw new IOException("No hardware decoder");
         codec.configure(format,surface,null,0);
         codec.start();
+        RenderTrace.span("decoderOpen",init);
+        if(init!=0)RenderTrace.event("decoder.open "+codec.getName()+" "+width+"x"+height+
+                " rotation="+rotation+" openMs="+RenderTrace.ms(System.nanoTime()-init));
     }
 
     private void feed()throws IOException{
@@ -97,6 +108,15 @@ final class WindowDecoder implements AutoCloseable {
 
     // Return -1 to reuse the latched texture. Ties select the later PTS just like closestIndex.
     long select(long at,BooleanSupplier stop)throws IOException{
+        long start=RenderTrace.tick(), inputCount=packets, seeksBefore=seeks;
+        try { return selectPicture(at,stop); }
+        finally {
+            RenderTrace.span("decodeWait",start);
+            if(start!=0)RenderTrace.flag("packets="+(packets-inputCount)+(seeks!=seeksBefore?" seek":""));
+        }
+    }
+
+    private long selectPicture(long at, BooleanSupplier stop)throws IOException{
         if(stop.getAsBoolean())throw new InterruptedIOException();
         if(at<0)throw new IOException("Negative time");
         if(at==lastRequest&&displayed>=0)return -1;
@@ -120,7 +140,7 @@ final class WindowDecoder implements AutoCloseable {
                 feed();
                 int k=codec.dequeueOutputBuffer(info,1500);
                 if(k==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
-                    if(!VideoStreamReader.sdr(codec.getOutputFormat()))throw new IOException("Color changed");
+                    VideoStreamReader.checkOutput(codec.getOutputFormat());
                     continue;
                 }
                 if(k<0)continue;

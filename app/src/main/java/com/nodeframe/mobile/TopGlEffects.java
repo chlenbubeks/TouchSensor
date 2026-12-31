@@ -554,7 +554,9 @@ public final class TopGlEffects {
         public void drawFrame(int inputTextureId, long presentationTimeUs)
                 throws VideoFrameProcessingException {
             try {
+                long submit=RenderTrace.tick();
                 drawTexture(program, inputTextureId);
+                RenderTrace.metric("GL.shaderSubmit",submit,-1);
             } catch (GlUtil.GlException error) {
                 throw VideoFrameProcessingException.from(error, presentationTimeUs);
             }
@@ -631,11 +633,13 @@ public final class TopGlEffects {
         public void drawFrame(int sourceTexture, long presentationTimeUs)
                 throws VideoFrameProcessingException {
             try {
+                long submit=RenderTrace.tick();
                 if (tracker.shouldUpdate(style, presentationTimeUs)) {
                     updateBoxes(sourceTexture, presentationTimeUs);
                 }
                 drawTexture(program, sourceTexture);
                 drawBoxes(sourceTexture);
+                RenderTrace.metric("GL.blobTrack",submit,-1);
             } catch (GlUtil.GlException error) {
                 throw VideoFrameProcessingException.from(error, presentationTimeUs);
             }

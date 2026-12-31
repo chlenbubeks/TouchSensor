@@ -195,6 +195,8 @@ final class TopFilterOperators {
         float dx = (float) (Math.cos(radians) * radius / width);
         float dy = (float) (Math.sin(radians) * radius / height);
         int[] input = pixels(source), output = new int[input.length];
+        if (NativeRaster.filter(NativeRaster.EMBOSS, input, output, width, height, null,
+                dx, dy, (float) strength)) return bitmap(output, width, height);
         for (int y = 0; y < height; y++) {
             float v = (y + .5f) / height;
             for (int x = 0; x < width; x++) {

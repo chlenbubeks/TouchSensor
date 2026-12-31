@@ -37,6 +37,7 @@ final class CutEffects {
     }
 
     void add(JSONObject c, CutStyle style, int[] points) {
+        if(RenderTrace.recording() && style!=null)RenderTrace.event("cut.impact "+style.name());
         if (c != a.clip() || points.length == 0) return;
         a.pause();
         JSONObject effect =

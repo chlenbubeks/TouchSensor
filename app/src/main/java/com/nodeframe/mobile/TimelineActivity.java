@@ -27,6 +27,12 @@ import java.util.concurrent.*;
 import java.util.function.*;
 
 public final class TimelineActivity extends Activity {
+    private final DebugTools.Gesture debugGesture=new DebugTools.Gesture();
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
+        debugGesture.observe(event);
+        return super.dispatchTouchEvent(event);
+    }
+
     static final int BG = 0xff0b0e14,
             PANEL = 0xff151a23,
             SOFT = 0xff222a38,
@@ -87,6 +93,7 @@ public final class TimelineActivity extends Activity {
     static final int LAYER_MEDIA=118, FILL_SLOT=119;
     private int mediaReview;
     void rotateWorkspace(){
+        RenderTrace.event("timeline.rotate");
         rotation.manual();
         boolean resume=playing;
         cut.set(!cut.active);
@@ -747,6 +754,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void panel(String caption) {
+        DebugTools.action("timeline.panel.open");
         if(cut.active&&cut.deck.moving)cut.deck.endMove();
         releaseFilters();
         if (full) fullscreen();
@@ -993,6 +1001,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void fail(Throwable e) {
+        RenderTrace.error("timeline.failed",e);
         message(
                 e.getMessage() == null
                         ? tr("Cannot complete action", "Не удалось выполнить действие")
@@ -1017,6 +1026,7 @@ public final class TimelineActivity extends Activity {
         pause();
         selected = c.optString("id");
         lane = track(c);
+        if(RenderTrace.recording())RenderTrace.event("timeline.select track="+lane+" start="+start(c)+" frames="+len(c));
         if (!active(c, frame)) seek(start(c));
         strip.show(lane);
         strip.follow();
@@ -1066,6 +1076,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void edited() {
+        if(!pendingEdit)RenderTrace.event("timeline.edit.start");
         Retime.dirty(clip());
         lab.sync();
         pendingEdit = true;
@@ -1083,6 +1094,8 @@ public final class TimelineActivity extends Activity {
         project.updateBeats();
         String next = project.data.toString();
         if (!next.equals(current)) {
+            if(RenderTrace.recording())DebugTools.action("timeline.commit #"+frame+" lane="+lane+
+                    " clips="+project.clips.length()+" revision="+revision);
             if (past.size() >= 40) past.removeFirst();
             past.addLast(current);
             future.clear();
@@ -1099,12 +1112,14 @@ public final class TimelineActivity extends Activity {
             store.save(projectId, current);
             needsSave = false;
         } catch (IOException e) {
+            RenderTrace.error("timeline.save",e);
             needsSave = true;
             message(tr("Could not save project", "Не удалось сохранить проект"));
         }
     }
 
     void undo(boolean forward) {
+        RenderTrace.event(forward?"timeline.redo":"timeline.undo");
         if(cut.hasPendingTaps())pause();
         ArrayDeque<String> src = forward ? future : past, dst = forward ? past : future;
         if (src.isEmpty()) return;
@@ -1128,6 +1143,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void seek(int at) {
+        if(RenderTrace.recording()&&!playing)RenderTrace.event("timeline.seek #"+at);
         frame = Math.max(0, Math.min(at, previewLength() - 1));
         clock.setText(project.time(frame));
         cut.position();
@@ -1138,6 +1154,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void pause() {
+        if(playing && RenderTrace.recording()) RenderTrace.event("timeline.pause #"+frame);
         if (preview != null) preview.interrupt();
         boolean restorePreview = playing;
         if(preview!=null)preview.preparedPlayback=false;
@@ -1170,6 +1187,11 @@ public final class TimelineActivity extends Activity {
             return;
         }
         playbackLoop = cut.loopForPlayback();
+        RenderTrace.playBoundary();
+        if(RenderTrace.recording())RenderTrace.event("timeline.play #"+frame+" fps="+project.fps+
+                " size="+project.data.optInt("width")+"x"+project.data.optInt("height")+
+                " quality="+preview.choice+" adaptive="+adaptive+" cached="+preview.preparedPlayback+
+                " cut="+cut.active+" clips="+project.clips.length());
         if (playbackLoop != null && !playbackLoop.contains(frame)) {
             seek(playbackLoop.first());
             strip.follow();
@@ -1254,11 +1276,13 @@ public final class TimelineActivity extends Activity {
         return frozen;
     }
 
+    private int traceCoalesced;
     void request() {
         if (!started || destroyed) return;
         PreviewProfile quality = preview.demand();
         if (rendering) {
             repeat = true;
+            if(RenderTrace.recording()) traceCoalesced++;
             return;
         }
         rendering = true;
@@ -1281,30 +1305,50 @@ public final class TimelineActivity extends Activity {
         Surface sink=playRequest && normalMonitor && editing==null && aim==null && warp==null
                 && monitor.audition==null ? viewer.output(quality,displayEdge) : null;
         boolean preferGpu=sink!=null && !preview.preparedPlayback && project.data.optInt("proxy")==0;
+        long submitted=RenderTrace.tick();
+        int frameRate=project.fps;
+        int skippedRequests=traceCoalesced;
+        traceCoalesced=0;
         worker.execute(
                 () -> {
                     long renderStart=System.nanoTime();
+                    RenderTrace.Frame trace=RenderTrace.begin(playRequest?"play":"seek",at,quality.width(),quality.height(),frameRate);
+                    if(trace!=null) {
+                        trace.queued(submitted);
+                        if(skippedRequests>0)RenderTrace.flag("coalesced="+skippedRequests);
+                        RenderTrace.flag("quality="+quality.divisor());
+                    }
                     Bitmap result = null;
                     String issue = "";
                     boolean cached = false, direct=false, disk=!preferGpu;
                     try {
                         Timeline snapshot = previewDocument(model, rev);
+                        renderer.videoLoadNanos = 0;
+                        RenderTrace.span("snapshot",trace==null?0:trace.start);
                         int[] size = auto ? frozenSettings.previewSize(displayEdge)
                                 : new int[] {quality.width(), quality.height()};
+                        if(trace!=null)trace.size(size[0],size[1]);
                         if (normalMonitor && editing == null && aim == null && warp == null
                                 && (playRequest || !auto || previewWidth == 640)) {
                             // Keep prepared playback and RAM hits instant. During ordinary
                             // playback let the decoder stream before reading full JPEGs from disk.
+                            long lookup=RenderTrace.tick();
                             result=preferGpu?preview.resident(quality,at):preview.read(quality,at);
+                            RenderTrace.span("cacheLookup",lookup);
                             if(result==null && sink!=null)
                                 direct=viewer.drawMovie(sink,renderer,snapshot,at,size[0],size[1]);
                             if(result==null && !direct && preferGpu){
                                 disk=true;
+                                lookup=RenderTrace.tick();
                                 result=preview.read(quality,at);
+                                RenderTrace.span("cacheLookup",lookup);
                             }
                             cached=result!=null;
                         }
                         if (result == null && !direct) {
+                            // Viewer setup, direct-output rejection and disk cache probes
+                            // do not scale with compositor resolution.
+                            renderStart=System.nanoTime();
                             renderer.video.streaming(playRequest && renderer.options.mode!=EngineOptions.COMPATIBLE);
                             JSONObject focus = editing == null ? null : snapshot.byId(editing.clipId);
                             JSONObject isolated=solo.isEmpty()?null:snapshot.byId(solo);
@@ -1325,15 +1369,24 @@ public final class TimelineActivity extends Activity {
                         }
                     } catch (OutOfMemoryError memory) {
                         preview.trim();
+                        RenderTrace.error("preview.oom",memory);
                         EngineOptions.Frames.clearAll();
                         issue = tr("Choose a smaller preview size", "Уменьши разрешение предпросмотра");
                     } catch (Exception ex) {
+                        if (destroyed && (ex instanceof java.io.InterruptedIOException
+                                || ex instanceof java.util.concurrent.CancellationException)) {
+                            RenderTrace.end(trace,"cancelled");
+                            return;
+                        }
+                        RenderTrace.error("preview.failed",ex);
                         issue =
                                 ex.getMessage() == null
                                         ? tr("Preview error", "Ошибка предпросмотра")
                                         : ex.getMessage();
                     }
                     long nanos=System.nanoTime()-renderStart;
+                    long videoLoad=renderer==null ? 0 : renderer.videoLoadNanos;
+                    RenderTrace.end(trace,!issue.isEmpty()?"error":cached?"cached":direct?"direct":"bitmap");
                     Bitmap rendered = result;
                     boolean reused = cached, sent=direct, prefetch=disk;
                     CutFraming framing=aim!=null&&aim.crop&&renderer!=null?renderer.lastFraming:null;
@@ -1342,13 +1395,14 @@ public final class TimelineActivity extends Activity {
                             () -> {
                                 if (destroyed) return;
                                 rendering = false;
+                                boolean displayed=false;
                                 if (started && rev == revision && preview.current(quality)
                                         && editing == monitor.region && warp==monitor.warp && aim==monitor.focus
                                         && previewWidth == requestedWidth
                                         && (!playRequest || playing && playback == playGeneration)
                                         && (playing || at == frame)) {
                                     if(auto && !reused && playRequest && adaptive && playing && rendered != null)
-                                        pace.rendered(previewWidth,project.fps,nanos);
+                                        pace.rendered(previewWidth,project.fps,nanos,videoLoad);
                                     if (!error.isEmpty() && !lastError.equals(error))
                                         message(error);
                                     lastError = error;
@@ -1357,6 +1411,7 @@ public final class TimelineActivity extends Activity {
                                         aim.overflowY=Math.max(0,framing.height()/rendered.getHeight()-1);
                                     }
                                     monitor.direct = sent && viewer.current(sink);
+                                    displayed=(!sent && rendered!=null)||monitor.direct;
                                     if (!sent) {
                                         monitor.picture = rendered;
                                         cut.picture(rendered, at);
@@ -1367,6 +1422,7 @@ public final class TimelineActivity extends Activity {
                                     if (reused && prefetch && playing && playRequest && !repeat)
                                         preview.prefetch(quality, at, loop, playGeneration);
                                 }
+                                RenderTrace.delivery(trace,displayed);
                                 if (repeat || !preview.current(quality)) request();
                                 else preview.schedule();
                             });
@@ -1374,6 +1430,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void addMedia() {
+        RenderTrace.event("timeline.media.menu");
         pause();
         tiles(
                 tr("Add to timeline", "Добавить на таймлайн"),
@@ -1548,6 +1605,7 @@ public final class TimelineActivity extends Activity {
     void fillSlot(JSONObject clip){pick(FILL_SLOT,true,clip);}
     void pick(int code) { pick(code,false,null); }
     private void pick(int code,boolean template,JSONObject slot) {
+        if(RenderTrace.recording())RenderTrace.event("timeline.media.pick code="+code+" template="+template);
         pause();
         ++mediaReview;
         pendingClip = slot==null?selected:slot.optString("id");
@@ -1611,6 +1669,8 @@ public final class TimelineActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if(DebugMenu.result(this,code,result,data))return;
+        if(RenderTrace.recording()) RenderTrace.event("picker.result code="+code+" ok="+(result==RESULT_OK));
         if (scripts!=null && scripts.result(code,result,data)) return;
         if(code==DeliveryPanel.FOLDER){
             if(deliveryPanel!=null)deliveryPanel.picked(result==RESULT_OK&&data!=null?data.getData():null,data==null?0:data.getFlags());
@@ -1873,6 +1933,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void editClip(int i) {
+        if(RenderTrace.recording()) RenderTrace.event("timeline.clip.action "+i);
         JSONObject c = clip();
         if (c == null) return;
         pause();
@@ -2233,6 +2294,7 @@ public final class TimelineActivity extends Activity {
 
     void settings() {
         panel("Timeline");
+        action(DebugMenu.title(),RenderTrace.recording(),()->DebugMenu.open(this,false));
         action(tr("Scripting · Python","Скрипты · Python"),true,this::openScripts);
         action(tr("Check template media","Проверить медиа шаблона"),()->reviewSources(true));
         action(tr("Rotate","Поворот")+" · "+(cut.active?"Timeline":"Cut Edit"), true,this::rotateWorkspace);
@@ -2323,6 +2385,7 @@ public final class TimelineActivity extends Activity {
     }
 
     void exportMenu() {
+        RenderTrace.event("timeline.export.menu");
         for(JSONObject slot:project.ordered()){
             if(ProjectMedia.vacant(slot)&&project.enabled(track(slot))){
                 reviewSources(true);
@@ -2498,6 +2561,7 @@ public final class TimelineActivity extends Activity {
         deliveryStatus.setTextColor(MINT);deliveryStatus.setTextSize(13);
         deliveryStatus.setText(state.message==null?"":state.message);
         row(deliveryStatus,32);
+        action(DebugMenu.title(),RenderTrace.recording(),()->DebugMenu.open(this,false));
         if(ExportService.canPause())action(tr("Pause & keep parts","Пауза с сохранением частей"),()->ExportService.pause(this));
         action(tr("Cancel export", "Отменить экспорт"), this::cancelExport).setTextColor(RED);
         hint(

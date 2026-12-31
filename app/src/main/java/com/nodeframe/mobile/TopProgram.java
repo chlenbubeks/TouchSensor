@@ -485,7 +485,9 @@ final class TopProgram {
                     if (!chain.join(step, generator, second, w, h, ms)) return null;
                 } else if (!chain.append(step, w, h)) return null;
             }
+            long gpuAt=RenderTrace.tick();
             Bitmap result = generate ? chain.generate(w, h) : chain.run(bitmap);
+            if(gpuAt!=0)RenderTrace.span(TraceLabels.batch(result==null?"gpuFallback":"gpu",run),gpuAt);
             if (result == null) gpuFallback = true;
             return result;
         }
@@ -708,23 +710,80 @@ final class TopProgram {
         private Bitmap evaluate(Operation op, int width, int height, long ms, boolean cacheOutput)
                 throws IOException {
             if (op == null) return null;
+            try (RenderTrace.Node sample=RenderTrace.node(op.step.type.name())) {
+                return evaluateOperator(op,width,height,ms,cacheOutput,sample);
+            }
+        }
+        private static boolean plainSplitPart(Operation op,GraphDocument.Type type) {
+            return op!=null && op.step.type==type && op.common[0]<.5f && op.common[1]<=0
+                    && op.common[2]<=0 && op.common[5]==1 && op.bindings.isEmpty();
+        }
+
+        private static boolean horizontal(GraphDocument.Step t) {
+            return t.value(0)==1 && t.value(1)==1 && t.value(3)==0 && t.value(4)==2
+                    && t.value(5)==0 && t.value(6)==0 && t.value(7)==0 && t.value(8)==0;
+        }
+
+        // Match by topology and resolved parameters, never by preset name. Edited
+        // graphs, other samplers or fractional alpha keep the ordinary graph path.
+        private Bitmap splitChannels(Operation end,int width,int height,long ms) throws IOException {
+            if(!NativeRaster.canFilter(width*height) || end.common[0]>=.5f || !end.bindings.isEmpty()
+                    || end.inputs.size()!=2)return null;
+            Operation first=end.inputs.get(0),blue=end.inputs.get(1);
+            if(!plainSplitPart(first,GraphDocument.Type.CHANNEL_SHUFFLE) || first.inputs.size()!=2
+                    || !plainSplitPart(blue,GraphDocument.Type.TILE) || blue.inputs.size()!=1)return null;
+            Operation source=first.inputs.get(0),red=first.inputs.get(1);
+            if(!plainSplitPart(red,GraphDocument.Type.TILE) || red.inputs.size()!=1 || source==null
+                    || source!=red.inputs.get(0) || source!=blue.inputs.get(0))return null;
+            GraphDocument.Step a=resolveStep(first,ms),b=resolveStep(end,ms);
+            if(a.value(0)!=4 || a.value(1)!=1 || a.value(2)!=2 || a.value(3)!=3
+                    || b.value(0)!=0 || b.value(1)!=1 || b.value(2)!=6 || b.value(3)!=3)return null;
+            GraphDocument.Step r=resolveStep(red,ms),s=resolveStep(blue,ms);
+            if(!horizontal(r) || !horizontal(s) || Math.abs(r.value(2))>1e4f || Math.abs(s.value(2))>1e4f)return null;
+            Bitmap bitmap=evaluate(source,width,height,ms);
+            if(bitmap==null || !NativeRaster.canFilter(bitmap.getWidth()*bitmap.getHeight()))return null;
+            int[] pixels=TopRaster.pixels(bitmap),out=new int[pixels.length];
+            int w=bitmap.getWidth(),h=bitmap.getHeight();
+            return NativeRaster.filter(NativeRaster.SPLIT,pixels,out,w,h,null,r.value(2),s.value(2))
+                    ?TopRaster.bitmap(out,w,h):null;
+        }
+
+        private Bitmap evaluateOperator(Operation op,int width,int height,long ms,boolean cacheOutput,
+                                        RenderTrace.Node sample) throws IOException {
             // Numeric cards also deliver live channels to probes outside the image.
             boolean invariant = staticFrames != null && op.frameInvariant && overrides == null
                     && (fillSources || !op.step.type.category().isNumeric());
             if (frame.containsKey(op)) {
                 Bitmap cached = frame.get(op);
+                if(sample!=null)sample.name="cached."+sample.name;
                 if (invariant && cacheOutput) staticFrames.remember(op, cached);
                 return cached;
             }
             if (invariant) {
                 Bitmap cached = staticFrames.get(op);
                 if (cached != null) {
+                    if(sample!=null)sample.name="static."+sample.name;
                     frame.put(op, cached);
                     return cached;
                 }
             }
             Bitmap result = gpu(op, width, height, ms, invariant);
+            if(result==null && op.step.type==GraphDocument.Type.CHANNEL_SHUFFLE) {
+                result=splitChannels(op,width,height,ms);
+                if(result!=null){
+                    if(sample!=null) {
+                        sample.name="fused.RGB_SPLIT";
+                        RenderTrace.operator(sample.name);
+                    }
+                    result=applyOutput(op.common,result,Math.max(width,height));
+                    frame.put(op,result);
+                    if(invariant && cacheOutput)staticFrames.remember(op,result);
+                    return result;
+                }
+            }
             if (result != null) {
+                if(sample!=null)sample.name=TraceLabels.batch("GPU",computeRuns.get(op));
+                if(sample!=null)RenderTrace.operator(sample.name);
                 result = applyOutput(op.common, result, Math.max(width, height));
                 frame.put(op, result);
                 if (invariant && cacheOutput) staticFrames.remember(op, result);
@@ -742,6 +801,7 @@ final class TopProgram {
                 result = TopSpatialOperators.backdrop(resolveStep(op, ms), backdrop, width, height);
             } else if (group != null) {
                 Bitmap input = evaluate(group.source, width, height, ms, !invariant);
+                if(sample!=null)sample.name=TraceLabels.batch("fused",group.steps);
                 result = TopEffects.renderGroup(input, group.steps);
             } else if (exportPlan != null && op.step.type == GraphDocument.Type.TOP_PROJECTION
                     && op.common[0] < .5f) {
@@ -861,6 +921,8 @@ final class TopProgram {
                     }
                 }
             }
+            if(sample!=null && op.common[0]<.5f && (op.step.type.isEffect() || op.step.type==GraphDocument.Type.VIDEO))
+                RenderTrace.operator(sample.name);
             result = applyOutput(op.common, result, Math.max(width, height));
             frame.put(op, result);
             if (invariant && cacheOutput) staticFrames.remember(op, result);

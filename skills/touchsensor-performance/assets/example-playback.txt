@@ -1,0 +1,7 @@
+Synthetic data for parser checks
+-- Frame groups --
+play/bitmap 1280x720@30 no-FX  n=4 avg=24.00 p95=66.00 max=66.00 #3 over=1
+-- Stages, FX and nodes --
+play.readerWait  n=4 avg=15.00 p95=60.00 max=60.00 #3
+play.place  n=4 avg=1.50 p95=2.00 max=2.00 #1
+-- Recent events --

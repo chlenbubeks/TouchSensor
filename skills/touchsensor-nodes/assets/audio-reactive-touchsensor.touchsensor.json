@@ -1,0 +1,32 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Движение от LFO",
+  "settings": {
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "durationUnit": "SECONDS",
+    "durationSeconds": 8
+  },
+  "selectedNodeId": "motion",
+  "graph": {
+    "nodes": [
+      {"id": "lfo", "type": "AUDIO_LFO", "name": "Beat", "x": 20, "y": 240,
+        "values": [0, 0.5, 1, 0, 0]},
+      {"id": "shape", "type": "RECTANGLE", "name": "Shape", "x": 20, "y": 40,
+        "values": [0.5, 0.5, 0.36, 0.28, 0.02, 0, 0.27, 0.85, 1, 1]},
+      {"id": "motion", "type": "TRANSFORM", "name": "Motion", "x": 250, "y": 40,
+        "backgroundR": 0.05, "backgroundG": 0.08, "backgroundB": 0.13, "backgroundA": 1,
+        "bindings": {"1": "Beat.chan1 * 35", "2": "Beat.chan1"},
+        "bindingAdjustments": {"2": [0.23, 0]}},
+      {"id": "output", "type": "OUTPUT", "name": "Output", "x": 490, "y": 40}
+    ],
+    "connections": [
+      {"from": "shape", "to": "motion"},
+      {"from": "motion", "to": "output"}
+    ],
+    "previewId": "output",
+    "outputId": "output"
+  }
+}

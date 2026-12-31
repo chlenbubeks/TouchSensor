@@ -132,6 +132,7 @@ final class AdvancedExport implements AutoCloseable {
 
     synchronized boolean retryWithBitmaps() {
         if (!usesSurface() || closed.get()) return false;
+        RenderTrace.event("export.retry.bitmap");
         surface = null;
         copy=null;
         window=false;
@@ -228,6 +229,8 @@ final class AdvancedExport implements AutoCloseable {
                 totalFrames = project == null ? Math.max(1, Math.round(frameRate * (durationUs / 1_000_000f)))
                         : project.durationFrames();
                 outputBounds.set(0, 0, width, height);
+                if(RenderTrace.recording())RenderTrace.event("export.ready "+width+"x"+height+" fps="+frameRate+
+                        " frames="+totalFrames+" route="+(copy!=null?"packet-copy":window?"window":surface!=null?"surface":"bitmap"));
                 if (settings.turbo && animated) {
                     frameCapacity.release(turboCapacity(width, height, Runtime.getRuntime().maxMemory())
                             - DEFAULT_IN_FLIGHT);
@@ -237,6 +240,7 @@ final class AdvancedExport implements AutoCloseable {
                     onReady.run();
                 }
             } catch (IOException | RuntimeException error) {
+                RenderTrace.error("export.prepare",error);
                 Log.w(TAG, "Could not prepare the graph for export", error);
                 if (!closed.get()) {
                     onError.accept(tr("Could not prepare the graph sources for export", "Не удалось подготовить источники графа к экспорту"));
@@ -627,33 +631,45 @@ final class AdvancedExport implements AutoCloseable {
             }
             if(stopped())return;
             try(WindowBridge bridge=new WindowBridge(context,consumer.getInputSurface(),this::stopped)){
+                if (cut != null) bridge.videoPolicy = editorRenderer.video;
                 bridge.start();
                 for(long first=0;first<totalFrames&&!stopped();){
-                    int run=cut==null?1:editorRenderer.runLength(cut,(int)first,
-                            (int)Math.min(totalFrames,first+fps));
-                    long timestamp=first*1_000_000L/fps;
-                    VideoLane lane=cut==null?new VideoLane(graphMovie,timestamp/1000*1000,false,.5f,.5f)
-                            :editorRenderer.videoLane(cut,(int)first,width,height);
-                    gpuActive=bridge.prepare(lane,width,height,cut==null);
-                    if(!gpuActive){
-                        if(cut==null)throw new IOException("Movie surface unavailable");
-                        // Transitions, titles, effects and overlaps use the complete compositor.
-                        Bitmap b=frame(timestamp,first);
-                        try {bridge.image(b);} finally {b.recycle();}
-                    }
-                    for(long end=first+run;first<end;first++){
-                        long pts=first*1_000_000L/fps;
-                        long limit=System.nanoTime()+6_000_000_000L;
-                        while(!stopped() && (consumer.getPendingVideoFrameCount()>=3 ||
-                                !consumer.registerVideoFrame(pts))){
-                            if(System.nanoTime()>limit)throw new IOException("Encoder input stalled");
-                            Thread.sleep(1);
+                    RenderTrace.Frame trace=RenderTrace.begin(cut==null?"graphExport":"export",first,width,height,fps);
+                    try {
+                        int run=cut==null?1:editorRenderer.runLength(cut,(int)first,
+                                (int)Math.min(totalFrames,first+fps));
+                        long timestamp=first*1_000_000L/fps;
+                        VideoLane lane=cut==null?new VideoLane(graphMovie,timestamp/1000*1000,false,.5f,.5f)
+                                :editorRenderer.videoLane(cut,(int)first,width,height);
+                        gpuActive=bridge.prepare(lane,width,height,cut==null);
+                        if(!gpuActive){
+                            if(cut==null)throw new IOException("Movie surface unavailable");
+                            // Transitions, titles, effects and overlaps use the complete compositor.
+                            Bitmap b=frame(timestamp,first);
+                            long upload=RenderTrace.tick();
+                            try {bridge.image(b);} finally {b.recycle();}
+                            RenderTrace.span("upload",upload);
                         }
-                        if(stopped())return;
-                        exportProgress.rendering(first+1,totalFrames);
-                        bridge.present(pts,exportProgress,first+1,totalFrames);
-                        progress=(int)Math.min(99,(first+1)*100d/totalFrames);
-                    }
+                        for(long end=first+run;first<end;first++){
+                            boolean reuse=trace==null;
+                            if(reuse && RenderTrace.recording()) trace=RenderTrace.begin("export",first,width,height,fps);
+                            long waitForEncoder=RenderTrace.tick();
+                            long pts=first*1_000_000L/fps;
+                            long limit=System.nanoTime()+6_000_000_000L;
+                            while(!stopped() && (consumer.getPendingVideoFrameCount()>=3 ||
+                                    !consumer.registerVideoFrame(pts))){
+                                if(System.nanoTime()>limit)throw new IOException("Encoder input stalled");
+                                Thread.sleep(1);
+                            }
+                            if(stopped())return;
+                            RenderTrace.span("encoderQueue",waitForEncoder);
+                            exportProgress.rendering(first+1,totalFrames);
+                            bridge.present(pts,exportProgress,first+1,totalFrames);
+                            progress=(int)Math.min(99,(first+1)*100d/totalFrames);
+                            RenderTrace.end(trace,reuse?"reuse":gpuActive?"direct":"compositor");
+                            trace=null;
+                        }
+                    } finally { RenderTrace.end(trace,"error"); }
                 }
                 if(stopped())return;
                 renderStats=" path=video-window directFrames="+bridge.direct+" bitmapUploads="+bridge.uploads
@@ -737,12 +753,15 @@ final class AdvancedExport implements AutoCloseable {
                 }
             } catch (IOException | InterruptedException | RuntimeException | OutOfMemoryError error) {
                 if (!stopped()) {
+                    RenderTrace.error("export.frame",error);
                     listener.onError(ExportException.createForAssetLoader(error, ExportException.ERROR_CODE_IO_UNSPECIFIED));
                 }
             }
         }
 
+        private long capacityWait;
         private boolean waitForFrameCapacity() throws InterruptedException {
+            capacityWait=RenderTrace.tick();
             while (!closed.get()) {
                 if (frameCapacity.tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS)) {
                     return !closed.get();
@@ -755,9 +774,27 @@ final class AdvancedExport implements AutoCloseable {
                 throws IOException, InterruptedException {
             if (closed.get()) return false;
             exportProgress.rendering(frameIndex, totalFrames);
+            RenderTrace.Frame trace=RenderTrace.begin(cut==null?"graphExport":"export",frameIndex-1,width,height,frameRate);
+            if(trace!=null){
+                trace.queued(capacityWait);
+                if(length!=1)RenderTrace.flag("run="+(length==0?totalFrames:length));
+            }
+            try {
+                boolean ok=submitBitmap(consumer,timestampUs,frameIndex,length);
+                RenderTrace.end(trace,"bitmap");
+                return ok;
+            } catch (IOException | InterruptedException | RuntimeException | Error failure) {
+                RenderTrace.end(trace,"error");
+                throw failure;
+            }
+        }
+
+        private boolean submitBitmap(SampleConsumer consumer,long timestampUs,long frameIndex,int length)
+                throws IOException,InterruptedException {
             long before = System.nanoTime();
             Bitmap bitmap = frame(timestampUs, frameIndex - 1);
             renderNs += System.nanoTime() - before;
+            RenderTrace.span("compose",before);
             TimestampIterator times = length > 1
                     ? new ProjectFrames(frameIndex - 1, frameIndex - 1 + length, cut.fps)
                     : length == 1 ? new ConstantRateTimestampIterator(timestampUs, timestampUs + 1, 1f)
@@ -767,6 +804,8 @@ final class AdvancedExport implements AutoCloseable {
                 before = System.nanoTime();
                 if (!closed.get()) exportProgress.rendered(frameIndex, bitmap);
                 previewNs += System.nanoTime() - before;
+                RenderTrace.span("thumbnail",before);
+                before=System.nanoTime();
                 while (!closed.get()) {
                     int result = consumer.queueInputBitmap(bitmap, times);
                     if (result != SampleConsumer.INPUT_RESULT_TRY_AGAIN_LATER) {
@@ -778,6 +817,7 @@ final class AdvancedExport implements AutoCloseable {
                 }
                 return false;
             } finally {
+                RenderTrace.span("encoderQueue",before);
                 if (!handedOff) {
                     bitmap.recycle();
                 }

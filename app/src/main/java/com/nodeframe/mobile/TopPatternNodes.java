@@ -113,6 +113,8 @@ final class TopPatternNodes {
         int width = source.getWidth(), height = source.getHeight();
         int radius = count(step, 1, 1, Math.max(width, height));
         int[] input = pixels(source), output = new int[input.length];
+        if (NativeRaster.filter(NativeRaster.SHARPEN, input, output, width, height, null,
+                amount, radius, threshold)) return bitmap(output, width, height);
         for (int y = 0; y < height; y++) {
             int row = y * width;
             int above = Math.max(0, y - radius) * width;

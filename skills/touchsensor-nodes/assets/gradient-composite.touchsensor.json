@@ -1,0 +1,30 @@
+{
+  "format": "TouchSensorProject",
+  "version": 2,
+  "name": "Градиент и круг",
+  "settings": {
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "durationUnit": "FRAMES",
+    "durationFrames": 240
+  },
+  "selectedNodeId": "composite",
+  "graph": {
+    "nodes": [
+      {"id": "gradient", "type": "RAMP", "name": "Gradient", "x": 20, "y": 250,
+        "values": [1, 0, 1, 0, 0, 0.5, 0.5, 0.03, 0.09, 0.21, 0.12, 0.57, 0.7, 1, 1, 1]},
+      {"id": "circle", "type": "CIRCLE", "name": "Circle", "x": 20, "y": 40,
+        "values": [0.5, 0.5, 0.28, 0.28, 0.015, 0, 1, 0.82, 0.42, 0.88]},
+      {"id": "composite", "type": "COMPOSITE", "name": "Composite", "x": 260, "y": 130},
+      {"id": "output", "type": "OUTPUT", "name": "Output", "x": 500, "y": 130}
+    ],
+    "connections": [
+      {"from": "circle", "to": "composite", "input": 0},
+      {"from": "gradient", "to": "composite", "input": 1},
+      {"from": "composite", "to": "output", "input": 0}
+    ],
+    "previewId": "output",
+    "outputId": "output"
+  }
+}

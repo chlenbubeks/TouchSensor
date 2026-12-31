@@ -10,10 +10,21 @@ android {
         applicationId 'com.nodeframe.mobile'
         minSdk 24
         targetSdk 35
-        versionCode 171
-        versionName '1.71'
+        versionCode 176
+        versionName '1.71.5'
         testInstrumentationRunner 'com.nodeframe.mobile.TimelineDeviceCheck'
         resValue "string", "build_version", versionName
+    }
+
+    // Install over the local debug build while allowing normal ART optimizations.
+    // The in-app diagnostics and benchmark are independent of the Java debugger.
+    buildTypes {
+        performance {
+            initWith release
+            matchingFallbacks = ['release']
+            signingConfig signingConfigs.debug
+            debuggable false
+        }
     }
 
     // tools/native/build.sh strips these binaries with the same NDK that built them.

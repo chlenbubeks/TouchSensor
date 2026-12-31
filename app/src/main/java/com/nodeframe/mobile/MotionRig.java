@@ -418,6 +418,7 @@ final class MotionRig {
                                                 offset + c.optInt("timeOffset"),
                                                 bands))));
         if (pose.identity() && copies == 0) return src;
+        long motionAt=RenderTrace.tick();
         Bitmap image = TimelineRenderer.blank(w, h);
         Canvas cv = new Canvas(image);
         if (adjust) cv.drawBitmap(back, 0, 0, null);
@@ -429,6 +430,7 @@ final class MotionRig {
             at(c, when, fps, w, h, bands).draw(cv, src, paint, (float) Math.pow(fade, i));
         }
         pose.draw(cv, src, paint, 1);
+        RenderTrace.effect(copies>0?"motion.trail":"motion",motionAt);
         return image;
     }
 }

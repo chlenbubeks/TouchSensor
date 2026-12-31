@@ -5,6 +5,18 @@ import java.awt.geom.NoninvertibleTransformException;
 /** Canvas and transform effects use Android's left-multiplication order for post operations. */
 public class Matrix {
     final AffineTransform matrix=new AffineTransform();
+    /** Rectangle to parallelogram, the affine subset used by the benchmark fixture. */
+    public boolean setPolyToPoly(float[] a,int i,float[] b,int j,int n) {
+        if(n!=4 || a[i+1]!=a[i+3] || a[i]!=a[i+6] ||
+                Math.abs(b[j]+b[j+4]-b[j+2]-b[j+6])>.001 ||
+                Math.abs(b[j+1]+b[j+5]-b[j+3]-b[j+7])>.001) throw new AssertionError("Requires perspective");
+        double dx=a[i+2]-a[i],dy=a[i+7]-a[i+1];
+        if(dx==0||dy==0)return false;
+        matrix.setTransform((b[j+2]-b[j])/dx,(b[j+3]-b[j+1])/dx,
+                (b[j+6]-b[j])/dy,(b[j+7]-b[j+1])/dy,b[j],b[j+1]);
+        matrix.translate(-a[i],-a[i+1]);
+        return true;
+    }
     public void setScale(float x,float y){matrix.setToScale(x,y);}
     public boolean postTranslate(float x,float y){matrix.preConcatenate(AffineTransform.getTranslateInstance(x,y));return true;}
     public boolean postScale(float x,float y){matrix.preConcatenate(AffineTransform.getScaleInstance(x,y));return true;}

@@ -1,0 +1,34 @@
+{
+  "format": "TouchSensor.Timeline", "version": 1, "name": "Match Cut",
+  "width": 1080, "height": 1920, "fps": 30, "videoTracks": 2, "audioTracks": 1,
+  "clips": [
+    {
+      "id": "intro", "kind": "video", "name": "01 · Opening", "uri": "",
+      "track": 0, "start": 0, "frames": 75, "in": 0, "sourceFrames": 75,
+      "curves": {"zoom": [{"frame":0,"value":1,"shape":"Smooth"},{"frame":74,"value":1.14}]},
+      "fx": []
+    },
+    {
+      "id": "detail", "kind": "image", "name": "02 · Detail", "uri": "",
+      "track": 0, "start": 75, "frames": 60, "in": 0, "sourceFrames": 60,
+      "transition": {"type":"WHITE","frames":6},
+      "curves": {"zoom": [{"frame":0,"value":1.19,"shape":"Out"},{"frame":59,"value":1.03}]},
+      "fx": []
+    },
+    {
+      "id": "outro", "kind": "video", "name": "03 · Closing", "uri": "",
+      "track": 0, "start": 135, "frames": 75, "in": 0, "sourceFrames": 75,
+      "transition": {"type":"PUSH","frames":12},
+      "curves": {"zoom": [{"frame":0,"value":1.12,"shape":"Smooth"},{"frame":74,"value":1}]},
+      "fx": []
+    },
+    {
+      "id": "song", "kind": "audio", "name": "04 · Soundtrack", "uri": "",
+      "track": -1, "start": 0, "frames": 210, "in": 0, "sourceFrames": 210, "fx": []
+    }
+  ],
+  "markers": [
+    {"name":"Detail","at":75,"color":-8582459},
+    {"name":"Closing","at":135,"color":-5470465}
+  ]
+}

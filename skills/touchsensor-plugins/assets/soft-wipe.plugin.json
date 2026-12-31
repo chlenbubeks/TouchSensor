@@ -1,0 +1,41 @@
+{
+  "id": "touchsensor.example.soft-wipe",
+  "name": "Soft Wipe",
+  "inputs": [
+    {
+      "name": "A",
+      "type": "texture"
+    },
+    {
+      "name": "B",
+      "type": "texture"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "Result",
+      "type": "texture"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "Progress",
+      "uniform": "uProgress",
+      "type": "float",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.01
+    },
+    {
+      "name": "Feather",
+      "uniform": "uFeather",
+      "type": "float",
+      "default": 0.12,
+      "min": 0.005,
+      "max": 0.5,
+      "step": 0.005
+    }
+  ],
+  "fragment": "precision mediump float;\nvarying vec2 vUv;\nuniform sampler2D uTexture0;\nuniform sampler2D uTexture1;\nuniform float uProgress;\nuniform float uFeather;\nvoid main() {\n    vec4 a = texture2D(uTexture0, vUv);\n    vec4 b = texture2D(uTexture1, vUv);\n    if (uProgress <= 0.0) { gl_FragColor = a; return; }\n    if (uProgress >= 1.0) { gl_FragColor = b; return; }\n    float w = max(uFeather, 0.005);\n    float edge = mix(-w, 1.0+w, uProgress);\n    float t = 1.0 - smoothstep(edge-w, edge+w, vUv.x);\n    float alpha = mix(a.a, b.a, t);\n    vec3 rgb = mix(a.rgb * a.a, b.rgb * b.a, t);\n    gl_FragColor = alpha > 0.0001 ? vec4(rgb / alpha, alpha) : vec4(0.0);\n}\n"
+}

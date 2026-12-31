@@ -189,6 +189,9 @@ public final class VideoExporter {
                                 if (!retrySurface(job, plan, source, settings, encoderFactory)) fail(job, problem);
                                 return;
                             }
+                            if(RenderTrace.recording()) RenderTrace.event("export.muxed frames="+result.videoFrameCount+
+                                    " encoder="+result.videoEncoderName+" elapsedMs="+(System.nanoTime()-job.startedNs)/1000000+
+                                    (job.advanced==null?"":job.advanced.renderStats()));
                             Log.i(TAG, "frames=" + result.videoFrameCount + " encoder=" + result.videoEncoderName
                                     + " untilMuxedMs=" + (System.nanoTime() - job.startedNs) / 1_000_000
                                     + (job.advanced == null ? "" : job.advanced.renderStats()));
@@ -201,6 +204,7 @@ public final class VideoExporter {
                         @Override
                         public void onError(Composition composition, ExportResult result,
                                             ExportException exception) {
+                            RenderTrace.error("export.encoder",exception);
                             Log.w(TAG, "Encoding failed", exception);
                             if (!retrySurface(job, plan, source, settings, encoderFactory))
                                 fail(job, exportError(settings, exception));
@@ -478,6 +482,8 @@ public final class VideoExporter {
                 }
             }
         }
+        if(RenderTrace.recording())RenderTrace.event("export.write bytes="+totalBytes+
+                " ms="+(System.nanoTime()-start)/1000000+" cancelled="+job.cancelled);
         if (!job.cancelled) Log.i(TAG, "savedBytes=" + totalBytes
                 + " saveMs=" + (System.nanoTime() - start) / 1_000_000);
     }

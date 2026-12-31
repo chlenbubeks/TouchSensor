@@ -9,7 +9,7 @@ export PATH="$TC/bin:$NDK/shader-tools/linux-x86_64:$PATH"
 src=$ROOT/app/src/main/cpp
 ffsrc=$WORK/ffmpeg-7.1.6
 mkdir -p "$WORK"
-if [[ ${1:-all} != engine && ! -f "$ffsrc/configure" ]]; then
+if [[ ${1:-all} != raster && ${1:-all} != engine && ! -f "$ffsrc/configure" ]]; then
  (cd "$ROOT/third_party/ffmpeg"
  echo 'd1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f  ffmpeg-7.1.6.tar.xz' | sha256sum -c -
  tar xf ffmpeg-7.1.6.tar.xz -C "$WORK")
@@ -33,7 +33,7 @@ for abi in ${ABIS:-arm64-v8a x86 armeabi-v7a x86_64}; do
  cc="$TC/bin/${target}24-clang"
  cxx="$cc++"
  flags=(-shared -fPIC -fvisibility=hidden -ffunction-sections -fdata-sections -O3 -std=c++17 -static-libstdc++ -ffp-contract=off -Wl,--gc-sections,--exclude-libs,ALL,-z,max-page-size=16384,-z,relro,-z,now,--no-undefined -ljnigraphics -llog)
- if [[ ${1:-all} != engine ]]; then
+ if [[ ${1:-all} != raster && ${1:-all} != engine ]]; then
   if [[ ! -f ffbuild/config.mak ]]; then
    "$ffsrc/configure" --enable-cross-compile --target-os=android --arch="$arch" --cc="$cc" --cxx="$cxx" --ld="$cc" --ar=llvm-ar --ranlib=llvm-ranlib --strip=llvm-strip --nm=llvm-nm --sysroot="$TC/sysroot" \
     --disable-programs --disable-doc --disable-debug --disable-network --disable-autodetect --disable-shared --enable-static --enable-pic --enable-small --disable-avdevice --disable-avfilter --disable-postproc --enable-swresample --disable-everything \
@@ -46,9 +46,11 @@ for abi in ${ABIS:-arm64-v8a x86 armeabi-v7a x86_64}; do
   "$cxx" "${flags[@]}" -I. -I"$ffsrc" "$src/decoder.cpp" -Wl,--start-group libavformat/libavformat.a libavcodec/libavcodec.a libswscale/libswscale.a libswresample/libswresample.a libavutil/libavutil.a -Wl,--end-group -lz -lm -latomic -Wl,-soname,libtscodec.so -o "$out/libtscodec.so"
   llvm-strip --strip-unneeded "$out/libtscodec.so"
  fi
- if [[ ${1:-all} != codec ]]; then
+ if [[ ${1:-all} != codec && ${1:-all} != raster ]]; then
   "$cxx" "${flags[@]}" -I"$WORK" "$src/engine.cpp" -lvulkan -Wl,-soname,libtsengine.so -o "$out/libtsengine.so"
   llvm-strip --strip-unneeded "$out/libtsengine.so"
+ fi
+ if [[ ${1:-all} != codec ]]; then
   "$cxx" "${flags[@]}" "$src/raster.cpp" -Wl,-soname,libtsraster.so -o "$out/libtsraster.so"
   llvm-strip --strip-unneeded "$out/libtsraster.so"
  fi

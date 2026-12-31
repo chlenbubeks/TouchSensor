@@ -84,6 +84,7 @@ public final class DeviceGallery extends Activity {
                         .putExtra(TemplateTrim.TEMPLATE, template)
                         .putExtra(TemplateTrim.FPS, fps)
                         .putExtra(TemplateTrim.FRAMES, frames);
+        if (host instanceof BenchmarkActivity) browse.putExtra("sessionOnly", true);
         host.startActivityForResult(browse, code);
     }
 
@@ -601,6 +602,12 @@ public final class DeviceGallery extends Activity {
     }
 
     private void deliver(Intent result) {
+        if (getIntent().getBooleanExtra("sessionOnly", false)) {
+            result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            setResult(RESULT_OK, result);
+            finish();
+            return;
+        }
         // ACTION_OPEN_DOCUMENT grants initially belong to this activity. Keep accepted
         // documents before it closes. Never request a document grant for a gallery row.
         ClipData clips = result.getClipData();

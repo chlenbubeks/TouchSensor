@@ -102,6 +102,7 @@ final class TimelinePreview {
     }
 
     void configure(int divisor, int megabytes) {
+        if(RenderTrace.recording())RenderTrace.event("preview.quality divisor="+divisor+" storageMiB="+megabytes);
         choice = PreviewProfile.divisor(divisor);
         diskMB = PreviewProfile.limit(megabytes);
         prefs.edit().putInt("previewDivisor", choice).putInt("previewStorage", diskMB).apply();
@@ -110,6 +111,7 @@ final class TimelinePreview {
     }
 
     void setAutomatic(boolean enabled) {
+        RenderTrace.event(enabled?"preview.auto.on":"preview.auto.off");
         automatic = enabled;
         prefs.edit().putBoolean("autoPrepare", enabled).apply();
         interrupt();
@@ -118,6 +120,7 @@ final class TimelinePreview {
     }
 
     void clear() {
+        RenderTrace.event("preview.clear");
         // A user-initiated clear must not instantly refill the temporary file.
         setAutomatic(false);
         reset();
@@ -125,6 +128,7 @@ final class TimelinePreview {
     }
 
     void show() {
+        RenderTrace.event("preview.settings");
         if (sheet != null || a.destroyed || a.isFinishing()) return;
         a.pause();
         sync();
@@ -137,6 +141,7 @@ final class TimelinePreview {
     }
 
     void prepareAndPlay() {
+        RenderTrace.event("preview.prepareAndPlay");
         if (a.playing) a.pause();
         if (waiting) {
             interrupt();
@@ -261,20 +266,30 @@ final class TimelinePreview {
                         int end = Math.min(store.boundary(at), at + frozen.fps * 10);
                         if (loopOnly) end = Math.min(end, loop.end());
                         TimelineRenderer r = a.renderer;
-                        int run = r.runLength(frozen, at, end);
-                        r.video.streaming(r.options.mode != EngineOptions.COMPATIBLE);
-                        Bitmap frame = r.precompute(frozen, at, key.width(), key.height());
-                        if (token == generation && current(key) && !a.destroyed)
-                            store.put(at, at + run, frame);
+                        RenderTrace.Frame trace=RenderTrace.begin("precompute",at,key.width(),key.height(),frozen.fps);
+                        boolean ok=false;
+                        try {
+                            int run = r.runLength(frozen, at, end);
+                            r.video.streaming(r.options.mode != EngineOptions.COMPATIBLE);
+                            Bitmap frame = r.precompute(frozen, at, key.width(), key.height());
+                            long writing=RenderTrace.tick();
+                            if(trace!=null)RenderTrace.flag("run="+run);
+                            if (token == generation && current(key) && !a.destroyed)
+                                store.put(at, at + run, frame);
+                            RenderTrace.span("store",writing);
+                            ok=true;
+                        } finally { RenderTrace.end(trace,ok?"bitmap":"error"); }
                     } else if (a.renderer != null) a.renderer.video.streaming(false);
                     if (report || at < 0 || store.problem != PreviewStore.Problem.NONE)
                         next = store.status();
                 } catch (OutOfMemoryError memory) {
                     store.trim();
+                    RenderTrace.error("precompute.oom",memory);
                     store.problem = PreviewStore.Problem.MEMORY;
                     next = store.status();
                 } catch (Exception failure) {
                     if (token == generation) {
+                        RenderTrace.error("precompute.failed",failure);
                         store.problem = PreviewStore.Problem.RENDER;
                         next = store.status();
                     }

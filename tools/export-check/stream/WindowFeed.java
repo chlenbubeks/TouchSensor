@@ -16,6 +16,7 @@ final class WindowFeed {
         doc.add("video","c","content://c",0,60,30);
         ExportSettings settings=new ExportSettings(320,180,30,ExportSettings.Codec.H264,8_000_000,
                 false,5000,true,true,true);
+        RenderTrace.start();
         ExportProgress progress=new ExportProgress(90,true);
         try(var job=new AdvancedExport(new Context(),null,settings,doc.settings(),null,progress,doc)){
             job.considerSurface(null);
@@ -62,6 +63,14 @@ final class WindowFeed {
                 ok(WindowBridge.output.get(i)==i*1_000_000L/30,"surface PTS");
                 ok(WindowBridge.video.get(i)==(i<20||i>=28),"composition at "+i);
             }
+            RenderTrace.stop();
+            var log=RenderTrace.session().snapshot();
+            ok(log.groups.stream().mapToLong(RenderTrace.Summary::count).sum()==90,"missing trace times");
+            ok(log.groups.stream().anyMatch(row->row.name().contains("/direct")&&row.count()==82),"direct group");
+            String summary=log.report("test",true);
+            ok(summary.contains("export.encoderQueue") && summary.contains("export/compositor") &&
+                    !summary.contains("content://"),"export trace incomplete");
+            System.out.println("PASS debug direct and composite export, 90 timestamps, encoder waits and safe IDs");
             loader.release();
             ok(job.retryWithBitmaps()&&!job.retryWithBitmaps()&&progress.snapshot().frame==0,"single retry after release");
             System.out.println("PASS regular export loader · 90/90 PTS, 82 direct, 8 overlay, backpressure, EOS and single retry");

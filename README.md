@@ -1,14 +1,26 @@
-# TouchSensor 1.71
+# TouchSensor 1.71.5
 
 **Русский** · [English](README.en.md)
 
 TouchSensor — Android-редактор для видеомонтажа и моушн-дизайна. В **Timeline** собирай многодорожечные проекты с титрами, анимацией и звуком. В **Nodes** соединяй ноды для работы с изображением, 3D-геометрией, аудио и числами. Оба типа проектов сохраняются в редактируемом JSON.
 
-**[Скачать APK 1.71 · 42,5 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71.apk)** · [Исходники ZIP · 40,0 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-source.zip) · [Описание релиза](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.71) · [Архив из 47 версий](RELEASES.md)
+**[Скачать APK 1.71.5 · 42,4 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5.apk)** · [Исходники ZIP · 41,1 МБ](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5-source.zip) · [Описание релиза](https://github.com/chlenbubeks/TouchSensor/releases/tag/v1.71.5) · [Архив из 48 версий](RELEASES.md)
 
-Android 7.0+ · Debug APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/SHA256SUMS.txt) · [Движок](ENGINE.md) · [Руководство на русском](SKILL.ru.md) · [SKILL.md](SKILL.md) · [Отчёт о проверках](docs/TouchSensor-1.71-Tests.md)
+Android 7.0+ · Performance APK · [SHA-256](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/SHA256SUMS.txt) · [Движок](ENGINE.md) · [Руководство на русском](SKILL.ru.md) · [SKILL.md](SKILL.md) · [Отчёт о проверках](docs/TouchSensor-1.71.5-Tests.md)
 
-[Офлайн-справочник · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71/TouchSensor-1.71-Guide.html) · [Проверка на телефоне](tools/export-check/PHONE-CHECKS.md)
+[Офлайн-справочник · EN + RU](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5-Guide.html) · [Проверка на телефоне](tools/export-check/PHONE-CHECKS.md)
+
+## Что нового в 1.71.5
+
+- Предпросмотр сохраняет открытый аппаратный декодер при смене качества. Для HEVC без указанного профиля движок проверяет заголовки потока.
+- Размытие, цветовой баланс, Bloom и несколько эффектов Impact FX используют общую нативную обработку в предпросмотре и экспорте.
+- В разделе **Настройки → Дебаг-меню → Стресс-тест** можно выбрать своё видео, сравнить оригинал с временной локальной копией и замерить кодирование MP4. Полный тест со встроенными материалами охватывает 495 сцен.
+
+### Шесть скиллов для ИИ
+
+[Выбрать скилл и посмотреть примеры](skills/README.md) · [Скачать ZIP с шестью скиллами](https://github.com/chlenbubeks/TouchSensor/raw/refs/heads/release-files/releases/v1.71.5/TouchSensor-1.71.5-skills.zip)
+
+Собери граф, создай монтаж по кадрам, напиши плагин GLSL или скрипт Python, разбери задержки по журналу либо доработай Android-приложение. Внутри есть каталог 163 нод, готовые проекты и локальные инструменты проверки.
 
 ## Видео без эффектов в 1.71
 
@@ -369,6 +381,8 @@ Windows PowerShell
 ```powershell
 .\gradlew.bat assembleDebug lintDebug
 ```
+
+Команда `./gradlew :app:assemblePerformance` создаёт `app/build/outputs/apk/performance/app-performance.apk`. Системный отладчик в этой сборке отключён. Встроенная диагностика остаётся доступной. Сборка подписана локальным отладочным ключом. Для обновления поверх установленной версии нужна та же подпись. Перед удалением приложения сохрани проекты и медиа.
 
 APK появится в `app/build/outputs/apk/debug/app-debug.apk`. Для сборки и lint эмулятор не нужен. Поведение камеры, захвата экрана и плавающего слоя зависит от Android и проверяется на физическом телефоне.
 

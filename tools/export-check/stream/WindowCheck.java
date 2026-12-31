@@ -200,6 +200,22 @@ final class WindowCheck {
             ok(indexed.frame(KEY,500,320,180)!=null,"paused");
         }
         System.out.println("PASS deferred indexing on pause and sequential effect inputs");
+        media(30,120,false);
+        int opens=android.media.MediaCodec.starts;
+        int reads=android.media.MediaCodec.uploads;
+        try(IndexedExportVideo reader=new IndexedExportVideo(ctx,()->false)){
+            reader.streaming(true);
+            for(int i=0;i<60;i++){
+                int edge=new int[]{640,320,160,320}[i%4];
+                var b=reader.frame(KEY,i*1000L/60,edge,edge*9/16);
+                int expected=IndexedExportVideo.closestIndex(MediaExtractor.times,i*1000L/60*1000L);
+                ok(b!=null && b.getWidth()==edge && (b.getPixel(0,0)&255)==expected,"resize "+i);
+            }
+            ok(android.media.MediaCodec.starts-opens==1,"resizing restarted the codec");
+            ok(android.media.MediaCodec.uploads-reads==30,"duplicate latches");
+            ok(reader.stats().contains("streamFallbacks=0"),"adaptive fallback");
+        }
+        System.out.println("PASS 60 adaptive requests, 30 latches, one decoder, exact dimensions and PTS");
         WindowFeed.test();
     }
 }

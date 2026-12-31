@@ -54,10 +54,61 @@ public final class TimelineDeviceCheck extends Instrumentation {
         if (!ok) throw new AssertionError(why);
     }
 
+    /** Opt-in hardware-only coverage complementing the headless suite. */
+    private void benchmarkFixtures() throws Exception {
+        Context ctx=getTargetContext();
+        BenchPlan plan=new BenchPlan(BenchPlan.Mode.ALL,320,180,30);
+        BenchPattern pattern=new BenchPattern(plan.width,plan.height);
+        int tested=0;
+        try {
+            for(BenchPlan.Test test:plan.cases) {
+                if(test.media()==null && test.node()!=GraphDocument.Type.GLSL
+                        && test.node()!=GraphDocument.Type.TOP_GLSL_MULTI)continue;
+                try(BenchScene scene=new BenchScene(ctx,plan,test,pattern,()->false)){
+                    scene.open();
+                    int first=BenchRunner.fingerprint(scene.frame(0)), last=first;
+                    for(int i=1;i<=test.frames(plan.mode);i++)last=BenchRunner.fingerprint(scene.frame(i));
+                    check(first!=last,test.key()+" did not change");
+                    report(test.key()+scene.decoderStats());
+                    tested++;
+                }
+            }
+            check(tested==6,"Unexpected hardware benchmark count");
+            BenchInput selected=new BenchInput(BenchMedia.AVC.uri,new TemplateRange(300,800),BenchInput.Storage.COMPARE);
+            BenchPlan compare=new BenchPlan(BenchPlan.Mode.VIDEO,320,180,30,selected);
+            int[][] marks=new int[4][selected.length];
+            for(BenchPlan.Test test:compare.cases){
+                if(test.local())selected.stage(ctx,()->false,n->{});
+                try(BenchScene scene=new BenchScene(ctx,compare,test,pattern,()->false)){
+                    scene.open();
+                    for(int k=0;k<=compare.samples(test);k++)
+                        marks[test.index()][k]=BenchRunner.fingerprint(scene.frame(k));
+                }
+            }
+            for(int i:new int[]{0,2}){
+                check(marks[i][0]!=marks[i][selected.length-1],"selected clip is stationary");
+                check(java.util.Arrays.equals(marks[i],marks[i+1]),"different A/B frames");
+            }
+            check(BenchMedia.personal(ctx).isFile(),"missing local video");
+            var encoding=new BenchInput(BenchMedia.AVC.uri,new TemplateRange(200,700),
+                    BenchInput.Storage.ORIGINAL,ExportSettings.Codec.H264);
+            var mp4=new BenchPlan(BenchPlan.Mode.VIDEO,640,360,30,encoding);
+            for(var test:mp4.cases)if(test.encoded()){
+                try(var scene=new BenchScene(ctx,mp4,test,pattern,()->false)){
+                    scene.open();
+                    for(int i=0;i<encoding.length;i++)scene.frame(i);
+                    check(scene.finish(encoding.length).contains("verifiedFrames=15"),"MP4 timing verification");
+                }
+                check(!BenchEncoder.output(ctx).exists(),"MP4 left after test");
+            }
+        } finally {BenchMedia.clean(ctx);}
+    }
+
     @Override
     public void onStart() {
         Bundle result = new Bundle();
         try {
+            if ("benchmark".equals(mode)) benchmarkFixtures();
             if ("all".equals(mode) || "ui".equals(mode) || "regression".equals(mode)) editor();
             if ("all".equals(mode) || "cut".equals(mode)) cutEditor();
             if ("all".equals(mode) || "art".equals(mode)) graphics();
@@ -74,6 +125,7 @@ public final class TimelineDeviceCheck extends Instrumentation {
                             || "movie".equals(mode)
                             || "audio".equals(mode)
                             || "delivery".equals(mode)
+                            || "benchmark".equals(mode)
                             || "regression".equals(mode),
                     "unknown mode");
             result.putString("stream", "PASS TimelineDeviceCheck " + mode + "\n");

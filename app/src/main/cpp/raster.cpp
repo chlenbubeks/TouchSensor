@@ -128,3 +128,7 @@ Java_com_nodeframe_mobile_NativeRaster_gradeNative(JNIEnv* e,jclass,jintArray ta
     return pixels!=nullptr;
 }
 #endif
+
+#if defined(__ANDROID__) || defined(TS_HOST_JNI)
+#include "raster_effects.h"
+#endif

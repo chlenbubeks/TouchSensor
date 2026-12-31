@@ -61,6 +61,7 @@ final class EngineOptions {
                 prefs.getInt("decoder", AUTO), prefs.getInt("framesMB", 3), prefs.getBoolean("directSurfaces", false));
         directVideo=prefs.getBoolean("videoSurfaces",true);
         current = next;
+        if(RenderTrace.recording()) RenderTrace.event("settings.apply "+DebugTools.engine());
         Frames.setCapacity(Math.min((long) CACHE_MB[next.cache] << 20, Runtime.getRuntime().maxMemory() / 6));
     }
 

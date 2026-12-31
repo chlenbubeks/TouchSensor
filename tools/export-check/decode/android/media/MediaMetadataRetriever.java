@@ -4,6 +4,7 @@ import android.net.Uri;
 import android.graphics.Bitmap;
 import java.util.*;
 public class MediaMetadataRetriever {
+    public static volatile java.util.function.BiConsumer<Integer,Integer> beforeRead;
     public static boolean failIndex;
     public static int w=1920,h=1080,frames=30,fps=30,shift=0;
     public static int batch,returned,scaled,opens;
@@ -27,6 +28,8 @@ public class MediaMetadataRetriever {
         return b;
     }
     public List<Bitmap> getFramesAtIndex(int first,int count){
+        var hook=beforeRead;
+        if(hook!=null) hook.accept(first,count);
         batch++;
         if (failIndex)throw new IllegalArgumentException("simulated failure");
         returned+=count;

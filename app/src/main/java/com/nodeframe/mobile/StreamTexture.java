@@ -137,7 +137,8 @@ final class StreamTexture implements AutoCloseable {
     }
 
     private void resize(int w, int h) throws IOException {
-        if (w == width && h == height) return;
+        // Only the viewport and readback rectangle shrink during adaptive playback.
+        if (w <= width && h <= height) return;
         EGLSurface target =
                 EGL14.eglCreatePbufferSurface(
                         display,
@@ -161,9 +162,13 @@ final class StreamTexture implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw new IOException(stop);
         }
+        return draw(pts, w, h, true);
+    }
+
+    Bitmap draw(long pts, int w, int h, boolean latch) throws IOException {
         resize(w, h);
         try (Binding ignored = new Binding()) {
-            external.updateTexImage();
+            if (latch) external.updateTexImage();
             require(external.getTimestamp() == pts * 1000L);
             external.getTransformMatrix(st);
             GLES20.glViewport(0, 0, w, h);

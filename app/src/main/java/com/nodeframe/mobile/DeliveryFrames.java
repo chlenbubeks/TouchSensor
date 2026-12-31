@@ -74,6 +74,16 @@ final class DeliveryFrames implements AutoCloseable {
 
     /** Each returned bitmap belongs to the caller, never to the TOP cache. */
     Bitmap owned(int at) throws IOException {
+        RenderTrace.Frame trace=RenderTrace.begin(renderer==null?"graphDelivery":"delivery",
+                at,crop.width,crop.height,plan.project.frameRate);
+        boolean success=false;
+        try {
+            Bitmap out=rendition(at);
+            success=true;
+            return out;
+        } finally { RenderTrace.end(trace,success?plan.mode.name():"error"); }
+    }
+    private Bitmap rendition(int at) throws IOException {
         boolean alpha = plan.mode == DeliveryPlan.Mode.PNG;
         Bitmap original = render(at, alpha);
         boolean exact =

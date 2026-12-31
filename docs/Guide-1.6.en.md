@@ -1,4 +1,4 @@
-# TouchSensor 1.71 · Hands-on guide
+# TouchSensor 1.71.5 · Hands-on guide
 
 [Русский](Guide-1.6.ru.md) · [Node and JSON reference](../SKILL.md) · [Host checks](../tools/export-check/README.md)
 
@@ -96,3 +96,37 @@ When using the external example bundle, extract the outer ZIP once. Open each `.
 
 - On Android 9 or newer, open **Settings → Rendering engine**. Auto enables **Direct video · preview and export** by default. Leave **Parallel video export** on for regular MP4 delivery. With compatible hardware, Timeline and Cut Edit send SDR AVC and HEVC Main frames through the GPU to the viewer or encoder. Trimming, speed, framing and project FPS still apply. Transitions and overlays use the full compositor.
 - When one unmodified clip matches the codec, dimensions, duration and exact presentation clock, **Reuse unchanged video · original bitrate** lets the exporter keep its original compressed pictures. Audio follows the project mix. Entering a bitrate disables reuse. Open export details to check the active route. If colors or rotation look wrong, turn direct video off and repeat the same project.
+
+## Rendering in 1.71.5
+
+In Auto mode the streaming decoder stays open when preview quality changes. If two requests map to the same video timestamp, the preview can redraw the original texture at the new size. When the extractor omits the HEVC profile, the app checks the sequence headers for 8-bit Main 4:2:0. Existing HDR and high-bit-depth checks still apply.
+
+Preview and export share updated blur, color balance, Bloom and Impact FX paths, including shake, flash, RGB Split and Slit Cut. Frame dimensions and sample counts are unchanged. Compare the same range of a clip at the same resolution in **Settings → Debug**. Check first frame time, p95 and frames over budget. For export, also compare MP4 wall time.
+
+## On-device benchmark in 1.71.4
+
+Open **Settings → Debug menu → Benchmark** and tap **Run test**. Debug recording is optional. With built-in media, **All FX** runs 495 checks covering two silent videos, a textured 3D model, heavy effect stacks, Timeline presets, transitions, Cut Edit, TOP, GEO, graphics and animation. **Quick** runs 22 examples. **Stress** repeats eight scenes for 90 seconds. Hide moving previews before starting if you are sensitive to flashing images.
+
+**Use your own video.** Tap **+ Choose video** and select a range in the gallery. Choose **Video → Compare → 720p → 30 FPS** for a short storage test. Optionally select **H.264** or **H.265** to measure writing a file. Tap **Run test**, then **Copy for chat**. Tests use up to four seconds from the start of the selection at a fixed 30 fps. The FPS target sets the frame budget. With no selection, **Video** tests the bundled AVC and HEVC clips.
+
+**Compare** tests both the original and a temporary copy. The app streams the entire compressed file to private disk storage in small blocks. Cloud providers may download the file. Check free space first. **Original** skips copying. **Built-in clips** restores the standard scenes. In **All FX**, effects reuse up to seven decoded frames from your selection. The multilayer scene reads the video directly. Generators and geometry retain their own inputs.
+
+Compare **first**, **avg**, **p95** and **over** within each SOURCE pair. Preview reads the original first and export frame rendering reads the copy first. **copyMs** measures copying separately. Optional **mp4WallMs** includes encoder startup, rendering, preview updates and finalization. **verifiedFrames** appears after MP4 validation. Repeat with identical settings because Android may cache reads. Temporary files are removed. Tests leave the project untouched and omit file names and paths from reports.
+
+Auto accelerates Lookup, Tile, Displace, Emboss, edge detection and noise. RGB Split can combine channel shifts in one pass for opaque frames. These paths also run in the editor.
+
+Compare builds with the same resolution, FPS target, engine settings and live preview setting. The first frame is timed separately. The mean and p95 cover subsequent frames. FPS measures render throughput. The target sets a per-frame budget of 33.33 ms at 30 FPS. Setup, preview updates and pauses between scenes count towards elapsed time only.
+
+**Copy for chat** includes the summary and slowest cases. **Copy all** and **Save .txt** include individual frame times. The last report stays on the device. If the app exits unexpectedly, the last line starting with > identifies the most recently started scene. Severe thermal status, leaving the activity or tapping Stop ends the run. An in-flight operation may need to return first.
+
+The benchmark uses temporary projects. It excludes camera and screen capture, external plug-ins, standalone MATH and AUDIO nodes and personal graphs. GEO uses the TouchSensor software rasterizer.
+
+## Playback and profiling in 1.71.2
+
+Version 1.71.2 checks decoder output color separately from the file metadata. Empty HDR placeholders on a validated SDR stream no longer trigger fallback. Indexed playback can read the next block while displaying the current block. In Auto, a slow seek alone no longer shrinks a lightweight scene. Manual preview quality and export dimensions are preserved.
+
+Compare individual `Play` entries for the same project and settings in a new debug recording. `decoder.output` gives the color decision. `batchWait` measures the wait for the next indexed block. `native.*` measures C++ filter time within the corresponding effect. These timings overlap.
+
+Open **Settings → Debug menu → Start log**. You can also use the graph menu or tap the project title in Timeline or Cut Edit. Close the panel and play a short clip twice with matching resolution and FPS. Start with the effect disabled and enable it for the second pass. Use **Mark** between passes. For a raw test, turn off automatic preparation, clear prepared frames and check the route in the report. Stop recording and use **Copy report** or **Save .txt**.
+
+Compare the rows for the same operation, output size and frame rate. The summary separates direct video, compositing, cached playback, seeking, node cards, precomputation and export. The budget is 16.67 ms at 60 FPS or 33.33 ms at 30 FPS. Each group shows the average, p95, worst time and project frame number. See [ENGINE.md](../ENGINE.md) for timing boundaries and retention. Recording is off by default. Review the report before sharing it. **Clear** removes the in-app record. Clipboard and exported files remain under your control.

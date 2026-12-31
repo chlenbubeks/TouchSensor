@@ -19,6 +19,8 @@ public final class PackedMediaProvider extends ContentProvider {
     }
 
     private File media(Uri uri) {
+        File sample = BenchMedia.file(getContext(), uri);
+        if (sample != null) return sample;
         List<String> parts = uri.getPathSegments();
         if (!PortableProject.AUTHORITY.equals(uri.getAuthority())
                 || parts.size() != 3

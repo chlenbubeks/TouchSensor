@@ -1,0 +1,14 @@
+Synthetic data for parser checks
+TouchSensor frame benchmark v2 · VIDEO · 1280x720 · budget 30 fps (33.3 ms)
+Result COMPLETE · wall 0:01 · visited 3/3 · runs 3 · errors 0 · slow caps 0 · unvisited 0
+Measured 6 frames · over 2 · render time 160.00 ms
+copyBytes=20000 copyMs=120.00 copyStatus=OK
+-- Video and reference stacks --
+#1 SOURCE/0 Preview original OK n=2/2 setup=1.00 first=70.00 avg=30.00 p50=20.00 p95=40.00 max=40.00 fps=33.3 over=1
+#2 SOURCE/1 Preview local OK n=2/2 setup=2.00 first=40.00 avg=10.00 p50=8.00 p95=12.00 max=12.00 fps=100.0 over=0
+-- Slowest by measured mean --
+#3 STACK/0 Example effects OK n=2/2 setup=0.50 first=88.00 avg=40.00 p50=32.00 p95=48.00 max=48.00 fps=25.0 over=1
+-- All results in order --
+#1 SOURCE/0 Preview original OK n=2/2 setup=1.00 first=70.00 avg=30.00 p50=20.00 p95=40.00 max=40.00 fps=33.3 over=1 frames=20.00,40.00
+#2 SOURCE/1 Preview local OK n=2/2 setup=2.00 first=40.00 avg=10.00 p50=8.00 p95=12.00 max=12.00 fps=100.0 over=0 frames=8.00,12.00
+#3 STACK/0 Example effects OK n=2/2 setup=0.50 first=88.00 avg=40.00 p50=32.00 p95=48.00 max=48.00 fps=25.0 over=1 frames=32.00,48.00

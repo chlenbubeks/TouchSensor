@@ -67,6 +67,9 @@ final class WindowBridge implements AutoCloseable {
     private int external,texture,tw,th;
     private int width,height;
     private long lastThumb=-1;
+    // Share only deterministic color rejections with this renderer. GL or surface
+    // errors must not disable decoding into a different target.
+    IndexedExportVideo videoPolicy;
     private final java.util.HashSet<String> rejected=new java.util.HashSet<>();
     long direct,uploads;
     private CutFraming box;
@@ -173,6 +176,7 @@ final class WindowBridge implements AutoCloseable {
     /** If this decoder or media is unsupported, keep the previous renderer for the entire clip. */
     boolean prepare(VideoLane frame,int w,int h,boolean loop)throws IOException{
         if(frame==null || rejected.contains(frame.uri()))return false;
+        if (videoPolicy != null && videoPolicy.colorRejected(frame.uri())) return false;
         if(stop.getAsBoolean())throw new InterruptedIOException();
         try(Binding ignored=new Binding()){
             try{
@@ -184,11 +188,13 @@ final class WindowBridge implements AutoCloseable {
                 }
                 long pts=reader.select(at,stop);
                 if(pts>=0){
+                    long latch=RenderTrace.tick();
                     for(int i=0;!ready.tryAcquire(10,TimeUnit.MILLISECONDS);i++)
                         require(i<49&&!stop.getAsBoolean());
                     source.updateTexImage();
                     require(source.getTimestamp()==pts*1000L);
                     source.getTransformMatrix(matrix);
+                    RenderTrace.span("textureWait",latch);
                 }
                 fromVideo=true;
                 angle=reader.rotation;
@@ -199,9 +205,12 @@ final class WindowBridge implements AutoCloseable {
                 Thread.currentThread().interrupt();
                 throw new InterruptedIOException();
             }catch(IOException|RuntimeException unsupported){
+                RenderTrace.error("decoder.directFallback",unsupported);
                 releaseInput();
                 if(stop.getAsBoolean())throw new InterruptedIOException();
                 rejected.add(frame.uri());
+                if (videoPolicy != null && unsupported instanceof VideoStreamReader.UnsupportedOutput)
+                    videoPolicy.rejectColor(frame.uri());
                 android.util.Log.w("TouchSensorExport","SDR texture path unavailable, using compositor");
                 return false;
             }
@@ -247,6 +256,7 @@ final class WindowBridge implements AutoCloseable {
         try(Binding ignored=new Binding()){
             if(report!=null && (lastThumb<0||number==count||SystemClock.elapsedRealtime()-lastThumb>=1500)){
                 lastThumb=SystemClock.elapsedRealtime();
+                long thumb=RenderTrace.tick();
                 float scale=Math.min(1,192f/Math.max(width,height));
                 int w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
                 draw(w,h,true);
@@ -256,14 +266,19 @@ final class WindowBridge implements AutoCloseable {
                 rgba.rewind();preview.copyPixelsFromBuffer(rgba);
                 report.rendered(number,preview);
                 preview.recycle();
+                RenderTrace.span("thumbnail",thumb);
             }
             require(EGL14.eglQuerySurface(display,surface,EGL14.EGL_WIDTH,v,0));
             require(EGL14.eglQuerySurface(display,surface,EGL14.EGL_HEIGHT,v,1));
             require(v[0]>0&&v[1]>0);
             if(report!=null)require(v[0]==width&&v[1]==height);
+            long drawAt=RenderTrace.tick();
             draw(v[0],v[1],false);
+            RenderTrace.span("glDraw",drawAt);
             if(report!=null)require(EGLExt.eglPresentationTimeANDROID(display,surface,ptsUs*1000L));
+            long swap=RenderTrace.tick();
             require(EGL14.eglSwapBuffers(display,surface));
+            RenderTrace.span("swap",swap);
             if(fromVideo){
                 direct++;
                 EngineOptions.directFrames.incrementAndGet();

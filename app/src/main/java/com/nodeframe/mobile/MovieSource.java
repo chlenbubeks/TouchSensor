@@ -76,19 +76,25 @@ final class MovieSource implements AutoCloseable {
         return at((duration > 0 ? Math.floorMod(ms, (long) duration) : Math.max(0, ms)) * 1000L, Math.max(width,height));
     }
     Bitmap at(long us, int edge) {
+        long decoding=RenderTrace.tick();
+        try { return decodePicture(us,edge); } finally { RenderTrace.span("movieRead",decoding); }
+    }
+    private Bitmap decodePicture(long us,int edge) {
         if (software == null && reader != null) {
             if (Build.VERSION.SDK_INT >= 27) {
                 try {
                     Bitmap scaled = reader.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, edge, edge);
-                    if (scaled != null) return scaled;
+                    if (scaled != null) { RenderTrace.flag("androidScaled"); return scaled; }
                 } catch (RuntimeException unsupported) { /* try full frame */ }
             }
             try {
                 Bitmap raw = reader.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST);
-                if (raw != null) return VideoPreview.limitBitmap(raw, edge);
+                if (raw != null) { RenderTrace.flag("androidFull"); return VideoPreview.limitBitmap(raw, edge); }
             } catch (RuntimeException unsupported) { /* try software */ }
         }
-        return trySoftware() ? software.frame(us, edge) : null;
+        if(!trySoftware())return null;
+        RenderTrace.flag("FFmpeg");
+        return software.frame(us,edge);
     }
     private void releaseSystem() {
         if (reader != null) try { reader.release(); } catch (Exception ignored) {}

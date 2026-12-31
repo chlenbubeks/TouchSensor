@@ -143,6 +143,10 @@ public final class ExportService extends Service {
     }
 
     private static long launch(Context context, Request task) {
+        if(RenderTrace.recording()) RenderTrace.event("export.start "+
+                (task.delivery!=null?task.delivery.mode.name():task.timeline!=null?"timeline":"graph")+
+                " codec="+task.options.codec.name()+" turbo="+task.options.turbo+
+                " optimized="+task.options.useOptimizedProcessing()+" resume="+(task.resume!=null));
         long id = task.id;
         Uri destination = task.destination;
         pending = task;
@@ -156,6 +160,7 @@ public final class ExportService extends Service {
                 context.startService(intent);
             }
         } catch (RuntimeException error) {
+            RenderTrace.error("export.service",error);
             Log.w(TAG, "Could not start the foreground service", error);
             pending = null;
             String message = tr("Android did not allow the background export to start", "Android не разрешил запустить экспорт в фоне");
@@ -451,6 +456,7 @@ public final class ExportService extends Service {
     }
 
     private void finish(State state, String message) {
+        if(RenderTrace.recording())RenderTrace.event("export.finish "+state.name());
         Request task = request;
         if (task == null) return;
         status = task.snapshot(state == State.COMPLETED ? 100 : status.progress, state, message);

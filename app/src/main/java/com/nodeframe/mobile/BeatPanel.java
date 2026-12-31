@@ -175,6 +175,7 @@ abstract class BeatPanel extends TimelineUI.Sheet {
             int gap,
             BeatAnalysis.Mode mode,
             Consumer<List<Integer>> install) {
+        if(RenderTrace.recording())RenderTrace.event("beats.scan "+mode.name());
         new BeatPanel(host, music, tr("Auto beats", "Автобиты") + "  ·  " + label(mode)) {
             final TextView cancel = a.button(tr("Cancel", "Отмена"), false, this::dismiss);
 
@@ -454,6 +455,7 @@ abstract class BeatPanel extends TimelineUI.Sheet {
         }
 
         private void tap(long eventTime) {
+            RenderTrace.event("beats.tap");
             if (!playing || finished || cancelled() || !take.tap(position(eventTime))) return;
             a.cut.deck.pulse(pad);
             if (motion) pad.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);

@@ -38,6 +38,11 @@ public class Canvas {
         return parents.size();
     }
 
+    public void restoreToCount(int count) {
+        if (count<1 || count>parents.size()) throw new IllegalArgumentException("save count");
+        while (parents.size()>=count) restore();
+    }
+
     public void restore() {
         g.dispose();
         g = parents.pop();
@@ -106,6 +111,11 @@ public class Canvas {
         g.setColor(new java.awt.Color(color, true));
         g.fillRect(0, 0, target.getWidth(), target.getHeight());
         g.setComposite(AlphaComposite.SrcOver);
+    }
+
+    public boolean clipRect(int l,int t,int r,int b) {return clipRect((float)l,t,r,b);}
+    public void drawRect(float l,float t,float r,float b,Paint p) {
+        draw(new Rectangle2D.Float(l,t,r-l,b-t),p);
     }
 
     public boolean clipRect(float l, float t, float r, float b) {

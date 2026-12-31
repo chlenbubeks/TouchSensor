@@ -334,6 +334,11 @@ final class TimelineGraph implements AutoCloseable {
             this.slots = slots;
         }
 
+        String traceName() {
+            int i=Math.max(0,Math.min(CutStyle.ALL.length-1,Math.round(slots.values[0])));
+            return "Impact."+CutStyle.ALL[i].en;
+        }
+
         Bitmap render(JSONObject spec, Bitmap input, int time, int fps, float[] bands) {
             float[] values = slots.values;
             values[2] = slots.read(spec, 2, time, bands);

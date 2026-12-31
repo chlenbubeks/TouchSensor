@@ -492,6 +492,7 @@ final class ScriptWindow extends Dialog {
         message(Python.allowed(code)?tr("Built-in","Встроенный"):tr("Access revoked","Доступ отозван"),false);
     }
     private void execute(ScriptWork.Mode mode){
+        if(RenderTrace.recording()) RenderTrace.event("python."+mode.name());
         if(running!=null)return;
         String code=pad.code();
         if(mode==ATTACH){

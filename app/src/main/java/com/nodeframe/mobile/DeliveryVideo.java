@@ -79,8 +79,10 @@ final class DeliveryVideo implements AutoCloseable {
                                                 RenderJournal.check(stop);
                                                 progress.rendered(outputBase + i + j + 1, image);
                                                 long pts = LiveRecording.frameTimeNs(i + j - start, output.frameRate);
+                                                long encoding=RenderTrace.tick();
                                                 if (j == 0) instance.encode(image, pts);
                                                 else instance.repeat(pts);
+                                                RenderTrace.metric(j==0?"delivery.encode":"delivery.repeat",encoding,i+j);
                                             }
                                         } finally {
                                             image.recycle();

@@ -487,6 +487,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     public void setRenderPlan(GraphDocument.RenderPlan plan) {
+        if(RenderTrace.recording() && plan!=null) RenderTrace.event("graph.output "+
+                (plan.program!=null?TraceLabels.graph(plan.program):TraceLabels.batch("steps",plan.steps())));
         if (released || Objects.equals(renderPlan, plan)) {
             return;
         }
@@ -701,6 +703,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         int loadedEdge = previousRaw == null ? decodeEdge : rawImageDecodeEdge;
         imageTask = imageWorker.submit(() -> {
             Bitmap decoded = previousRaw;
+            RenderTrace.Frame trace=RenderTrace.begin("graphStill",0,output[0],output[1],0);
             Bitmap result = null;
             boolean outOfMemory = false;
             try {
@@ -714,9 +717,11 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                 }
             } catch (IOException | RuntimeException ignored) {
                 // The panel reports errors on the main thread.
+                RenderTrace.error("graph.image",ignored);
             } catch (OutOfMemoryError error) {
                 outOfMemory = true;
             }
+            RenderTrace.end(trace,result==null?"error":"bitmap");
             Bitmap raw = decoded;
             Bitmap shown = result;
             boolean memoryError = outOfMemory;
@@ -888,6 +893,15 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         try {
             ExoPlayer media = new ExoPlayer.Builder(getContext()).build();
             effectsPlayer = media;
+            media.setVideoFrameMetadataListener(new androidx.media3.exoplayer.video.VideoFrameMetadataListener() {
+                private long last;
+                @Override public void onVideoFrameAboutToBeRendered(long pts,long release,
+                        androidx.media3.common.Format format,android.media.MediaFormat mediaFormat) {
+                    if(!RenderTrace.recording()){last=0;return;}
+                    RenderTrace.metric("graph.media3.releaseInterval",last,-1);
+                    last=RenderTrace.tick();
+                }
+            });
             media.addListener(new Player.Listener() {
                 @Override
                 public void onPlaybackStateChanged(int state) {
@@ -922,6 +936,7 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
 
                 @Override
                 public void onPlayerError(PlaybackException error) {
+                    RenderTrace.error("graph.media3",error);
                     if (media == effectsPlayer) {
                         Log.w(TAG, "Live effects unavailable", error);
                         beginFrameFallback();
@@ -1019,8 +1034,11 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         int[] output = renderSize(chosenWidth == 0 ? automaticWidth : chosenWidth);
         long startedNs = SystemClock.elapsedRealtimeNanos();
         boolean streaming = playRequested && EngineOptions.current.mode != EngineOptions.COMPATIBLE;
+        long queuedAt=RenderTrace.tick();
         imageTask = imageWorker.submit(() -> {
             Bitmap frame = null;
+            RenderTrace.Frame trace=RenderTrace.begin("graphOut",projectFrame,output[0],output[1],projectRate);
+            if(trace!=null)trace.queued(queuedAt);
             int total = 0;
             Exception failure = null;
             boolean outOfMemory = false;
@@ -1043,7 +1061,9 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
                         frameReader = new FrameReader(app, target);
                     }
                     total = frameReader.duration;
+                    long sourceAt=RenderTrace.tick();
                     Bitmap raw = frameReader.read(requested, Math.max(output[0], output[1]), streaming);
+                    RenderTrace.span("source",sourceAt);
                     if (raw != null) {
                         frame = TopEffects.renderVideoFrame(raw, plan, output[0], output[1], frameReader.blobTrackers,
                                 requested * 1_000L);
@@ -1060,6 +1080,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
             } catch (OutOfMemoryError error) {
                 outOfMemory = true;
             }
+            RenderTrace.end(trace,frame==null?"error":"bitmap");
+            if(failure!=null)RenderTrace.error("graph.preview",failure);
             Bitmap shown = frame;
             int movieDuration = total;
             Exception error = failure;
@@ -1334,6 +1356,8 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
     }
 
     public void setTimelinePlaying(boolean playing) {
+        traceLastTexture=0;
+        RenderTrace.event(playing?"graph.play":"graph.pause");
         if (released || playRequested == playing) {
             return;
         }
@@ -1723,9 +1747,14 @@ public final class VideoPreview extends LinearLayout implements TextureView.Surf
         return true;
     }
 
+    private long traceLastTexture;
     @Override
     public void onSurfaceTextureUpdated(SurfaceTexture updated) {
         if (player != null && prepared && updated.getTimestamp() != 0) {
+            if(RenderTrace.recording() && playRequested){
+                RenderTrace.metric("graph.player.textureInterval",traceLastTexture,-1);
+                traceLastTexture=RenderTrace.tick();
+            } else traceLastTexture=0;
             nativeFrameSeen = true;
         }
     }

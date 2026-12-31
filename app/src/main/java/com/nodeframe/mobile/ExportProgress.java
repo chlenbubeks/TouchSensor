@@ -82,7 +82,10 @@ public final class ExportProgress {
     }
 
     public synchronized void phase(Phase next) {
-        if (!stopped && next.ordinal() > phase.ordinal()) phase = next;
+        if (!stopped && next.ordinal() > phase.ordinal()) {
+            phase=next;
+            if(RenderTrace.recording())RenderTrace.event("export.phase "+next.name()+" #"+frame+"/"+totalFrames);
+        }
     }
 
     synchronized void restartRendering() {

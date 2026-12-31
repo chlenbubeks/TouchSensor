@@ -29,6 +29,11 @@ public class Bitmap {
         System.arraycopy(colors, 0, bitmap.pixels, 0, bitmap.pixels.length);
         return bitmap;
     }
+    public static Bitmap createBitmap(Bitmap src,int x,int y,int w,int h) {
+        Bitmap result=new Bitmap(w,h);
+        src.getPixels(result.pixels,0,w,x,y,w,h);
+        return result;
+    }
     public static Bitmap createScaledBitmap(Bitmap original, int width, int height, boolean filter) {
         if (original.width == width && original.height == height) return original;
         Bitmap bitmap = new Bitmap(width, height);

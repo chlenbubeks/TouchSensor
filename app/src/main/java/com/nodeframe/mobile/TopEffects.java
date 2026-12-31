@@ -71,6 +71,7 @@ public final class TopEffects {
         boolean pixelsChanged = false;
         for (int index = 0; index < steps.size(); index++) {
             GraphDocument.Step step = steps.get(index);
+            long stepAt=RenderTrace.tick();
             switch (step.type) {
                 case TRANSFORM:
                     Matrix matrix = step.matrix(width, height);
@@ -123,6 +124,8 @@ public final class TopEffects {
                     }
                     break;
             }
+            if(stepAt!=0) RenderTrace.span("step."+step.type.name(),stepAt);
+            if(stepAt!=0 && !preserveAlphaRounding)RenderTrace.operator(step.type.name());
         }
         if (pixelsChanged) {
             writePixels(stage, pixels);
@@ -176,7 +179,7 @@ public final class TopEffects {
                         choice(step, 2, 2, 0), choice(step, 3, 3, 0));
                 break;
             case LEVEL: level(pixels, step); break;
-            case HSV_ADJUST: adjustHsv(pixels, step); break;
+            case HSV_ADJUST: adjustHsv(pixels, width, height, step); break;
             case INVERT: invert(pixels, step); break;
             case EDGE_DETECT: edgeDetect(pixels, scratch, width, height, step); break;
             case PIXELATE: pixelate(pixels, width, height, step); break;
@@ -272,6 +275,12 @@ public final class TopEffects {
     private static void axisBlur(int[] input, int[] output, int lines, int length,
                                  int lineStep, int pixelStep, float radius, int kernel, int extend) {
         int pixelRadius = Math.max(1, Math.round(radius));
+        // Preserve the exact clamped box kernel. Other extend modes keep their own edge logic.
+        if (kernel == 0 && extend == 0 && length > 1 && lines > 1 && pixelRadius <= 32768
+                && NativeRaster.canFilter(input.length)
+                && NativeRaster.filter(NativeRaster.BOX, input, output,
+                        pixelStep == 1 ? length : lines, pixelStep == 1 ? lines : length,
+                        null, pixelStep == 1 ? 0 : 1, pixelRadius)) return;
         if (kernel == 0 && pixelRadius <= 4) {
             blurPass(input, output, lines, length, lineStep, pixelStep, pixelRadius, extend);
             return;
@@ -423,12 +432,14 @@ public final class TopEffects {
         }
     }
 
-    private static void adjustHsv(int[] pixels, GraphDocument.Step step) {
+    private static void adjustHsv(int[] pixels, int width, int height, GraphDocument.Step step) {
         float shift = step.safeValue(0), saturation = step.safeValue(1), value = step.safeValue(2);
         if (shift == 0f && saturation == 1f && value == 1f) return;
         float center = wrapUnit(parameter(step, 3, 120f) / 360f);
         float halfWidth = clamp(parameter(step, 4, 360f) / 360f) * .5f;
         float softness = clamp(parameter(step, 5, 0f) / 360f);
+        if (NativeRaster.filter(NativeRaster.HSV, pixels, pixels, width, height, null,
+                shift, saturation, value, center, halfWidth, softness)) return;
         for (int i = 0; i < pixels.length; i++) {
             int color = pixels[i];
             int alpha = color >>> 24;
@@ -491,6 +502,11 @@ public final class TopEffects {
         boolean overlay = choice(step, 3, 1, 0) == 1;
         float red = clamp(parameter(step, 4, 1f)), green = clamp(parameter(step, 5, 1f));
         float blue = clamp(parameter(step, 6, 1f));
+        if (!overlay && NativeRaster.filter(NativeRaster.EDGE, pixels, scratch, width, height, null,
+                strength, sampleChannel, distance, red, green, blue)) {
+            System.arraycopy(scratch, 0, pixels, 0, pixels.length);
+            return;
+        }
         for (int y = 0; y < height; y++) {
             int above = Math.max(0, y - distance) * width;
             int row = y * width;

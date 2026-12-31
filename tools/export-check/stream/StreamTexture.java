@@ -25,5 +25,10 @@ final class StreamTexture {
         return b;
     }
 
+    Bitmap draw(long pts, int width, int height, boolean latch) throws IOException {
+        if(latch) throw new AssertionError("Unexpected second latch");
+        return read(pts,width,height,()->false);
+    }
+
     void close() {}
 }

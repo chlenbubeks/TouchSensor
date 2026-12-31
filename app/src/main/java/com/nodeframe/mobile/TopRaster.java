@@ -503,6 +503,10 @@ final class TopRaster {
         int workWidth = dimensions[0];
         int workHeight = dimensions[1];
         int[] output = new int[workWidth * workHeight];
+        if (exponent == 1f && NativeRaster.filter(NativeRaster.NOISE, output, output,
+                workWidth, workHeight, null, scaleX, scaleY, time, seed, octaves, brightness, contrast,
+                offsetX, offsetY, harmonicGain, algorithm, rgb ? 1 : 0))
+            return scale(bitmap(output, workWidth, workHeight), width, height, true);
         for (int y = 0; y < workHeight; y++) {
             float v = algorithm == 2 ? y + offsetY : (y + .5f) * scaleY / workHeight + offsetY;
             for (int x = 0; x < workWidth; x++) {
@@ -628,6 +632,9 @@ final class TopRaster {
             sy = -sy;
             offsetY = -offsetY;
         }
+        if (NativeRaster.filter(NativeRaster.DISPLACE, scene, output, width, height, field,
+                sx, sy, midpointX, midpointY, offsetX, offsetY, channelX, channelY, edge))
+            return bitmap(output, width, height);
         for (int y = 0; y < height; y++) {
             float v = (y + .5f) / height;
             for (int x = 0; x < width; x++) {
@@ -815,6 +822,9 @@ final class TopRaster {
         float bottom = timesY - bounded(step.value(8), -16f, 16f);
         int[] modes = {REPEAT, MIRROR, CLAMP, TRANSPARENT};
         int mode = modes[whole(step.value(4), 0, modes.length - 1)];
+        if (NativeRaster.filter(NativeRaster.TILE, data, output, width, height, null,
+                left, right, top, bottom, offsetX, offsetY, mode))
+            return bitmap(output, width, height);
         for (int y = 0; y < height; y++) {
             float v = lerp(top, bottom, (y + .5f) / height) + offsetY;
             for (int x = 0; x < width; x++) {
@@ -863,6 +873,9 @@ final class TopRaster {
         if (scale == 1f && k1 == 0f && k2 == 0f && k3 == 0f && p1 == 0f && p2 == 0f) return source;
         int[] data = pixels(source);
         int[] output = new int[data.length];
+        if (NativeRaster.filter(NativeRaster.LENS, data, output, width, height, null,
+                k1, k2, centerX, centerY, scale, mode, k3, p1, p2, inverse ? 1 : 0))
+            return bitmap(output, width, height);
         for (int y = 0; y < height; y++) {
             float v = 2f * ((y + .5f) / height - centerY) / scale;
             for (int x = 0; x < width; x++) {
@@ -935,10 +948,13 @@ final class TopRaster {
         if (mode == 4) return bitmap(bright, width, height);
         float threshold = bounded(step.value(0), -1e6f, 1e6f);
         float spread = bounded(step.value(1), 0f, 1e6f);
-        for (int i = 0; i < bright.length; i++) {
-            int pixel = bright[i];
-            float weight = softThreshold(luminance(pixel), threshold, spread);
-            bright[i] = withAlpha(pixel, Math.round(alpha(pixel) * weight));
+        if (!NativeRaster.filter(NativeRaster.GLOW_THRESHOLD, bright, bright, workWidth, workHeight,
+                null, threshold, spread)) {
+            for (int i = 0; i < bright.length; i++) {
+                int pixel = bright[i];
+                float weight = softThreshold(luminance(pixel), threshold, spread);
+                bright[i] = withAlpha(pixel, Math.round(alpha(pixel) * weight));
+            }
         }
         float radius = bounded(step.value(2), 0f, 1280f);
         float minSize = clamp(step.value(8));
@@ -953,23 +969,28 @@ final class TopRaster {
         Bitmap glowing = scale(bitmap(bright, workWidth, workHeight), width, height, true);
         int[] glow = pixels(glowing);
         int[] result = mode == 2 || mode == 5 ? glow : pixels(source);
-        for (int i = 0; i < result.length; i++) {
-            int pixel = glow[i];
-            float bloomAlpha = alpha(pixel) * INV_BYTE;
-            float amount = clamp(lerp(bloomAlpha, smooth(bloomAlpha), curve) * intensity);
-            int emit = withAlpha(pixel, unit(amount));
-            if (mode == 5) {
-                result[i] = color(255, Math.round(red(pixel) * amount), Math.round(green(pixel) * amount),
-                        Math.round(blue(pixel) * amount));
-            } else if (mode == 2) {
-                result[i] = emit;
-            } else {
-                int base = result[i];
-                if (inputGain != 1f) base = color(alpha(base), unit(red(base) * INV_BYTE * inputGain),
-                        unit(green(base) * INV_BYTE * inputGain), unit(blue(base) * INV_BYTE * inputGain));
-                result[i] = over(base, emit, 1f, mode == 0 ? 1 : 3);
+        if (NativeRaster.filter(NativeRaster.BLOOM, result, result, width, height,
+                result == glow ? null : glow, mode, intensity, curve, inputGain))
+            return bitmap(result, width, height);
+        ImpactRows.ranges(result.length, result.length, (first, end) -> {
+            for (int i = first; i < end; i++) {
+                int pixel = glow[i];
+                float bloomAlpha = alpha(pixel) * INV_BYTE;
+                float amount = clamp(lerp(bloomAlpha, smooth(bloomAlpha), curve) * intensity);
+                int emit = withAlpha(pixel, unit(amount));
+                if (mode == 5) {
+                    result[i] = color(255, Math.round(red(pixel) * amount), Math.round(green(pixel) * amount),
+                            Math.round(blue(pixel) * amount));
+                } else if (mode == 2) {
+                    result[i] = emit;
+                } else {
+                    int base = result[i];
+                    if (inputGain != 1f) base = color(alpha(base), unit(red(base) * INV_BYTE * inputGain),
+                            unit(green(base) * INV_BYTE * inputGain), unit(blue(base) * INV_BYTE * inputGain));
+                    result[i] = over(base, emit, 1f, mode == 0 ? 1 : 3);
+                }
             }
-        }
+        });
         return bitmap(result, width, height);
     }
 
@@ -983,9 +1004,11 @@ final class TopRaster {
         TopEffects.blur(result, scratch, width, height, minRadius);
         int[] layer = bright.clone();
         TopEffects.blur(layer, scratch, width, height, (minRadius + maxRadius) / 2f);
-        for (int i = 0; i < result.length; i++) result[i] = mix(result[i], layer[i], .5f);
+        if (!NativeRaster.filter(NativeRaster.GLOW_MIX, result, result, width, height, layer, .5f))
+            for (int i = 0; i < result.length; i++) result[i] = mix(result[i], layer[i], .5f);
         TopEffects.blur(bright, scratch, width, height, maxRadius);
-        for (int i = 0; i < result.length; i++) result[i] = mix(result[i], bright[i], 1f / 3f);
+        if (!NativeRaster.filter(NativeRaster.GLOW_MIX, result, result, width, height, bright, 1f / 3f))
+            for (int i = 0; i < result.length; i++) result[i] = mix(result[i], bright[i], 1f / 3f);
         return result;
     }
 
@@ -1258,18 +1281,29 @@ final class TopRaster {
         float low = uvLine ? bounded(step.value(10), -1e6f, 1e6f) : 0f;
         float high = uvLine ? bounded(step.value(11), -1e6f, 1e6f) : 1f;
         LookupLine line = new LookupLine(table, lutWidth, lutHeight, startX, startY, endX, endY, low, high, offset, slope);
+        // Individual bytes have only 256 possible coordinates. Luma and the
+        // four-channel mean keep their fractional domain in the reference loop.
+        int[] palette = null;
+        if (channel >= 1 && channel <= 6 && data.length >= 256 &&
+                EngineOptions.effective().mode != EngineOptions.COMPATIBLE) {
+            palette = new int[256];
+            for (int i = 0; i < 256; i++) palette[i] = line.at(i * INV_BYTE);
+            if (NativeRaster.filter(NativeRaster.LOOKUP, data, data, width, height, palette,
+                    channel, blend, uvLine ? 1 : 0)) return bitmap(data, width, height);
+        }
         for (int i = 0; i < data.length; i++) {
             int pixel = data[i];
             int mapped;
             if (channel == 5 || channel == 6) {
-                int r = line.at(red(pixel) * INV_BYTE);
-                int g = line.at(green(pixel) * INV_BYTE);
-                int b = line.at(blue(pixel) * INV_BYTE);
-                int a = channel == 6 ? alpha(line.at(alpha(pixel) * INV_BYTE))
+                int r = palette != null ? palette[red(pixel)] : line.at(red(pixel) * INV_BYTE);
+                int g = palette != null ? palette[green(pixel)] : line.at(green(pixel) * INV_BYTE);
+                int b = palette != null ? palette[blue(pixel)] : line.at(blue(pixel) * INV_BYTE);
+                int a = channel == 6 ? alpha(palette != null ? palette[alpha(pixel)] : line.at(alpha(pixel) * INV_BYTE))
                         : Math.min(alpha(r), Math.min(alpha(g), alpha(b)));
                 mapped = color(a, red(r), green(g), blue(b));
             } else {
-                mapped = line.at(maskChannel(pixel, channel == 7 ? 6 : channel));
+                mapped = palette == null ? line.at(maskChannel(pixel, channel == 7 ? 6 : channel))
+                        : palette[(pixel >>> (channel == 4 ? 24 : (3 - channel) * 8)) & 255];
             }
             int coverage = channel >= 6 || uvLine ? alpha(mapped) : (alpha(pixel) * alpha(mapped) + 127) / 255;
             data[i] = mix(pixel, withAlpha(mapped, coverage), blend);

@@ -1,4 +1,62 @@
-# TouchSensor 1.71 rendering engine
+# TouchSensor 1.71.5 rendering engine
+
+## Rendering in 1.71.5
+
+Build the installable performance variant with `./gradlew :app:assemblePerformance`. This is a local test build signed with the same local debug certificate as `assembleDebug`. It allows normal runtime optimization with the Android debugger disabled. Both versions have the in-app diagnostic menu. Keep the same keystore to update in place. Use your own release signing configuration for redistribution.
+
+Streaming preview keeps the hardware codec and source texture alive across adaptive size changes. The EGL readback viewport follows the requested size. A repeated PTS can reuse the latched image after verifying its timestamp. A missing HEVC profile can be resolved from Annex B SPS headers in csd-0. Explicit unsupported profiles, non-SDR color, ambiguous sequence headers and high bit depths retain the fallback.
+
+CPU image kernels pull disjoint strips from a shared counter. On an eight-core device at 640 × 360 or larger, up to four persistent helpers share one frame with the calling thread. ARM64 uses NEON for opaque interpolation. Zoom and directional blur tabulate horizontal positions once per frame. Color balance, shake, RGB displacement, slit bands, flash, the clamped box filter and Bloom use the same native path during preview and export. The Java reference remains available in Compatibility mode. No keyframes or samples are dropped. See `tools/export-check/RasterEffectCheck.java`, `stream/WindowCheck.java` and `stream/DecoderColorCheck.java` for the pixel and timestamp comparisons.
+
+## Frame benchmark in 1.71.4
+
+The optional picker uses a session read grant. A 30 fps timeline starts at the selected in point for up to 120 frames. SOURCE/0 and /1 measure precompute from original and temporary storage. SOURCE/3 and /2 measure export render in reverse order. Optional SOURCE/4 and /5 measure the same export render with a real silent H.264 or HEVC segment. The encoder has its own EGL thread and at most one upload in flight. Its setup and drain are outside the frame timer. mp4WallMs includes both. DeliveryMux checks timestamps and frame count before the private file is deleted. This exercises the bitmap and segment paths. Surface playback, smart copy, external destination writes and audio require a separate trace. The 15 s sample budget for user video permits longer seeks. The fixed 90 s load deadline includes any copy. Quick and Video have a 120 s guard.
+
+Copy uses 256 KiB blocks, a disk reserve and the app-only provider. Seven frame copies at most are retained as effect inputs from one preview pass. For the layered video case the local copy takes precedence if available. Android and the provider may cache reads during the trim dialog or prior tests. Do not infer a storage speedup from one warm run.
+
+Auto and Precision can run Tile, Displace, byte-channel Lookup, Emboss, non-overlay Edge and standard-exponent Noise through libtsraster. Opaque RGB split can combine two clamp tiles with two channel shuffles when their graph and evaluated parameters match. Alpha, modified graphs and other controls retain the original graph where required. The host checks compare ARGB output against Compatible. No new resolution reduction is used.
+
+### Standard scenes
+
+BenchPlan enumerates built-in recipes, node types and motion libraries. Each case owns its render resources. BenchScene builds an isolated graph or timeline on the worker. It feeds fixed chart frames through the editor effect stack, transitions, TopProgram and MotionRig. The two silent AVC and HEVC clips exercise TimelineRenderer.precompute at 30 fps, including source decoding, scaling and placement. The bitmap path exposes streamed frames, indexed fallback and video load time. Direct display through an Android Surface and encoder throughput require a separate playback or export trace. The GLB has 4,096 triangles and an embedded UV texture. GEO uses the CPU. GLSL uses the app's OpenGL implementation.
+
+BenchRunner times the synchronous frame operation with System.nanoTime. Reported setup excludes render work. First-frame timing includes lazy resources such as shaders. The mean, throughput, p50, p95, maximum and budget misses exclude the first frame and UI snapshots. The budget is configurable independently of the scene clock. With five samples the nearest-rank p95 is the maximum. GPU, native, software and cache deltas are process counters. The benchmark can also emit bench rows to an already active RenderTrace session. A 3 s sample budget or an initial frame over 8 s can shorten a case. Limits are checked between calls. Quick and All FX have respective wall-time guards of 2 and 30 minutes. Stress repeats up to 90 seconds. Android thermal status of SEVERE or higher stops the worker.
+
+BenchJournal appends a marker before opening a scene and a row on completion. The final report replaces the last private file after sync. An incomplete journal takes precedence on the next visit. This identifies the last scene reached, without attributing process termination to that scene.
+
+## Playback and pixel processing in 1.71.2
+
+The window and sequential texture readers validate the input profile and SDR metadata before decoding. A later format change can report unspecified depth, an empty HDR field or a zeroed 25-byte static descriptor. Other HDR payloads, P010, 10-bit depth, HLG, PQ, BT.2020 and unknown transfer or color standards leave the SDR path. A color rejection is shared within the renderer, so the same source need not open another surface decoder. Transient GL errors remain specific to that surface. The project file and original media are untouched.
+
+The indexed retriever can stage one adjacent block per reader during streaming. The worker owns the next block independently of the active window. A miss, pause or release takes or discards the outstanding job before reusing the retriever. The consumer can claim queued work on demand. A failed speculative read retries on demand. Each staged pair is budgeted against one sixth of the process heap and 64 MiB, with a maximum of 12 frames per block and two readers.
+
+Auto preview measures picture work after disk and surface probes. A source stall alone leaves the tier unchanged. A composition costing six frame budgets or more can skip intermediate tiers down to a 320-pixel long edge. Pausing restores the requested preview size. Fixed divisors and exported frame sizes are independent.
+
+The native raster backend processes lens distortion, directional/zoom/spin blur, camera movement, detail repair, sharpening, HSV and the two axes of the soft blur used by several effects. It preserves straight ARGB, interpolates with the original alpha rules and uses no fast-math transformations. At most two shared helpers join the caller on large jobs. Compatible mode and small tiles keep the reference kernels. Run `ANDROID_NDK_HOME=/path/to/android-ndk-r27c bash tools/native/build.sh raster` to rebuild just libtsraster for all four ABIs.
+
+## Reading a TouchSensor 1.71.2 diagnostic report
+
+The Debug menu records a local opt-in session. Capture a short reproducible comparison on the phone. Keep the project, decoder settings, timeline position, display mode, playback speed, output dimensions, frame rate, cache policy and battery conditions consistent. Compare the same clip before and after enabling one effect. A route change from direct video to compositing may introduce a texture readback as well as the effect. Check both. The instrumentation itself consumes some CPU. Disable it for final throughput runs.
+
+| Field | Meaning |
+| --- | --- |
+| play, seek, precompute | Interactive playback, paused requests and background generation have independent timing groups. Cached and repeated pictures have their own routes. |
+| graphOut, card, graphExport, export, delivery | Picture output, node thumbnail, graph job, Timeline MP4 and separate renditions. A packet copy has no per-frame drawing. A run can supply one picture to multiple timestamps. |
+| +time, #, n, avg, p95, max, over | Milliseconds since first start, zero-based frame when known, group count, arithmetic mean, nearest-rank 95th percentile of up to 256 recent samples, peak and count exceeding the frame budget. Stage timing is the sum of calls on a picture, averaged across pictures where that stage ran. Intervals have one sample per interval. |
+| queue, ui, requestToUI | Waiting for a worker, time from finishing work to handing off to the UI, and their sum with frame work. Export bitmap queue also includes the wait for producer capacity. UI acceptance precedes display scanout. Stale pictures did not reach the active monitor. Timeline gaps count missed project indices between increasing accepted frames within a playback segment. |
+| source, decoderOpen, readerWait, decodeWait, textureWait, textureReadback | Source retrieval, codec startup, contention for an indexed reader, sample selection and decoding, waiting for the external texture, then copying a texture to a bitmap when needed. Direct frames can bypass the bitmap stage. |
+| Play | The last eight playback runs with accepted frames, target fps, UI handoff cadence, accepted, direct and cached counts, and forward gaps. The headline covers the entire session. |
+| decoder.output | Numeric transfer, standard, depth, pixel format, HDR presence and decision. Payload bytes are never logged. |
+| batchRead, batchWait, batchHit, batchMiss | Synchronous read time, time acquiring a staged batch (including an inline fetch), and whether the requested frame was available in that batch. |
+| native.* | Time inside each native filter, including array transfers and helper synchronization. Included in node and effect times. Worker CPU excludes helper threads. |
+| workerCPU, fx, node, step, gpu | CPU time of the sampled worker only, effect including mixing, node with recursive picture inputs excluded, a pixel step, and execution of a fused group. Stages nest. Never add these columns to obtain frame time. GPU submission and buffer swaps can include waiting. They do not measure isolated GPU execution or utilization percentages. |
+| no-FX, cached, reuse, run | No timed effect ran on that picture, a prepared monitor picture was used, the previous output was repeated, or one source picture covers a run of timestamps. A clip can contain inactive effects. Check layer, source and cache flags. |
+| encoderQueue, swap, export.phase, export.muxed, export.write | Encoder input backpressure, window submission, lifecycle changes, cumulative time to mux and final destination transfer. Asynchronous hardware encoding can overlap frame creation. |
+| thermal, powerSave, heapMiB, cacheMiB | Android thermal category when available, power saver, managed heap and image LRU. The device section also shows process-lifetime engine counters. Resource snapshots are collected every five seconds. |
+
+The trace covers app gestures, instrumented actions, lifecycle and render paths. Generic entries include source method and line for the matching build. Only code-owned identifiers, timing, numeric settings, device and performance information belong in the trace. Never pass filenames, user labels, credentials, project data, typed strings, scripts, URLs or exception messages to RenderTrace. There is no device-wide logging, accessibility service or telemetry upload.
+
+The current process retains the latest 420 detailed picture samples and 480 events, the worst picture, and bounded aggregate series for the session. Stop freezes them and Resume continues. Copy produces a compact report capped at about 92,000 characters with the most recent details. Save .txt exports all retained rows of the current session. A single compact report in Android's private no-backup directory is refreshed about every 20 seconds, when leaving an activity, and on stop. After process death only this snapshot may be available. Clear removes it and resets the session. A new session in a fresh process replaces the previous one. System clipboard history and manually saved documents are separate.
 
 ## Ordinary playback and MP4 in 1.71
 

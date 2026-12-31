@@ -261,6 +261,10 @@ final class ImpactRaster {
                 u = -s + dx * dy * scale,
                 v = c + dy * dy * scale;
         float tx = cx + push * dx - cross * dy, ty = cy + push * dy + cross * dx;
+        if (style != CutStyle.QUAKE) {
+            Bitmap fast = f.filtered(NativeRaster.SHAKE, src, null, tx, ty, cx, cy, a, e, u, v);
+            if (fast != null) return fast;
+        }
         return ImpactRows.render(
                 f,
                 false,
@@ -367,9 +371,28 @@ final class ImpactRaster {
                 });
     }
 
+    private float slit(int band) {
+        float weight = .33f + noise(band + seed * 8923) * .67f;
+        float sign = (band & 1) == 0 ? 1 : -1;
+        return sign * power * edge * .2f * weight * cos(phase * (3 + 4 * weight));
+    }
+
     private Bitmap warp() {
         Plane src = new Plane(f.src);
         float density = 17 * detail / edge;
+        if (style == CutStyle.SLITS && NativeRaster.canFilter(w * h)) {
+            // A band has one offset for the entire frame. Use the same trig as the reference.
+            int limit = (int) Math.ceil((w + h) * density) + 2;
+            if (limit > 0 && limit <= 4096) {
+                int[] offsets = new int[2 * limit + 1];
+                for (int k = -limit; k <= limit; k++)
+                    offsets[k + limit] = Float.floatToRawIntBits(slit(k));
+                int[] out = new int[w * h];
+                if (NativeRaster.filter(NativeRaster.SLITS, src.pixels, out, w, h, offsets,
+                        cx, cy, dx, dy, density, limit))
+                    return TopRaster.bitmap(out, w, h);
+            }
+        }
         float wave = power * cos(TAU * phase * detail * 1.45f);
         float sweep = (phase * 1.6f - .28f) * edge;
         float span = (.19f + detail * .26f) * edge;
@@ -393,15 +416,7 @@ final class ImpactRaster {
                                     break;
                                 }
                                 lastBand = band;
-                                float weight = .33f + noise(band + seed * 8923) * .67f;
-                                float sign = (band & 1) == 0 ? 1 : -1;
-                                move =
-                                        sign
-                                                * power
-                                                * edge
-                                                * .2f
-                                                * weight
-                                                * cos(phase * (3 + 4 * weight));
+                                move = slit(band);
                                 lastMove = move;
                             }
                             case ELASTIC -> {
@@ -748,6 +763,10 @@ final class ImpactRaster {
     private Bitmap channel() {
         Plane src = new Plane(f.src);
         float separation = edge * power * .037f * detail;
+        if (style == CutStyle.RGB) {
+            Bitmap fast = f.filtered(NativeRaster.IMPACT_RGB, src, null, dx * separation, dy * separation);
+            if (fast != null) return fast;
+        }
         int ticks = (int) (phase * 16) * 1307 + seed * 9781;
         float freq = detail * 170 / edge;
         return ImpactRows.render(
@@ -938,6 +957,13 @@ final class ImpactRaster {
             red[j]=v&0xff0000;
             green[j]=v&0xff00;
             blue[j]=v&255;
+        }
+        if (NativeRaster.canFilter(w * h)) {
+            int[] img = TopRaster.pixels(f.src);
+            int[] lut = new int[256];
+            for (int j = 0; j < 256; j++) lut[j] = red[j] | green[j] | blue[j];
+            if (NativeRaster.filter(NativeRaster.EXPOSURE, img, img, w, h, lut))
+                return TopRaster.bitmap(img, w, h);
         }
         return ImpactRows.render(f,true,(pixels,off,y)-> {
             for (int i=off;i<off+w;i++){
